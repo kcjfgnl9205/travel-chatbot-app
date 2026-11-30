@@ -249,8 +249,12 @@ describe('POST /api/v1/kakao/router', () => {
       const stored = ctx.app.get(MemoryStoreService).registerClick(clickId);
 
       const params = new URL(stored!.sourceUrl).searchParams;
-      expect(params.get('checkIn')).toBe('2026-11-20');
-      expect(params.get('checkOut')).toBe('2026-11-23');
+      // ⚠️ **연도를 박지 않는다.** 연도 없는 「11월 20일」은 지났으면 내년이다(파서 규칙).
+      //    2026-11-30 에 이 테스트가 2027 을 받고 깨졌다 — 날짜가 지나면 깨지는 시한폭탄이었다.
+      const today = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10); // 서울
+      const year = Number(today.slice(0, 4)) + (today > `${today.slice(0, 4)}-11-20` ? 1 : 0);
+      expect(params.get('checkIn')).toBe(`${year}-11-20`);
+      expect(params.get('checkOut')).toBe(`${year}-11-23`);
       expect(params.get('adult')).toBe('3');
     });
 

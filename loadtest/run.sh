@@ -13,7 +13,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-BASE="${BASE:-https://bot.nolmoa.com}"
+BASE="${BASE:-https://bot.puzmu.com}"
 TOKEN="${TOKEN:-$(grep -E '^KAKAO_SKILL_TOKEN=' .env 2>/dev/null | cut -d= -f2-)}"
 SCENARIO="${SCENARIO:-mixed}"
 STEPS="${STEPS:-1 2 5 10 20 40}"

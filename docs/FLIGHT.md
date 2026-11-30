@@ -218,7 +218,7 @@
           "items": [
             { "title": "트립닷컴에서 보기",
               "description": "그 자리에서 예약·결제까지",
-              "link": { "web": "https://bot.nolmoa.com/r/Kq7mZ1vTx8Bd" } }
+              "link": { "web": "https://bot.puzmu.com/r/Kq7mZ1vTx8Bd" } }
           ],
           "buttons": [] } },
       { "simpleText": { "text": "아래 예약 사이트에서 항공편과 요금을 확인해 주세요.\n링크는 2026년 10월 21일 출발 · 2026년 10월 23일 귀국 · 4명 · 왕복 기준으로 열려요." } },

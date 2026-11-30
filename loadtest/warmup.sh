@@ -15,7 +15,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-BASE="${BASE:-https://bot.nolmoa.com}"
+BASE="${BASE:-https://bot.puzmu.com}"
 TOKEN="${TOKEN:-$(grep -E '^KAKAO_SKILL_TOKEN=' .env 2>/dev/null | cut -d= -f2-)}"
 CITIES="${CITIES:-오사카,도쿄,다낭,방콕,후쿠오카,나트랑,타이페이,세부,하노이,싱가포르}"
 ROUNDS="${ROUNDS:-8}"      # 미스면 몇 번까지 다시 물어볼지

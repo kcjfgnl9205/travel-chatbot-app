@@ -24,7 +24,7 @@ import http from 'k6/http';
 import { check } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
 
-const BASE = __ENV.BASE || 'https://bot.nolmoa.com';
+const BASE = __ENV.BASE || 'https://bot.puzmu.com';
 const TOKEN = __ENV.TOKEN || '';
 const SCENARIO = __ENV.SCENARIO || 'mixed';
 const BUDGET_MS = Number(__ENV.BUDGET_MS || 3500);

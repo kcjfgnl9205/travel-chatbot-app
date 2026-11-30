@@ -37,7 +37,7 @@
 | 칸 | 값 |
 |---|---|
 | 이름 | `travelmate-router` (아무거나) |
-| URL | `https://bot.nolmoa.com/api/v1/kakao/router` |
+| URL | `https://bot.puzmu.com/api/v1/kakao/router` |
 | 헤더 이름 | `X-Skill-Token` |
 | 헤더 값 | 서버 `.env` 의 `KAKAO_SKILL_TOKEN` 과 **똑같이** |
 
@@ -47,7 +47,7 @@
 
 ```bash
 # 서버가 어느 버전인지 밖에서 확인하는 법
-curl -s -o /dev/null -w "%{http_code}\n" -X POST https://bot.nolmoa.com/api/v1/kakao/router -d '{}'
+curl -s -o /dev/null -w "%{http_code}\n" -X POST https://bot.puzmu.com/api/v1/kakao/router -d '{}'
 # 401 → 새 버전(토큰 검사 중). 404 → 라우터가 없는 옛 버전이 떠 있다
 ```
 
@@ -213,6 +213,6 @@ AI 검색은 **7~75초**가 걸리는데 카카오는 **5초 안에** 응답을 
 
 1. Supabase SQL Editor 에서 `0001 → 0002 → 0003 → 0004` 실행 (재실행 안전)
 2. 서버 `.env` 확인 후 `docker compose up -d --force-recreate app`
-3. `curl https://bot.nolmoa.com/health` → `openai` 가 `gpt-5.6-luna` 인지
+3. `curl https://bot.puzmu.com/health` → `openai` 가 `gpt-5.6-luna` 인지
 4. 오픈빌더: 스킬 1개 등록 → 폴백 블록 연결 → **[콜백 사용] 켜기** → **배포**
 5. 단톡방에서 6장 체크리스트

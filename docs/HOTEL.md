@@ -186,7 +186,7 @@
             { "title": "호텔 그란비아 오사카",
               "description": "평점 9.0 · 우메다",
               "imageUrl": "https://ak-d.tripcdn.com/images/....jpg",
-              "link": { "web": "https://bot.nolmoa.com/r/Ab3xY9kQmN2p" } }
+              "link": { "web": "https://bot.puzmu.com/r/Ab3xY9kQmN2p" } }
           ],
           "buttons": [
             { "label": "더 보기", "action": "block", "blockId": "...",

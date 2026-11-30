@@ -1,6 +1,6 @@
 name: Deploy to Oracle Cloud Server
 
-# main → 운영 스택 (~/travel-chatbot-app, app:8000, nginx 가 bot.nolmoa.com 으로 프록시)
+# main → 운영 스택 (~/travel-chatbot-app, app:8000, nginx 가 bot.puzmu.com 으로 프록시)
 #
 # game-project-be 와 같은 방식이다: appleboy/ssh-action 으로 SSH 접속해서
 # 서버의 배포 스크립트를 돌린다.
@@ -146,5 +146,5 @@ jobs:
             IMAGE_TAG="$IMAGE_TAG" bash deploy/remote.sh
 
 # develop 브랜치로 개발 스택을 굴리려면 game-project-be 처럼 분기하면 된다.
-# 다만 서버에 별도 디렉터리·.env·포트(예: 8001)와 nginx vhost(dev-bot.nolmoa.com)가
+# 다만 서버에 별도 디렉터리·.env·포트(예: 8001)와 nginx vhost(dev-bot.puzmu.com)가
 # 먼저 있어야 한다. 지금은 운영 스택 하나뿐이라 main 만 둔다.

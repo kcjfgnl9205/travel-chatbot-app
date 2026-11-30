@@ -571,10 +571,10 @@ from recommendation_items group by 1, 2 order by 1, 2;
 
 ```bash
 # 1. 무엇이 얼마나 지워지는지 먼저 본다 (지우지 않는다)
-curl https://bot.nolmoa.com/api/v1/admin/reset -H "X-Debug-Token: $DEBUG_TOKEN"
+curl https://bot.puzmu.com/api/v1/admin/reset -H "X-Debug-Token: $DEBUG_TOKEN"
 
 # 2. 응답의 database 값을 confirm 에 그대로 적어야 지워진다
-curl -X POST https://bot.nolmoa.com/api/v1/admin/reset \
+curl -X POST https://bot.puzmu.com/api/v1/admin/reset \
   -H "X-Debug-Token: $DEBUG_TOKEN" -H 'Content-Type: application/json' \
   -d '{"confirm":"travel"}'
 ```

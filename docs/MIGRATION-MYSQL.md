@@ -140,8 +140,8 @@ MYSQL_HOST=127.0.0.1 MYSQL_PORT=3307 MYSQL_USER=travel_app MYSQL_PASSWORD='...' 
 ## 8. 확인
 
 ```bash
-curl -s https://bot.nolmoa.com/health | jq .db        # "mysql"
-curl -s https://bot.nolmoa.com/health/db | jq          # status ok, latencyMs 가 한 자리~두 자리
+curl -s https://bot.puzmu.com/health | jq .db        # "mysql"
+curl -s https://bot.puzmu.com/health/db | jq          # status ok, latencyMs 가 한 자리~두 자리
 ```
 
 - 카카오톡에서 호텔·관광지를 한 번씩 물어보고, 예전에 받았던 카드의 링크를 하나 눌러본다(옛 `clickId` 가 MySQL 에 있는지)

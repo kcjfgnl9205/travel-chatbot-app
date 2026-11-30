@@ -16,7 +16,7 @@ import { simpleText } from '../src/modules/kakao/templates';
  */
 describe('nginx 폴백 응답', () => {
   const conf = readFileSync(
-    join(__dirname, '..', 'deploy', 'nginx', 'bot-nolmoa.conf'),
+    join(__dirname, '..', 'deploy', 'nginx', 'bot-puzmu.conf'),
     'utf8',
   );
 

@@ -7,7 +7,7 @@
 모든 발화가 폴백으로 떨어지고, 폴백 블록이 `POST /api/v1/kakao/router` 하나를 부른다.
 무엇을 묻는지는 URL 이 아니라 **발화**가 정한다 → **[docs/ROUTER.md](docs/ROUTER.md)**
 
-운영: https://bot.nolmoa.com · 라우터: [docs/ROUTER.md](docs/ROUTER.md) · 오픈빌더 설정: [docs/KAKAO-SETUP.md](docs/KAKAO-SETUP.md) · 남은 문제: [docs/HANDOFF.md](docs/HANDOFF.md) · DB: [docs/DB.md](docs/DB.md) · 배포: [docs/DEPLOY.md](docs/DEPLOY.md)
+운영: https://bot.puzmu.com · 라우터: [docs/ROUTER.md](docs/ROUTER.md) · 오픈빌더 설정: [docs/KAKAO-SETUP.md](docs/KAKAO-SETUP.md) · 남은 문제: [docs/HANDOFF.md](docs/HANDOFF.md) · DB: [docs/DB.md](docs/DB.md) · 배포: [docs/DEPLOY.md](docs/DEPLOY.md)
 
 **도메인별 상세 — 발화에서 말풍선까지:** [호텔](docs/HOTEL.md) · [항공권](docs/FLIGHT.md) · [관광지](docs/ATTRACTION.md)
 
@@ -26,7 +26,7 @@ npm run start:dev             # http://localhost:8000
 **API 문서(Swagger): http://localhost:8000/docs**
 
 예시 요청이 채워져 있어서 열자마자 _Try it out → Execute_ 로 동작 확인이 된다.
-운영에서도 항상 켜져 있다: https://bot.nolmoa.com/docs
+운영에서도 항상 켜져 있다: https://bot.puzmu.com/docs
 
 ```bash
 # 스킬 호출 테스트 — 셋 다 같은 URL 이다. 발화가 도메인을 정한다.
@@ -128,7 +128,7 @@ POST callbackUrl → listCard 도착 (합쳐서 7~30초)
 
 ```bash
 # ① 해석만 — 싸고 빠르다. "왜 도움말이 나오지?" 를 가릴 때 여기부터 본다
-curl -s -X POST https://bot.nolmoa.com/api/v1/debug/parse \
+curl -s -X POST https://bot.puzmu.com/api/v1/debug/parse \
   -H 'content-type: application/json' -H "x-debug-token: $DEBUG_TOKEN" \
   -d '{"utterance":"오사카 호텔 4명 9월 22~24일 추천해줘"}' | jq
 ```
@@ -148,7 +148,7 @@ curl -s -X POST https://bot.nolmoa.com/api/v1/debug/parse \
 
 ```bash
 # ② 전체 파이프라인 — 검색까지 끝까지 돌린다 (7~30초, OpenAI 요금)
-curl -s -X POST https://bot.nolmoa.com/api/v1/debug/search \
+curl -s -X POST https://bot.puzmu.com/api/v1/debug/search \
   -H 'content-type: application/json' -H "x-debug-token: $DEBUG_TOKEN" \
   -d '{"utterance":"오사카 호텔 추천해줘"}' | jq .response
 ```
@@ -496,7 +496,7 @@ ERD와 컬럼별 설명은 **[docs/DB.md](docs/DB.md)**.
 
 **블록을 만들지 않는다.** 시나리오 블록·나의 엔티티·대표 명령어를 전부 지운 상태가 전제다.
 
-1. **스킬** 1개 등록 — `https://bot.nolmoa.com/api/v1/kakao/router`
+1. **스킬** 1개 등록 — `https://bot.puzmu.com/api/v1/kakao/router`
 2. **헤더** `X-Skill-Token` = `.env` 의 `KAKAO_SKILL_TOKEN` ← 빠뜨리면 401
 3. **폴백 블록** → 그 스킬 연결 + 봇 응답을 **스킬데이터**로
 4. **폴백 블록의 [콜백 사용] 을 켠다** ← 안 켜면 첫 검색 결과가 사용자에게 안 간다 ([왜](#-오픈빌더에서-콜백을-켜야-한다))

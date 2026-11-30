@@ -8,7 +8,7 @@
 import http from 'k6/http';
 import { check } from 'k6';
 
-const BASE = __ENV.BASE || 'https://bot.nolmoa.com';
+const BASE = __ENV.BASE || 'https://bot.puzmu.com';
 const VUS = Number(__ENV.VUS || 10);
 const DURATION = __ENV.DURATION || '30s';
 

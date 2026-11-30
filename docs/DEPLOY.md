@@ -96,7 +96,7 @@ DB 는 **OCI MySQL HeatWave** 다. 앱 서버(`ap-chuncheon-1`)와 **같은 VCN*
 연결 확인:
 
 ```bash
-curl -s https://bot.nolmoa.com/health/db
+curl -s https://bot.puzmu.com/health/db
 # {"status":"ok","latencyMs":..,"tables":{...}}   ← 실패하면 hint 가 원인을 짚는다
 ```
 
@@ -298,8 +298,8 @@ docker logout ghcr.io
 
 ```
 ▸ nginx 설정 확인
-  ⚠️ /etc/nginx/sites-available/bot-nolmoa.conf 가 저장소와 다르다. 반영하려면:
-     sudo cp /opt/gajago/deploy/nginx/bot-nolmoa.conf /etc/nginx/sites-available/ \
+  ⚠️ /etc/nginx/sites-available/bot-puzmu.conf 가 저장소와 다르다. 반영하려면:
+     sudo cp /opt/gajago/deploy/nginx/bot-puzmu.conf /etc/nginx/sites-available/ \
        && sudo nginx -t && sudo systemctl reload nginx
 ```
 
@@ -354,11 +354,11 @@ cd /opt/gajago && bash deploy/remote.sh
 > `deploy/remote.sh` 는 `git reset --hard origin/main` 을 쓴다. **서버는 읽기 전용으로 취급**하고
 > 서버에서 코드를 직접 고치지 않는다. `.env` 는 추적 대상이 아니라 그대로 남는다.
 
-> ⚠️ **nginx 설정은 배포 스크립트가 안 건드린다.** `deploy/nginx/bot-nolmoa.conf` 를
+> ⚠️ **nginx 설정은 배포 스크립트가 안 건드린다.** `deploy/nginx/bot-puzmu.conf` 를
 > 고쳤으면 서버에서 직접 복사하고 리로드해야 한다:
 >
 > ```bash
-> sudo cp deploy/nginx/bot-nolmoa.conf /etc/nginx/sites-available/
+> sudo cp deploy/nginx/bot-puzmu.conf /etc/nginx/sites-available/
 > sudo nginx -t && sudo systemctl reload nginx
 > ```
 

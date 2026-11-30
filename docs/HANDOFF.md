@@ -16,12 +16,12 @@
 ## 1. 지금 상태 (직접 확인한 것)
 
 ```bash
-curl -s https://bot.nolmoa.com/health
+curl -s https://bot.puzmu.com/health
 # {"status":"ok","env":"production","db":"supabase",
 #  "providers":{"hotel":"openai","flight":"openai","attraction":"openai"},
 #  "openai":"gpt-5.6-luna","adpick":"api"}
 
-curl -s https://bot.nolmoa.com/health/db
+curl -s https://bot.puzmu.com/health/db
 # 9개 테이블 전부 true  ← 0004_router.sql 실행 완료
 ```
 
@@ -223,18 +223,18 @@ grep -E "hotel (search|rank) city" /tmp/bench.log   # 단계별 ms
 
 ```bash
 # 어느 버전이 떠 있나 / 키·모델은 뭔가
-curl -s https://bot.nolmoa.com/health | jq
+curl -s https://bot.puzmu.com/health | jq
 
 # 마이그레이션 상태 (없으면 어느 파일을 실행할지 알려준다)
-curl -s https://bot.nolmoa.com/health/db | jq
+curl -s https://bot.puzmu.com/health/db | jq
 
 # 발화 해석만 (싸다) — "왜 도움말이 나오지?" 를 가릴 때
-curl -s -X POST https://bot.nolmoa.com/api/v1/debug/parse \
+curl -s -X POST https://bot.puzmu.com/api/v1/debug/parse \
   -H 'content-type: application/json' -H "x-debug-token: $DEBUG_TOKEN" \
   -d '{"utterance":"오사카 호텔 추천해줘"}' | jq
 
 # 전체 파이프라인 동기 실행 — 사용자가 볼 말풍선 그대로 (OpenAI 요금 발생)
-curl -s -m 200 -X POST https://bot.nolmoa.com/api/v1/debug/search \
+curl -s -m 200 -X POST https://bot.puzmu.com/api/v1/debug/search \
   -H 'content-type: application/json' -H "x-debug-token: $DEBUG_TOKEN" \
   -d '{"utterance":"오사카 호텔 추천해줘"}' | jq '{itemCount, timing, response}'
 

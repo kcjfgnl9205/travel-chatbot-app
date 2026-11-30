@@ -1,6 +1,6 @@
 # 부하 시험
 
-> 대상: `https://bot.nolmoa.com` (Cloudflare → nginx → `127.0.0.1:8000`)
+> 대상: `https://bot.puzmu.com` (Cloudflare → nginx → `127.0.0.1:8000`)
 > 서버: **Oracle Cloud `VM.Standard.A1.Flex`** — OCPU 1 · RAM 6GB · ARM64(Ampere) ·
 > `ap-chuncheon-1` 춘천 · Ubuntu 24.04
 > DB: **OCI MySQL HeatWave** (Always Free) · AI: OpenAI
@@ -170,7 +170,7 @@ HTTP 525  cf-ray=a54fafac6c586c47-HKG  body=error code: 525
 | 768 ÷ 2 = **384** | ← 이론 상한 |
 | 300 → 100% 정상, 400 → 15.6% 실패 | ← 실측 |
 
-고친 것 ([`deploy/nginx/bot-nolmoa.conf`](../deploy/nginx/bot-nolmoa.conf), 커밋 `75819ba`·`7fba064`):
+고친 것 ([`deploy/nginx/bot-puzmu.conf`](../deploy/nginx/bot-puzmu.conf), 커밋 `75819ba`·`7fba064`):
 
 1. `worker_connections` 768 → 4096 *(서버의 `nginx.conf`, 저장소 밖)*
 2. `net.core.somaxconn` 4096 *(안 올리면 `backlog` 가 조용히 잘린다)*

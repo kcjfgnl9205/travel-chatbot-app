@@ -4,7 +4,7 @@
 # 모델을 안 부른다. 위키미디어 API 는 키가 필요 없고 무료다 —
 # X-Debug-Token 은 운영자 확인용 비밀번호일 뿐 유료 키가 아니다.
 #
-#   BASE=https://bot.nolmoa.com DEBUG_TOKEN=xxx ./fill-images.sh
+#   BASE=https://bot.puzmu.com DEBUG_TOKEN=xxx ./fill-images.sh
 #
 # ⚠️ 느리다. 빈 곳 하나당 최대 3회 조회(ko → en → commons)라
 #    116곳이면 수십 분이 걸린다. 중간에 끊어도 안전하다 —

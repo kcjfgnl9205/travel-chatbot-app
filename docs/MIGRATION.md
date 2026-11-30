@@ -109,7 +109,7 @@ Node 클라이언트는 그런 제약이 없어서 단순한 싱글턴으로 끝
 테이블 6개   users · messages · recommendations · recommendation_items
              · affiliate_links · search_cache
 테스트       39개 (npm test)
-운영         https://bot.nolmoa.com — Caddy(TLS 자동) → Nest
+운영         https://bot.puzmu.com — Caddy(TLS 자동) → Nest
 배포         main push → 테스트 → SSH → 재빌드
 ```
 

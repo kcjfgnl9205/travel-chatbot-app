@@ -225,7 +225,7 @@ export function searchUrl(lang: WikiLang, name: string, cityName: string): strin
  * 봇에 연락처가 담긴 User-Agent 를 요구한다. 익명 UA 로 두들기면 차단된다.
  * https://meta.wikimedia.org/wiki/User-Agent_policy
  */
-const WIKI_UA = 'travel-chatbot/0.1 (https://bot.nolmoa.com)';
+const WIKI_UA = 'travel-chatbot/0.1 (https://bot.puzmu.com)';
 
 async function fetchPages(url: string, timeoutMs: number): Promise<WikiPage[]> {
   try {

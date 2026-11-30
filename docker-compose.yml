@@ -7,7 +7,7 @@
 #
 # TLS 종료는 호스트의 nginx 가 한다 (Cloudflare Origin 인증서).
 # 이 앱은 127.0.0.1:8000 에만 붙고, nginx 가 proxy_pass 로 넘겨준다.
-#   nginx 설정: deploy/nginx/bot-nolmoa.conf
+#   nginx 설정: deploy/nginx/bot-puzmu.conf
 #
 # ⚠️ Origin CA 인증서는 브라우저가 신뢰하지 않는다.
 #    Cloudflare 프록시(주황)를 켜고 SSL/TLS 를 Full (strict) 로 둬야 정상 동작한다.

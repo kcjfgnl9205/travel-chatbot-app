@@ -56,7 +56,7 @@
 ### 2. 씨앗 도시를 심는다
 
 ```bash
-curl -X POST https://bot.nolmoa.com/api/v1/catalog/seed -H "X-Debug-Token: $DEBUG_TOKEN"
+curl -X POST https://bot.puzmu.com/api/v1/catalog/seed -H "X-Debug-Token: $DEBUG_TOKEN"
 ```
 
 `stored` 가 0 이면 DB 자격증명 문제다 — `seeded` 는 메모리 폴백으로도 올라간다
@@ -102,7 +102,7 @@ having count(a.id) = 0
 사진은 목록이 들어간 뒤 위키미디어에서 찾는다. 도시 단위 엔드포인트라 전부 돌리려면:
 
 ```bash
-BASE=https://bot.nolmoa.com DEBUG_TOKEN=xxx ./fill-images.sh
+BASE=https://bot.puzmu.com DEBUG_TOKEN=xxx ./fill-images.sh
 ```
 
 `X-Debug-Token` 은 **운영자 확인용 비밀번호일 뿐 유료 API 키가 아니다.**
@@ -113,7 +113,7 @@ BASE=https://bot.nolmoa.com DEBUG_TOKEN=xxx ./fill-images.sh
 한 도시만 다시 채우려면:
 
 ```bash
-curl -X POST https://bot.nolmoa.com/api/v1/admin/attractions/images \
+curl -X POST https://bot.puzmu.com/api/v1/admin/attractions/images \
      -H "X-Debug-Token: $DEBUG_TOKEN" -H 'Content-Type: application/json' \
      -d '{"city":"오사카"}'
 ```

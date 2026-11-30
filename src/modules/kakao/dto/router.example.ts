@@ -76,7 +76,7 @@ export const CARD_RESPONSE_EXAMPLE = {
             {
               title: '호텔 그란비아 오사카',
               description: '평점 8.7 · 우메다',
-              link: { web: 'https://bot.nolmoa.com/r/Ab3xY9zQ1mKd' },
+              link: { web: 'https://bot.puzmu.com/r/Ab3xY9zQ1mKd' },
             },
           ],
           buttons: [

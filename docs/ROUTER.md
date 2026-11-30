@@ -4,7 +4,7 @@
 > 폴백으로 떨어지고, 폴백 블록이 부르는 엔드포인트는 하나뿐이다.
 >
 > ```
-> POST https://bot.nolmoa.com/api/v1/kakao/router
+> POST https://bot.puzmu.com/api/v1/kakao/router
 > Header: X-Skill-Token: <KAKAO_SKILL_TOKEN>
 > ```
 

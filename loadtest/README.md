@@ -1,7 +1,7 @@
 # 부하 시험
 
 > 서버: Oracle Cloud `VM.Standard.A1.Flex` (OCPU 1 · RAM 6GB · ARM64 · 춘천) · DB: OCI MySQL HeatWave · AI: OpenAI
-> 대상: `https://bot.nolmoa.com` (Cloudflare → nginx → `127.0.0.1:8000`)
+> 대상: `https://bot.puzmu.com` (Cloudflare → nginx → `127.0.0.1:8000`)
 
 ## 먼저 알아야 할 것 — 여기서 "못 버틴다" 는 500 이 아니다
 
@@ -46,7 +46,7 @@
 ./loadtest/warmup.sh
 
 # 2. 기준선 — DB 도 AI 도 안 붙는 순수 앱 용량
-BASE=https://bot.nolmoa.com VUS=20 k6 run loadtest/health.js
+BASE=https://bot.puzmu.com VUS=20 k6 run loadtest/health.js
 
 # 3. 본 시험 — 동시 사용자를 단계적으로 올린다
 ./loadtest/run.sh

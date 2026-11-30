@@ -126,7 +126,7 @@
         "title": "오사카성",
         "description": "주오구",
         "imageUrl": "https://cdn.example.com/osaka-castle.jpg",
-        "link": { "web": "https://bot.nolmoa.com/r/abc123" }
+        "link": { "web": "https://bot.puzmu.com/r/abc123" }
       }
     ],
     "buttons": [{ "label": "더 보기", "action": "block", "…": "…" }]
