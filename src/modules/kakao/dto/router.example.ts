@@ -52,8 +52,8 @@ export const HELP_RESPONSE_EXAMPLE = {
           // 않아서(그룹 챗봇 beta 가이드 표 3) 이어서 말할 길이 이 버튼뿐이다. 누르면
           // 입력창에 `@봇이름` 이 들어간다. 따로 카드를 붙이면 말풍선이 두 장 쌓인다.
           buttons: [
-            { label: '도움말', action: 'guide' },
             { label: '@가자고 TST', action: 'mention' },
+            { label: '도움말', action: 'guide' },
           ],
         },
       },
