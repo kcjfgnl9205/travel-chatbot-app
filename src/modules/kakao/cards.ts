@@ -159,7 +159,9 @@ export function usageGuideCard(botName: string | null): t.Json {
         '',
         '궁금한 건 언제든 편하게 물어보세요! 😊',
       ].join('\n'),
-      buttons: [t.mentionButton(botName)],
+      // 멘션이 먼저다 — 예문을 보고 바로 따라 말하는 게 대부분이다. 도움말은 챗봇
+      // 설정에 등록한 안내를 연다(예문이 더 필요한 사람).
+      buttons: [t.mentionButton(botName), t.guideButton()],
     }),
   ]);
 }

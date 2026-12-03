@@ -57,7 +57,10 @@ export const HELP_RESPONSE_EXAMPLE = {
             '✈️ 항공권 찾기\n“@가자고 TST 인천에서 오사카 가는 항공권 찾아줘”\n\n' +
             '💡 더 정확하게 찾고 싶다면?\n여행 날짜, 인원, 예산을 함께 알려주세요.\n\n' +
             '궁금한 건 언제든 편하게 물어보세요! 😊',
-          buttons: [{ label: '@가자고 TST', action: 'mention' }],
+          buttons: [
+            { label: '@가자고 TST', action: 'mention' },
+            { label: '도움말', action: 'guide' },
+          ],
         },
       },
     ],
@@ -99,7 +102,10 @@ export const CARD_RESPONSE_EXAMPLE = {
       {
         textCard: {
           description: '가자고 TST에게 이어서 말하기',
-          buttons: [{ label: '@가자고 TST', action: 'mention' }],
+          buttons: [
+            { label: '@가자고 TST', action: 'mention' },
+            { label: '도움말', action: 'guide' },
+          ],
         },
       },
     ],
@@ -129,7 +135,10 @@ export const SEARCH_STARTED_EXAMPLE = {
       {
         textCard: {
           description: '가자고 TST에게 이어서 말하기',
-          buttons: [{ label: '@가자고 TST', action: 'mention' }],
+          buttons: [
+            { label: '@가자고 TST', action: 'mention' },
+            { label: '도움말', action: 'guide' },
+          ],
         },
       },
     ],
@@ -148,7 +157,10 @@ export const BUSY_EXAMPLE = {
       {
         textCard: {
           description: '가자고 TST에게 이어서 말하기',
-          buttons: [{ label: '@가자고 TST', action: 'mention' }],
+          buttons: [
+            { label: '@가자고 TST', action: 'mention' },
+            { label: '도움말', action: 'guide' },
+          ],
         },
       },
     ],

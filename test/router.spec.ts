@@ -50,7 +50,10 @@ describe('POST /api/v1/kakao/router', () => {
     const card = notUnderstoodCardOf(res.body);
     expect(card.description).toContain('🏨 호텔 찾기');
     // 이어서 말할 멘션 버튼이 **같은 카드**에 있다. 따로 붙이면 말풍선이 두 장 쌓인다.
-    expect(card.buttons).toEqual([{ label: '@가자고 TST', action: 'mention' }]);
+    expect(card.buttons).toEqual([
+      { label: '@가자고 TST', action: 'mention' },
+      { label: '도움말', action: 'guide' },
+    ]);
     expect(res.body.template.outputs).toHaveLength(1);
     // ⚠️ 오류 문구를 쓰지 않는다. 인사말까지 오류로 취급하면 단톡방이 딱딱해진다.
     expect(JSON.stringify(res.body)).not.toMatch(/잘못|오류|실패/);
@@ -1009,7 +1012,10 @@ describe('POST /api/v1/kakao/router', () => {
     // 예문의 봇 이름은 그 방의 봇 이름이다 — 따라 쳤을 때 멘션이 걸려야 한다.
     expect(card.description).toContain('“@가자고 TST 오사카 가볼 만한 곳 추천해줘”');
     expect(card.description).not.toContain('안내해 드리지 못했어요');
-    expect(card.buttons).toEqual([{ label: '@가자고 TST', action: 'mention' }]);
+    expect(card.buttons).toEqual([
+      { label: '@가자고 TST', action: 'mention' },
+      { label: '도움말', action: 'guide' },
+    ]);
     // 묻지도 않았는데 모델·검색을 부를 이유가 없다.
     expect(ctx.openai.calls).toHaveLength(0);
     expect(ctx.provider.calls).toHaveLength(0);
