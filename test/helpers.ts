@@ -161,11 +161,10 @@ export const mentionCardOf = (body: any): any =>
   body?.template?.outputs?.find((o: any) => o.textCard?.buttons?.[0]?.action === 'mention')
     ?.textCard;
 
-/** 못 알아들었을 때의 안내 카드. 도움말(`guide`) 버튼이 달린 textCard 다(멘션 버튼 다음). */
+/** 못 알아들었을 때(그리고 멘션만 왔을 때) 나가는 사용 가이드 카드. */
 export const notUnderstoodCardOf = (body: any): any =>
-  body?.template?.outputs?.find((o: any) =>
-    o.textCard?.buttons?.some((b: any) => b.action === 'guide'),
-  )?.textCard;
+  body?.template?.outputs?.find((o: any) => o.textCard?.title === '🧳 가자고 사용 가이드')
+    ?.textCard;
 
 export const textOf = (body: any): string =>
   body?.template?.outputs?.[0]?.simpleText?.text ?? '';

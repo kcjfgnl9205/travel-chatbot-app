@@ -46,14 +46,11 @@ describe('POST /api/v1/kakao/router', () => {
     const res = await post(ctx.app, kakaoPayload('@가자고 안녕 다들 뭐해?'));
 
     expect(res.status).toBe(201);
+    // 사용 가이드를 준다 — 무엇을 물으면 되는지 예문이 카드에 바로 있다.
     const card = notUnderstoodCardOf(res.body);
-    expect(card.title).toBe('어떤 여행 정보를 찾으세요?');
-    // 예시는 챗봇 설정의 도움말이 가진다. 이어서 말할 멘션 버튼도 **같은 카드**에 있다 —
-    // 멘션 카드를 따로 붙이면 안내 한 번에 말풍선이 두 장 쌓인다.
-    expect(card.buttons).toEqual([
-      { label: '@가자고 TST', action: 'mention' },
-      { label: '도움말', action: 'guide' },
-    ]);
+    expect(card.description).toContain('🏨 호텔 찾기');
+    // 이어서 말할 멘션 버튼이 **같은 카드**에 있다. 따로 붙이면 말풍선이 두 장 쌓인다.
+    expect(card.buttons).toEqual([{ label: '@가자고 TST', action: 'mention' }]);
     expect(res.body.template.outputs).toHaveLength(1);
     // ⚠️ 오류 문구를 쓰지 않는다. 인사말까지 오류로 취급하면 단톡방이 딱딱해진다.
     expect(JSON.stringify(res.body)).not.toMatch(/잘못|오류|실패/);
@@ -721,7 +718,7 @@ describe('POST /api/v1/kakao/router', () => {
 
       // 예문을 그대로 보내면 되묻기가 아니라 평소 경로를 타야 한다.
       const again = await post(ctx.app, kakaoPayload(example));
-      expect(JSON.stringify(again.body)).not.toContain('어떤 여행 정보를 찾으세요');
+      expect(JSON.stringify(again.body)).not.toContain('가자고 사용 가이드');
       expect(JSON.stringify(again.body)).not.toContain('빨라요');
     });
 
@@ -734,7 +731,7 @@ describe('POST /api/v1/kakao/router', () => {
 
       const items = listCardOf(res.body).items as { messageText: string }[];
       const again = await post(ctx.app, kakaoPayload(items[0].messageText));
-      expect(JSON.stringify(again.body)).not.toContain('어떤 여행 정보를 찾으세요');
+      expect(JSON.stringify(again.body)).not.toContain('가자고 사용 가이드');
       expect(JSON.stringify(again.body)).not.toContain('빨라요');
     });
 
@@ -993,6 +990,29 @@ describe('POST /api/v1/kakao/router', () => {
     const res = await post(ctx.app, kakaoPayload('일본', { userKey: 'jp' }));
 
     expect(textOf(res.body)).toBe('어느 도시의 관광지를 찾으세요?\n도시 이름을 말씀해 주세요.');
+  });
+
+  /**
+   * **아무것도 묻지 않았을 때는 「못 알아들었어요」가 아니라 사용 가이드다.** 처음 봇을
+   * 불러본 사람이 가장 많이 오는 자리다.
+   */
+  it('되묻던 것 없이 멘션만 오면 사용 가이드를 준다', async () => {
+    const res = await post(ctx.app, kakaoPayload('@가자고', { userKey: 'first' }));
+    const outputs = res.body.template.outputs;
+
+    expect(outputs).toHaveLength(1);
+    const card = outputs[0].textCard;
+    expect(card.title).toBe('🧳 가자고 사용 가이드');
+    expect(card.description).toContain('🗺️ 관광지 찾기');
+    expect(card.description).toContain('🏨 호텔 찾기');
+    expect(card.description).toContain('✈️ 항공권 찾기');
+    // 예문의 봇 이름은 그 방의 봇 이름이다 — 따라 쳤을 때 멘션이 걸려야 한다.
+    expect(card.description).toContain('“@가자고 TST 오사카 가볼 만한 곳 추천해줘”');
+    expect(card.description).not.toContain('안내해 드리지 못했어요');
+    expect(card.buttons).toEqual([{ label: '@가자고 TST', action: 'mention' }]);
+    // 묻지도 않았는데 모델·검색을 부를 이유가 없다.
+    expect(ctx.openai.calls).toHaveLength(0);
+    expect(ctx.provider.calls).toHaveLength(0);
   });
 
   it('멘션만 온 발화도 되묻기를 이어간다 — 버튼이 전송돼 버려도 대화가 안 끊긴다', async () => {
@@ -1330,7 +1350,7 @@ describe('POST /api/v1/kakao/router', () => {
         // ⚠️ **"어떤 여행을 찾으시나요?" 를 쓰면 안 된다.** 질문은 멀쩡했고 우리가
         //    늦었을 뿐인데, 그 문구는 사용자에게 자기 문장이 틀렸다고 읽힌다 —
         //    실제로 멀쩡한 질문을 다르게 바꿔 치며 헤매게 만들었다.
-        expect(text).not.toContain('어떤 여행 정보를 찾으세요');
+        expect(text).not.toContain('가자고 사용 가이드');
         expect(text).toContain('정리 중');
         // ⚠️ 탓하지 않는다. 늦은 건 서버 사정이고 질문은 멀쩡했다.
         expect(text).not.toMatch(/잘못|오류|실패/);
@@ -1349,12 +1369,12 @@ describe('POST /api/v1/kakao/router', () => {
           expect(res.status).toBe(201);
           // 지금 줄 수 있는 건 "기다려" 뿐이고, 진짜 답은 콜백으로 간다.
           expect(res.body.useCallback).toBe(true);
-          expect(JSON.stringify(res.body)).not.toContain('어떤 여행 정보를 찾으세요');
+          expect(JSON.stringify(res.body)).not.toContain('가자고 사용 가이드');
 
           // ⚠️ **콜백 URL 은 1회용이다.** 예산 가드와 백그라운드 검색이 각자 쏘면
           //    하나는 버려진다. 밀린 것이 "못 알아들었다" 가 아니어야 한다.
           const pushed = await receiver.received;
-          expect(JSON.stringify(pushed)).not.toContain('어떤 여행 정보를 찾으세요');
+          expect(JSON.stringify(pushed)).not.toContain('가자고 사용 가이드');
         });
       } finally {
         await receiver.close();
@@ -1366,7 +1386,7 @@ describe('POST /api/v1/kakao/router', () => {
         const res = await post(ctx.app, kakaoPayload('@가자고 오사카 호텔 추천해줘'));
 
         expect(res.status).toBe(201);
-        expect(JSON.stringify(res.body)).not.toContain('어떤 여행 정보를 찾으세요');
+        expect(JSON.stringify(res.body)).not.toContain('가자고 사용 가이드');
       });
     });
 
@@ -1394,7 +1414,7 @@ describe('POST /api/v1/kakao/router', () => {
         const res = await post(ctx.app, kakaoPayload('@가자고 오사카 호텔 추천해줘'));
 
         expect(res.status).toBe(201);
-        expect(JSON.stringify(res.body)).not.toContain('어떤 여행 정보를 찾으세요');
+        expect(JSON.stringify(res.body)).not.toContain('가자고 사용 가이드');
       });
     });
   });
