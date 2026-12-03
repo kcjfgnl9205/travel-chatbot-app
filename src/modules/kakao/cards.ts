@@ -118,6 +118,11 @@ export function exampleUtterance(place: string, kind: SearchKind): string {
  * textCard 로 보낸다 — listCard 의 header 는 제목만 보여주고(description 은 무시된다)
  * 안내 문구를 넣을 자리가 없다. 예시는 카드에 늘어놓지 않고, 챗봇 설정에 등록한
  * 도움말을 여는 `guide` 버튼 뒤로 뺀다.
+ *
+ * ⚠️ **멘션 버튼을 같은 카드에 넣는다.** 예전에는 「가자고에게 이어서 말하기」 카드를
+ *    따로 붙여 말풍선이 둘이었는데, 안내 한 번에 카드 두 장이 쌓여 단톡방이 길어졌다.
+ *    textCard 는 버튼을 셋까지 받으므로(MAX_TEXT_CARD_BUTTONS) 한 장에 둘 다 들어간다.
+ *    **도움말이 먼저다** — 처음 보는 사람이 먼저 눌러야 할 것이 그쪽이다.
  */
 export function notUnderstoodCard(botName: string | null): t.Json {
   return t.skillResponse([
@@ -128,9 +133,8 @@ export function notUnderstoodCard(botName: string | null): t.Json {
       //    경우에도 사용자가 자기 문장을 의심하게 만든다 — 그 사람은 같은 말을
       //    바꿔 치며 헤매고, 바꿔도 결과는 같다.
       description: '지금은 요청하신 내용을 안내해 드리지 못했어요.\n도시 이름과 찾으시는 항목을 함께 말씀해 주세요.',
-      buttons: [t.guideButton()],
+      buttons: [t.guideButton(), t.mentionButton(botName)],
     }),
-    t.mentionCard(botName),
   ]);
 }
 

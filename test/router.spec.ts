@@ -48,8 +48,13 @@ describe('POST /api/v1/kakao/router', () => {
     expect(res.status).toBe(201);
     const card = notUnderstoodCardOf(res.body);
     expect(card.title).toBe('어떤 여행 정보를 찾으세요?');
-    // 예시는 챗봇 설정의 도움말이 가진다 — 카드에는 그걸 여는 버튼 하나뿐이다.
-    expect(card.buttons).toEqual([{ label: '도움말', action: 'guide' }]);
+    // 예시는 챗봇 설정의 도움말이 가진다. 이어서 말할 멘션 버튼도 **같은 카드**에 있다 —
+    // 멘션 카드를 따로 붙이면 안내 한 번에 말풍선이 두 장 쌓인다.
+    expect(card.buttons).toEqual([
+      { label: '도움말', action: 'guide' },
+      { label: '@가자고 TST', action: 'mention' },
+    ]);
+    expect(res.body.template.outputs).toHaveLength(1);
     // ⚠️ 오류 문구를 쓰지 않는다. 인사말까지 오류로 취급하면 단톡방이 딱딱해진다.
     expect(JSON.stringify(res.body)).not.toMatch(/잘못|오류|실패/);
     // 1차 필터가 잡아냈으므로 모델도 provider 도 안 돌았다 = 요금 0원.

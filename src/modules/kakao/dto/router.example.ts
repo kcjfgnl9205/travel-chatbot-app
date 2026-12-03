@@ -48,16 +48,13 @@ export const HELP_RESPONSE_EXAMPLE = {
         textCard: {
           title: '어떤 여행 정보를 찾으세요?',
           description: '지금은 요청하신 내용을 안내해 드리지 못했어요.\n도시 이름과 찾으시는 항목을 함께 말씀해 주세요.',
-          buttons: [{ label: '도움말', action: 'guide' }],
-        },
-      },
-      // ⚠️ **퀵리플라이 자리를 대신하는 말풍선이다.** 팀채팅 챗봇은 QuickReplies 를
-      // 지원하지 않아서(그룹 챗봇 beta 가이드 표 3) 단톡방에서는 아무것도 안 보였다.
-      // 누르면 입력창에 `@봇이름` 이 들어간다 — 멘션이 없으면 봇이 아예 못 듣는다.
-      {
-        textCard: {
-          description: '가자고 TST에게 이어서 말하기',
-          buttons: [{ label: '@가자고 TST', action: 'mention' }],
+          // ⚠️ **멘션 버튼도 같은 카드에 있다.** 팀채팅 챗봇은 QuickReplies 를 지원하지
+          // 않아서(그룹 챗봇 beta 가이드 표 3) 이어서 말할 길이 이 버튼뿐이다. 누르면
+          // 입력창에 `@봇이름` 이 들어간다. 따로 카드를 붙이면 말풍선이 두 장 쌓인다.
+          buttons: [
+            { label: '도움말', action: 'guide' },
+            { label: '@가자고 TST', action: 'mention' },
+          ],
         },
       },
     ],
