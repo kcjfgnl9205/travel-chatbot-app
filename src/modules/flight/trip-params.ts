@@ -28,7 +28,7 @@ export function parseTripParams(utterance: string, now: Date): TripParams {
   const today = seoulDate(now);
   const used: string[] = [];
   /** 발화에 나온 순서가 뜻을 가진다 — 앞이 출발일이다. */
-  const found: { at: number; date: string; explicit: boolean }[] = [];
+  const found: { at: number; date: string; explicit: boolean; yearGiven: boolean }[] = [];
   let text = utterance ?? '';
   let nights: number | null = null;
   let adults: number | null = null;
@@ -41,7 +41,8 @@ export function parseTripParams(utterance: string, now: Date): TripParams {
    */
   const keep = (at: number, raw: string, date: string | null, explicit = false): boolean => {
     if (!date) return false;
-    found.push({ at, date, explicit });
+    // 연도를 적었는지는 원문에서 본다. 적은 연도는 아래 `rollBackWithDepart` 가 건드리지 않는다.
+    found.push({ at, date, explicit, yearGiven: /\d{4}\s*년/.test(raw) });
     if (raw) used.push(raw.trim());
     return true;
   };
@@ -146,6 +147,7 @@ export function parseTripParams(utterance: string, now: Date): TripParams {
   scan(text, RELATIVE, (m) => keep(at(m), m[0], relativeDate(squeeze(m[0]), today)));
 
   found.sort((a, b) => a.at - b.at);
+  rollBackWithDepart(found, today);
   const depart = found[0] ?? null;
   const back = found[1] ?? null;
   const explicit = { depart: Boolean(depart?.explicit), return: Boolean(back?.explicit) };
@@ -185,6 +187,40 @@ function problemOf(
     return { kind: 'reversed', depart: depart.date, back: back.date };
   }
   return null;
+}
+
+/**
+ * **출발일만 내년으로 넘어가 일정이 거꾸로 섰으면, 귀국일도 같이 넘긴다.**
+ *
+ * 연도 없는 날짜는 지났으면 내년이다(`monthDay`). 그런데 그 규칙을 날짜마다 따로
+ * 적용하면, 12월 3일에 「12월 1일 출발 12월 5일 귀국」은 출발 **2027**-12-01,
+ * 귀국 **2026**-12-05 가 되어 귀국이 1년 앞선다. 사용자는 12월 1~5일을 말했을 뿐인데
+ * 「귀국일이 출발일보다 빨라요」를 받는다 — 2026-12-03 에 실제로 그랬고, **봇이 권한
+ * 예문**(「12월 1일 출발 12월 5일 귀국」)을 그대로 보내도 같은 말이 나갔다.
+ *
+ * 그래서 출발일이 이 규칙으로 **내년에 넘어간 것**이고, 귀국일을 같이 넘기면 **짧은
+ * 일정**(60일 이내)이 될 때만 넘긴다.
+ *
+ * ⚠️ **진짜로 거꾸로 말한 일정은 건드리지 않는다.** 「11월 23일 출발 11월 20일 귀국」은
+ *    둘 다 올해라 출발일이 넘어간 게 아니고, 넘겨도 1년짜리 일정이 되므로 그대로
+ *    되묻기로 간다(`problemOf`). 연도를 적은 날짜도 건드리지 않는다 — 그 연도가 답이다.
+ */
+function rollBackWithDepart(
+  found: { date: string; yearGiven: boolean }[],
+  today: string,
+): void {
+  const [depart, back] = found;
+  if (!depart || !back || back.date >= depart.date) return;
+  if (depart.yearGiven || back.yearGiven) return;
+
+  const thisYear = Number(today.slice(0, 4));
+  const departRolled =
+    Number(depart.date.slice(0, 4)) === thisYear + 1 && `${thisYear}${depart.date.slice(4)}` < today;
+  if (!departRolled || Number(back.date.slice(0, 4)) !== thisYear) return;
+
+  const shifted = `${thisYear + 1}${back.date.slice(4)}`;
+  const days = (Date.parse(shifted) - Date.parse(depart.date)) / 86_400_000;
+  if (days >= 0 && days <= 60) back.date = shifted;
 }
 
 /**

@@ -326,3 +326,44 @@ describe('고지에서 빼기', () => {
     expect(withoutUsed(['50만원대'], trip.used)).toEqual(['50만원대']);
   });
 });
+
+/**
+ * **출발일만 지나 내년으로 넘어가면 귀국일도 같이 넘긴다.**
+ *
+ * 2026-12-03 에 「12월 1일 출발 12월 5일 귀국」이 출발 2027-12-01 · 귀국 2026-12-05 로
+ * 읽혀 「귀국일이 출발일보다 빨라요」가 나갔다. 봇이 권한 예문을 그대로 보내도 그랬다.
+ */
+describe('지난 출발일과 함께 넘어가는 귀국일', () => {
+  /** 2026-12-03(목) 12:00 KST. */
+  const DEC3 = new Date('2026-12-03T03:00:00Z');
+  const at = (utterance: string) => parseTripParams(utterance, DEC3);
+
+  it('출발일이 지나 내년이 되면 귀국일도 내년이다', () => {
+    const trip = at('서울에서 도쿄 항공권 12월 1일 출발 12월 5일 귀국');
+    expect(trip).toMatchObject({ departDate: '2027-12-01', returnDate: '2027-12-05' });
+    expect(trip.problem).toBeNull();
+  });
+
+  it('호텔 체크인·체크아웃도 같은 파서라 같이 넘어간다', () => {
+    const trip = at('오사카 호텔 12월 1일 체크인 12월 4일 체크아웃');
+    expect(trip).toMatchObject({ departDate: '2027-12-01', returnDate: '2027-12-04' });
+    expect(trip.problem).toBeNull();
+  });
+
+  it('둘 다 올해인데 거꾸로 말했으면 그대로 되묻는다', () => {
+    const trip = at('도쿄 항공권 12월 23일 출발 12월 20일 귀국');
+    expect(trip.problem).toMatchObject({ kind: 'reversed' });
+  });
+
+  it('넘기면 긴 일정이 되는 경우는 건드리지 않는다', () => {
+    // 출발 2027-01-05(지났으니 내년) · 귀국 2026-12-20 — 넘기면 1년 가까운 일정이다.
+    const trip = at('도쿄 항공권 1월 5일 출발 12월 20일 귀국');
+    expect(trip.returnDate).toBe('2026-12-20');
+    expect(trip.problem).toMatchObject({ kind: 'reversed' });
+  });
+
+  it('연도를 적은 귀국일은 건드리지 않는다', () => {
+    const trip = at('도쿄 항공권 12월 1일 출발 2026년 12월 5일 귀국');
+    expect(trip.returnDate).toBe('2026-12-05');
+  });
+});
