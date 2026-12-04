@@ -48,7 +48,7 @@ describe('POST /api/v1/kakao/router', () => {
     expect(res.status).toBe(201);
     // 사용 가이드를 준다 — 무엇을 물으면 되는지 예문이 카드에 바로 있다.
     const card = notUnderstoodCardOf(res.body);
-    expect(card.description).toContain('🏨 호텔 찾기');
+    expect(card.description).toContain('🏨 @가자고 TST 도쿄 호텔 찾아줘');
     // 이어서 말할 멘션 버튼이 **같은 카드**에 있다. 따로 붙이면 말풍선이 두 장 쌓인다.
     expect(card.buttons).toEqual([
       { label: '@가자고 TST', action: 'mention' },
@@ -1006,11 +1006,10 @@ describe('POST /api/v1/kakao/router', () => {
     expect(outputs).toHaveLength(1);
     const card = outputs[0].textCard;
     expect(card.title).toBe('🧳 가자고 사용 가이드');
-    expect(card.description).toContain('🗺️ 관광지 찾기');
-    expect(card.description).toContain('🏨 호텔 찾기');
-    expect(card.description).toContain('✈️ 항공권 찾기');
     // 예문의 봇 이름은 그 방의 봇 이름이다 — 따라 쳤을 때 멘션이 걸려야 한다.
-    expect(card.description).toContain('“@가자고 TST 오사카 가볼 만한 곳 추천해줘”');
+    expect(card.description).toContain('🗺️ @가자고 TST 오사카 관광지 추천해줘');
+    expect(card.description).toContain('🏨 @가자고 TST 도쿄 호텔 찾아줘');
+    expect(card.description).toContain('✈️ @가자고 TST 오사카행 항공권 찾아줘');
     expect(card.description).not.toContain('안내해 드리지 못했어요');
     expect(card.buttons).toEqual([
       { label: '@가자고 TST', action: 'mention' },
