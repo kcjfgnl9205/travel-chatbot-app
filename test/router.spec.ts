@@ -347,7 +347,7 @@ describe('POST /api/v1/kakao/router', () => {
 
   /**
    * ⚠️ **어디로 가는 링크인지 먼저 말한다.** 「예약 사이트」라고만 하면 어느 사이트인지
-   *    모르고, 제휴 고지는 **누르기 전에** 봐야 하므로 조건 줄보다 위에 둔다.
+   *    모른다. 제휴 고지는 말풍선 전체에 걸리는 말이라 **맨 마지막 줄**이다.
    */
   it('호텔 카드는 어디로 가는 링크인지부터 말한다', async () => {
     const notice = noticeOf(
@@ -357,7 +357,7 @@ describe('POST /api/v1/kakao/router', () => {
 
     expect(lines[0]).toBe('호텔을 누르면 트립닷컴 상세 페이지로 이동해요.');
     expect(lines[1]).toBe('예약 가능 여부와 최종 요금은 트립닷컴에서 확인해 주세요.');
-    expect(notice.indexOf('제휴 링크가 포함')).toBeLessThan(notice.indexOf('링크는 '));
+    expect(lines.at(-1)).toBe('제휴링크가 포함되어 있으며, 수수료가 제공됩니다.');
     expect(notice).toContain('추천 목록 자체는 날짜와 인원에 따라 달라지지 않아요.');
   });
 
@@ -365,9 +365,9 @@ describe('POST /api/v1/kakao/router', () => {
     const body = await askUntilCard(ctx.app, '오사카 호텔 추천해줘');
 
     // 줄 링크는 우리 리다이렉트를 거쳐 애드픽 커미션 링크로 간다. 사용자는 그 사실을
-    // 알 길이 없으므로 **카드 아래에 적는다.**
-    // 호텔 줄은 호텔 하나하나로 간다 — 「아래 링크」만으로는 어느 링크인지 안 보인다.
-    expect(noticeOf(body)).toContain('아래 호텔 링크에는 제휴 링크가 포함되어 있어요.');
+    // 알 길이 없으므로 **카드 아래에 적는다.** 수수료를 받는다는 말까지 적어야
+    // 고지가 제 일을 한다.
+    expect(noticeOf(body)).toContain('제휴링크가 포함되어 있으며, 수수료가 제공됩니다.');
     // ⚠️ 말풍선은 셋을 못 넘는다. 넘기면 멘션 버튼이 조용히 잘린다.
     expect(body.template.outputs).toHaveLength(3);
     expect(mentionCardOf(body)).toBeDefined();
@@ -377,7 +377,7 @@ describe('POST /api/v1/kakao/router', () => {
     const body = await askUntilCard(ctx.app, '오사카 관광지 추천해줘');
 
     // 관광지는 `/a/{id}` 로 바로 간다 — 제휴 변환 단계가 아예 없다.
-    expect(noticeOf(body)).not.toContain('제휴 링크가 포함');
+    expect(noticeOf(body)).not.toContain('제휴링크가 포함');
   });
 
   /**
@@ -590,6 +590,20 @@ describe('POST /api/v1/kakao/router', () => {
     // 고쳐 말할 꼴을 같이 준다. 안 주면 "다른 곳" 이 무슨 말인지 모른다.
     expect(noticeOf(body)).toContain('‘부산에서 오사카 항공권’처럼');
     expect(listCardOf(body).header.title).toContain('서울→오사카');
+  });
+
+  /**
+   * ⚠️ **제휴 고지는 출발지 추정 안내보다도 아래다.** 출발지 안내는 두 줄이고 끝이
+   *    「이렇게 말씀해 주세요」라서, 그 사이에 광고 고지가 끼면 고지가 그 안내에만
+   *    걸리는 말처럼 읽힌다. 말풍선 전체에 걸리는 말이므로 마지막 줄이다.
+   */
+  it('항공권 카드는 제휴 고지를 맨 마지막 줄에 붙인다', async () => {
+    const notice = noticeOf(await askUntilCard(ctx.app, '오사카 항공권 찾아줘'));
+    const lines = notice.split('\n');
+
+    expect(lines.at(-1)).toBe('제휴링크가 포함되어 있으며, 수수료가 제공됩니다.');
+    // 출발지 추정 안내가 그 위에 멀쩡히 남아 있다 — 고지가 밀어낸 게 아니다.
+    expect(lines.at(-2)).toContain('출발지와 도착지를 함께 말씀해 주세요.');
   });
 
   /**
@@ -1244,7 +1258,7 @@ describe('POST /api/v1/kakao/router', () => {
         expect(notice).toContain('아래 링크에서 오사카 호텔을 직접 확인해 주세요');
         // ⚠️ 이 카드의 링크는 제휴 경유에서 날짜·인원이 날아간다. 그 침묵은 거짓말이 된다.
         expect(notice).toContain('날짜와 인원은 예약 사이트에서 다시 확인해 주세요');
-        expect(notice).toContain('제휴 링크가 포함');
+        expect(notice).toContain('제휴링크가 포함되어 있으며, 수수료가 제공됩니다.');
 
         // 줄 링크는 우리 리다이렉트를 거쳐야 클릭이 집계되고 수수료가 붙는다.
         for (const item of card.items as { link?: { web: string } }[]) {

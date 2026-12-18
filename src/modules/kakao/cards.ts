@@ -719,7 +719,6 @@ export function noticeText(opts: {
     if (resolved.adultsClamped) {
       lines.push(flightAdultsClampedText(resolved.adultsAsked, FLIGHT_MAX_ADULTS));
     }
-    if (opts.affiliate) lines.push(affiliateNotice('flight'));
   }
 
   // ⚠️ **호텔은 추천 목록과 링크가 다른 조건이다.** AI 목록은 지역으로만 찾고(캐시를
@@ -745,8 +744,6 @@ export function noticeText(opts: {
       lines.push('예약 사이트에서 날짜와 인원을 다시 확인해 주세요.');
     }
 
-    if (opts.affiliate) lines.push(affiliateNotice('hotel'));
-
     if (opts.stayApplied) {
       const stay = resolveStay(stayOf(opts.trip), opts.now ?? new Date());
       // 인원을 줄였으면 **몇 명으로 열리는지보다 먼저** 말한다. 숫자만 보고 지나가면
@@ -769,10 +766,6 @@ export function noticeText(opts: {
   }
 
   // 출발지를 추측했으면 반드시 알려준다. 부산에서 가려던 사람이 고쳐 말할 유일한 단서다.
-  //
-  // ⚠️ **맨 아래로 내렸다 (2026-11-18).** 그 전에는 제휴 고지가 맨 아래였다 — 행동할
-  //    정보를 먼저 보여준다는 이유였는데, 이 고지는 두 줄이고 끝이 「이렇게 말씀해
-  //    주세요」라서 마지막 자리가 더 세게 읽힌다.
   if (opts.meta?.kind === 'flight' && opts.meta.originAssumed && opts.meta.fromName) {
     const from = opts.meta.fromName;
     lines.push(`출발지를 말씀하지 않아 ${from}${AIRPORT_OF[from] ? `(${AIRPORT_OF[from]})` : ''} 기준으로 안내했어요.`);
@@ -782,34 +775,33 @@ export function noticeText(opts: {
     );
   }
 
+  // ⚠️ **제휴 고지는 항상 맨 마지막 줄이다 (2026-12-18).** 광고 고지는 「이 말풍선
+  //    전체가 제휴 링크를 품고 있다」는 말이라서, 어느 한 분기 안에 끼워 넣으면 그
+  //    분기에 딸린 안내에만 걸리는 말처럼 읽힌다. 분기를 다 쌓은 **뒤에** 붙인다.
+  //
+  // ⚠️ **말풍선을 새로 만들지 않는다.** 카드 + 고지 + 멘션 버튼이 이미 MAX_OUTPUTS(3)
+  //    로 꽉 차서, 하나 더 얹으면 멘션 버튼이 조용히 잘린다
+  //    ([templates.ts](./templates.ts)).
+  if (opts.affiliate) lines.push(AFFILIATE_NOTICE);
+
   return lines.join('\n');
 }
 
 /**
- * 제휴 고지. **링크를 누르기 전에 보여야 한다.**
+ * 제휴 고지. **모든 제휴 카드에 같은 한 줄로 나간다.**
  *
  * 카드 줄은 우리 리다이렉트(`/r/{clickId}`)를 가리키고 그 302 목적지가 애드픽
  * 커미션 링크다([redirect.controller.ts](../redirect/redirect.controller.ts)).
  * 사용자는 그 사실을 알 길이 없으므로 카드 아래에 적는다.
  *
- * ⚠️ **말풍선을 새로 만들지 않는다.** 카드 + 고지 + 멘션 버튼이 이미 MAX_OUTPUTS(3)
- *    로 꽉 차서, 하나 더 얹으면 멘션 버튼이 조용히 잘린다
- *    ([templates.ts](./templates.ts)). 기존 고지에 한 줄로 합친다.
- */
-export const AFFILIATE_NOTICE = '아래 링크에는 제휴 링크가 포함되어 있어요.';
-
-/**
- * 제휴 고지. **무엇을 누르는 링크인지에 따라 말이 다르다.**
+ * ⚠️ **수수료를 받는다는 말까지 적는다 (2026-12-18).** 「제휴 링크가 포함」만으로는
+ *    우리가 그 클릭으로 돈을 번다는 사실이 안 보인다. 고지의 목적이 그 사실을
+ *    알리는 것이므로, 대가가 오간다는 부분을 빼지 않는다.
  *
- * 호텔 카드의 줄은 호텔 하나하나로 가고, 항공권 카드의 줄은 예약 사이트의 검색
- * 화면으로 간다. 「아래 링크」라고만 하면 어느 링크를 말하는지가 안 보인다 —
- * 빈손 카드(`emptyFallbackNotice`)처럼 둘 다 아닌 자리에는 `AFFILIATE_NOTICE` 를 쓴다.
+ * ⚠️ **카드 종류별로 말을 바꾸지 않는다.** 호텔·항공권·빈손 폴백이 각자 다른
+ *    문장을 쓰면 어디 하나가 바뀔 때 나머지가 조용히 뒤처진다 — 고지는 하나다.
  */
-function affiliateNotice(kind: SearchKind | undefined): string {
-  if (kind === 'hotel') return '아래 호텔 링크에는 제휴 링크가 포함되어 있어요.';
-  if (kind === 'flight') return '아래 예약 사이트 링크에는 제휴 링크가 포함되어 있어요.';
-  return AFFILIATE_NOTICE;
-}
+export const AFFILIATE_NOTICE = '제휴링크가 포함되어 있으며, 수수료가 제공됩니다.';
 
 /**
  * 기본 출발지에 붙여줄 공항 이름.
