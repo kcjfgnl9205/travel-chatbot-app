@@ -73,18 +73,29 @@ export class AttractionsRepository extends BaseRepository {
    */
   async clickStats(
     cityId: number | null,
-    limit: number,
-  ): Promise<AttractionRow[] | null> {
-    const byCity = cityId === null ? '' : ' AND city_id = ?';
-    return this.select<AttractionRow>(
-      `SELECT id, city_id, name, area, impression_count, click_count, last_clicked_at
-         FROM attractions
-        WHERE impression_count > 0${byCity}
-        ORDER BY click_count DESC, impression_count DESC
-        LIMIT ?`,
-      cityId === null ? [limit] : [cityId, limit],
-      'attraction click stats',
-    );
+    slice: { limit: number; offset: number },
+  ): Promise<{ total: number; rows: AttractionRow[] } | null> {
+    const where = `WHERE impression_count > 0${cityId === null ? '' : ' AND city_id = ?'}`;
+    const params = cityId === null ? [] : [cityId];
+    const [total, rows] = await Promise.all([
+      this.selectOne<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM attractions ${where}`,
+        params,
+        'attraction click stats count',
+      ),
+      // 끝의 id 가 동점을 가른다 — 없으면 페이지를 넘길 때 줄이 겹치거나 빠진다.
+      this.select<AttractionRow>(
+        `SELECT id, city_id, name, area, impression_count, click_count, last_clicked_at
+           FROM attractions
+           ${where}
+          ORDER BY click_count DESC, impression_count DESC, id
+          LIMIT ? OFFSET ?`,
+        [...params, slice.limit, slice.offset],
+        'attraction click stats',
+      ),
+    ]);
+    if (!total || !rows) return null;
+    return { total: total.n, rows };
   }
 
   // -------------------------------------------------------------- 노출·클릭

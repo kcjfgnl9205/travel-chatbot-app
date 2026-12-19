@@ -7,6 +7,7 @@ import {
   NotFoundException,
   Param,
   ParseIntPipe,
+  ServiceUnavailableException,
   Patch,
   Post,
   Query,
@@ -25,6 +26,7 @@ import {
 } from '@nestjs/swagger';
 
 import { AdminTokenGuard } from '../../common/guards/admin-token.guard';
+import { Paginated, pageOf, paginationOf } from '../../common/pagination';
 import { BEARER_SCHEME, DEBUG_TOKEN_SCHEME } from '../../swagger';
 
 import { text } from '../../common/parse';
@@ -125,18 +127,24 @@ export class AttractionAdminController {
     description: '도시 이름·별칭·슬러그. 안 주면 전체에서 뽑는다',
     example: '후쿠오카',
   })
-  @ApiQuery({ name: 'limit', required: false, description: '기본 20, 최대 100' })
+  @Paginated()
   async stats(
     @Query('city') city?: string,
-    @Query('limit') limit?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
   ): Promise<AttractionStatsDto> {
+    const slice = pageOf(page, pageSize);
 
     // 도시를 안 주면 전체다. 여기서 resolveCity 를 부르면 빈 값에 400 이 난다.
     const place = text(city) ? await this.resolveCity(city as string) : null;
-    const size = Math.min(Math.max(Number(limit) || 20, 1), 100);
-
-    const rows = (await this.attractions.clickStats(place?.id ?? null, size)) ?? [];
-    return { city: place?.canonicalName ?? null, items: rows.map(toStatsResponse) };
+    const data = await this.attractions.clickStats(place?.id ?? null, slice);
+    // 빈 목록으로 내리지 않는다 — "아무것도 안 눌렸다" 로 읽힌다 (docs/PAGINATION.md).
+    if (!data) throw new ServiceUnavailableException('DB 를 쓸 수 없다');
+    return {
+      city: place?.canonicalName ?? null,
+      items: data.rows.map(toStatsResponse),
+      pagination: paginationOf(slice, data.total),
+    };
   }
 
   // ------------------------------------------------------------------ 생성

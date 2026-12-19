@@ -24,6 +24,7 @@ import {
 } from '@nestjs/swagger';
 
 import { AdminTokenGuard } from '../../common/guards/admin-token.guard';
+import { Paginated, pageOf, paginationOf } from '../../common/pagination';
 import {
   AnalyticsRepository,
   MessageListRow,
@@ -183,8 +184,7 @@ export class AnalyticsController {
   @ApiQuery({ name: 'domain', required: false, enum: DOMAINS })
   @ApiQuery({ name: 'q', required: false, description: '발화에 들어간 글자' })
   @ApiQuery({ name: 'userId', required: false, description: '한 사람의 발화만 (users.id)' })
-  @ApiQuery({ name: 'limit', required: false, description: '기본 50, 최대 200' })
-  @ApiQuery({ name: 'offset', required: false, description: '기본 0' })
+  @Paginated()
   async messages(
     @Query('from') from?: string,
     @Query('to') to?: string,
@@ -192,28 +192,24 @@ export class AnalyticsController {
     @Query('domain') domain?: string,
     @Query('q') q?: string,
     @Query('userId') userId?: string,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
   ): Promise<MessageListDto> {
     const range = rangeOf(from, to);
-    const size = sizeOf(limit, 50, 200);
-    const skip = Math.max(Number(offset) || 0, 0);
+    const slice = pageOf(page, pageSize);
     const data = need(
       await this.analytics.messages(range.utc, {
         outcome: oneOf(outcome, MESSAGE_OUTCOMES, 'outcome'),
         domain: oneOf(domain, DOMAINS, 'domain'),
         q: q?.trim() || undefined,
         userId: userId?.trim() || undefined,
-        limit: size,
-        offset: skip,
+        ...slice,
       }),
     );
     return {
       period: range.label,
-      total: data.total,
-      limit: size,
-      offset: skip,
       items: data.rows.map(toMessage),
+      pagination: paginationOf(slice, data.total),
     };
   }
 
@@ -268,22 +264,24 @@ export class AnalyticsController {
       '`avgPosition` 이 크면 아래쪽 줄에서 눌린 것이다 — 같은 CTR 이면 더 끌린 항목이다.',
   })
   @ApiQuery({ name: 'domain', required: false, enum: ['hotel', 'flight'] })
-  @ApiQuery({ name: 'limit', required: false, description: '기본 20, 최대 100' })
+  @Paginated()
   async topItems(
     @Query('from') from?: string,
     @Query('to') to?: string,
     @Query('domain') domain?: string,
-    @Query('limit') limit?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
   ): Promise<TopItemsDto> {
     const range = rangeOf(from, to);
-    const rows = need(
-      await this.analytics.topItems(
-        range.utc,
-        oneOf(domain, ['hotel', 'flight'] as const, 'domain'),
-        sizeOf(limit, 20, 100),
-      ),
+    const slice = pageOf(page, pageSize);
+    const data = need(
+      await this.analytics.topItems(range.utc, oneOf(domain, ['hotel', 'flight'] as const, 'domain'), slice),
     );
-    return { period: range.label, items: rows.map(toTopItem) };
+    return {
+      period: range.label,
+      items: data.rows.map(toTopItem),
+      pagination: paginationOf(slice, data.total),
+    };
   }
 
   @Get('positions')
@@ -319,19 +317,21 @@ export class AnalyticsController {
   @ApiOkResponse({ type: TopPlacesDto })
   @ApiOperation({ summary: '많이 검색한 지역', description: '검색까지 간 발화만 센다.' })
   @ApiQuery({ name: 'domain', required: false, enum: ['hotel', 'flight', 'attraction'] })
-  @ApiQuery({ name: 'limit', required: false, description: '기본 20, 최대 100' })
+  @Paginated()
   async topPlaces(
     @Query('from') from?: string,
     @Query('to') to?: string,
     @Query('domain') domain?: string,
-    @Query('limit') limit?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
   ): Promise<TopPlacesDto> {
     const range = rangeOf(from, to);
+    const slice = pageOf(page, pageSize);
     const data = need(
       await this.analytics.topPlaces(
         range.utc,
         oneOf(domain, ['hotel', 'flight', 'attraction'] as const, 'domain'),
-        sizeOf(limit, 20, 100),
+        slice,
       ),
     );
     return {
@@ -343,6 +343,7 @@ export class AnalyticsController {
         searches: r.searches,
         users: r.users,
       })),
+      pagination: paginationOf(slice, data.total),
     };
   }
 
@@ -356,24 +357,23 @@ export class AnalyticsController {
       '목록이 된다. `ask_place` 는 지역 없이 물은 말이다.',
   })
   @ApiQuery({ name: 'outcome', required: false, enum: MESSAGE_OUTCOMES })
-  @ApiQuery({ name: 'limit', required: false, description: '기본 30, 최대 200' })
+  @Paginated()
   async topUtterances(
     @Query('from') from?: string,
     @Query('to') to?: string,
     @Query('outcome') outcome?: string,
-    @Query('limit') limit?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
   ): Promise<TopUtterancesDto> {
     const range = rangeOf(from, to);
-    const rows = need(
-      await this.analytics.topUtterances(
-        range.utc,
-        oneOf(outcome, MESSAGE_OUTCOMES, 'outcome'),
-        sizeOf(limit, 30, 200),
-      ),
+    const slice = pageOf(page, pageSize);
+    const data = need(
+      await this.analytics.topUtterances(range.utc, oneOf(outcome, MESSAGE_OUTCOMES, 'outcome'), slice),
     );
     return {
       period: range.label,
-      items: rows.map((r) => ({
+      pagination: paginationOf(slice, data.total),
+      items: data.rows.map((r) => ({
         utterance: r.utterance,
         outcome: r.outcome,
         count: r.n,
@@ -392,17 +392,20 @@ export class AnalyticsController {
       '`userKey` 는 카카오가 채널별로 주는 익명 키다 — 이름·전화번호는 받지도 저장하지도 않는다. ' +
       '`id` 를 `/messages?userId=` 에 넣으면 그 사람의 대화가 나온다.',
   })
-  @ApiQuery({ name: 'limit', required: false, description: '기본 20, 최대 100' })
+  @Paginated()
   async topUsers(
     @Query('from') from?: string,
     @Query('to') to?: string,
-    @Query('limit') limit?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
   ): Promise<TopUsersDto> {
     const range = rangeOf(from, to);
-    const rows = need(await this.analytics.topUsers(range.utc, sizeOf(limit, 20, 100)));
+    const slice = pageOf(page, pageSize);
+    const data = need(await this.analytics.topUsers(range.utc, slice));
     return {
       period: range.label,
-      items: rows.map((r) => ({
+      pagination: paginationOf(slice, data.total),
+      items: data.rows.map((r) => ({
         id: r.user_id,
         userKey: r.user_key,
         messages: r.messages,
@@ -493,9 +496,6 @@ function isoDay(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-function sizeOf(raw: string | undefined, fallback: number, max: number): number {
-  return Math.min(Math.max(Number(raw) || fallback, 1), max);
-}
 
 function oneOf<T extends string>(
   raw: string | undefined,

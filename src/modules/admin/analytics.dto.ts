@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 
+import { PaginationDto } from '../../common/pagination';
 import { MESSAGE_OUTCOMES } from '../database/repositories/messages.repository';
 
 /**
@@ -161,10 +162,8 @@ export class MessageDto {
 
 export class MessageListDto {
   @ApiProperty({ type: PeriodDto }) period!: PeriodDto;
-  @ApiProperty({ description: '필터에 맞는 전체 수 (페이지와 무관)' }) total!: number;
-  @ApiProperty() limit!: number;
-  @ApiProperty() offset!: number;
   @ApiProperty({ type: [MessageDto], description: '최신순' }) items!: MessageDto[];
+  @ApiProperty({ type: PaginationDto }) pagination!: PaginationDto;
 }
 
 export class MessageItemDto {
@@ -216,6 +215,7 @@ export class TopItemDto {
 export class TopItemsDto {
   @ApiProperty({ type: PeriodDto }) period!: PeriodDto;
   @ApiProperty({ type: [TopItemDto] }) items!: TopItemDto[];
+  @ApiProperty({ type: PaginationDto }) pagination!: PaginationDto;
 }
 
 export class PositionDto {
@@ -241,6 +241,7 @@ export class TopPlaceDto {
 export class TopPlacesDto {
   @ApiProperty({ type: PeriodDto }) period!: PeriodDto;
   @ApiProperty({ type: [TopPlaceDto] }) items!: TopPlaceDto[];
+  @ApiProperty({ type: PaginationDto }) pagination!: PaginationDto;
 }
 
 export class TopUtteranceDto {
@@ -254,6 +255,7 @@ export class TopUtteranceDto {
 export class TopUtterancesDto {
   @ApiProperty({ type: PeriodDto }) period!: PeriodDto;
   @ApiProperty({ type: [TopUtteranceDto] }) items!: TopUtteranceDto[];
+  @ApiProperty({ type: PaginationDto }) pagination!: PaginationDto;
 }
 
 export class TopUserDto {
@@ -267,4 +269,5 @@ export class TopUserDto {
 export class TopUsersDto {
   @ApiProperty({ type: PeriodDto }) period!: PeriodDto;
   @ApiProperty({ type: [TopUserDto] }) items!: TopUserDto[];
+  @ApiProperty({ type: PaginationDto }) pagination!: PaginationDto;
 }

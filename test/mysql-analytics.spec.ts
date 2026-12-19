@@ -125,7 +125,7 @@ suite('관리 통계 (MySQL 통합)', () => {
 
   it('발화 목록 — 최신순, 응답 요약이 붙고, 필터가 먹는다', async () => {
     const all = await controller.messages(...period);
-    expect(all.total).toBe(4);
+    expect(all.pagination).toEqual({ page: 1, pageSize: 20, total: 4, totalPages: 1, hasNext: false });
     expect(all.items.map((m) => [m.id, m.outcome, m.result?.clicks ?? null])).toEqual([
       ['m4', 'search', 0],
       ['m3', 'search', 1],
@@ -136,13 +136,56 @@ suite('관리 통계 (MySQL 통합)', () => {
       recommendationId: 'r1', provider: 'ai', itemCount: 2, cacheHit: false, latencyMs: 100, clicks: 3,
     });
 
-    expect((await controller.messages(...period, 'search')).total).toBe(3);
-    expect((await controller.messages(...period, undefined, 'flight')).total).toBe(1);
-    expect((await controller.messages(...period, undefined, undefined, '오사카')).total).toBe(2);
-    expect((await controller.messages(...period, undefined, undefined, '%')).total).toBe(0);
-    expect((await controller.messages(...period, undefined, undefined, undefined, 'u2')).total).toBe(2);
-    const page = await controller.messages(...period, undefined, undefined, undefined, undefined, '1', '1');
+    expect((await controller.messages(...period, 'search')).pagination.total).toBe(3);
+    expect((await controller.messages(...period, undefined, 'flight')).pagination.total).toBe(1);
+    expect((await controller.messages(...period, undefined, undefined, '오사카')).pagination.total).toBe(2);
+    expect((await controller.messages(...period, undefined, undefined, '%')).pagination.total).toBe(0);
+    expect((await controller.messages(...period, undefined, undefined, undefined, 'u2')).pagination.total).toBe(2);
+    const page = await controller.messages(...period, undefined, undefined, undefined, undefined, '2', '1');
     expect(page.items.map((m) => m.id)).toEqual(['m3']);
+    expect(page.pagination).toEqual({ page: 2, pageSize: 1, total: 4, totalPages: 4, hasNext: true });
+  });
+
+  /**
+   * ⚠️ **동점이 페이지 경계에 걸려도 줄이 겹치거나 빠지지 않는다.** 정렬이 유일한 키로
+   *    끝나야 지켜진다 (docs/PAGINATION.md). 한 줄씩 넘겨 모은 것이 한 번에 받은 것과 같아야 한다.
+   */
+  it('페이지를 한 줄씩 넘겨도 한 번에 받은 것과 같다 — 동점에서 겹치거나 빠지지 않는다', async () => {
+    const collect = async (fetch: (page: string) => Promise<{ items: unknown[]; pagination: { hasNext: boolean } }>) => {
+      const out: unknown[] = [];
+      for (let p = 1; ; p++) {
+        const res = await fetch(String(p));
+        out.push(...res.items);
+        if (!res.pagination.hasNext) return out;
+      }
+    };
+    const none = undefined;
+    const pairs: [string, () => Promise<unknown[]>, () => Promise<unknown[]>][] = [
+      ['messages',
+        async () => (await controller.messages(...period)).items,
+        () => collect((p) => controller.messages(...period, none, none, none, none, p, '1'))],
+      ['top/items',
+        async () => (await controller.topItems(...period)).items,
+        () => collect((p) => controller.topItems(...period, none, p, '1'))],
+      ['top/places',
+        async () => (await controller.topPlaces(...period)).items,
+        () => collect((p) => controller.topPlaces(...period, none, p, '1'))],
+      ['top/utterances',
+        async () => (await controller.topUtterances(...period)).items,
+        () => collect((p) => controller.topUtterances(...period, none, p, '1'))],
+      ['top/users',
+        async () => (await controller.topUsers(...period)).items,
+        () => collect((p) => controller.topUsers(...period, p, '1'))],
+    ];
+    for (const [name, whole, oneByOne] of pairs) {
+      expect({ name, items: await oneByOne() }).toEqual({ name, items: await whole() });
+    }
+  });
+
+  it('마지막 페이지 뒤는 빈 목록이고, 전체 수는 그대로다', async () => {
+    const past = await controller.topUsers(...period, '99', '10');
+    expect(past.items).toEqual([]);
+    expect(past.pagination).toEqual({ page: 99, pageSize: 10, total: 2, totalPages: 1, hasNext: false });
   });
 
   it('발화 한 건 — 줄과 줄마다의 클릭', async () => {

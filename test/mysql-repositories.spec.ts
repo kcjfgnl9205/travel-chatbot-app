@@ -319,11 +319,14 @@ suite('MySQL 레포지토리 (통합)', () => {
     expect(click).toEqual({ attraction_name: '오사카성', city_name: '오사카', country_code: 'JP', clicks: 1 });
     expect(await attractions.registerClick(999_999)).toBeNull();
 
-    const stats = await attractions.clickStats(osaka!.id, 10);
-    expect(stats?.map((s) => [s.name, s.impression_count, s.click_count])).toEqual([
+    const stats = await attractions.clickStats(osaka!.id, { limit: 10, offset: 0 });
+    expect(stats?.total).toBe(2);
+    expect(stats?.rows.map((s) => [s.name, s.impression_count, s.click_count])).toEqual([
       ['오사카성', 1, 1],
       ['도톤보리', 1, 0],
     ]);
+    const second = await attractions.clickStats(osaka!.id, { limit: 1, offset: 1 });
+    expect(second?.rows.map((s) => s.name)).toEqual(['도톤보리']);
 
     const updated = await attractions.update(castle!.id, { area: null, image_url: 'https://cdn/a.jpg' });
     expect(updated).toMatchObject({ area: null, image_url: 'https://cdn/a.jpg', name_en: 'Osaka Castle' });

@@ -77,6 +77,33 @@ describe('관리 API 명세', () => {
     }
   });
 
+  /**
+   * **목록이면 페이지가 있다** (docs/PAGINATION.md). 응답에 `items` 배열이 있으면
+   * `pagination` 도 있어야 한다. 페이지를 안 다는 목록은 아래에 **이유와 함께** 적는다 —
+   * 이유 없이 빠진 새 목록 API 는 여기서 걸린다.
+   */
+  const UNPAGED: Record<string, string> = {
+    // 드래그 정렬이 도시 목록을 통째로 보내는 것을 전제한다. 잘라 주면 순서가 겹친다.
+    'GET /api/v1/admin/attractions': '도시 하나의 전체 목록이 필요하다 (정렬 화면)',
+    // 카드 줄 수만큼(최대 20)이다.
+    'GET /api/v1/admin/analytics/positions': '줄 위치 수만큼뿐이다',
+  };
+
+  it('목록 응답에는 pagination 이 있다 (예외는 이유와 함께 UNPAGED 에)', () => {
+    const resolve = (schema: any): any =>
+      schema?.$ref ? doc.components?.schemas?.[schema.$ref.split('/').pop()] : schema;
+    for (const { path, method, op } of operations()) {
+      const where = `${method.toUpperCase()} ${path}`;
+      const ok = op.responses?.['200'] ?? op.responses?.['201'];
+      const body = resolve(ok?.content?.['application/json']?.schema);
+      if (body?.properties?.items?.type !== 'array' || UNPAGED[where]) continue;
+      expect({ where, pagination: Boolean(body.properties.pagination) }).toEqual({ where, pagination: true });
+    }
+    // 예외 목록이 실제 경로를 가리키는지 — 경로가 바뀌면 예외가 조용히 죽는다.
+    const known = new Set(operations().map(({ path, method }) => `${method.toUpperCase()} ${path}`));
+    expect(Object.keys(UNPAGED).filter((k) => !known.has(k))).toEqual([]);
+  });
+
   it('토큰이 없거나 틀리면 전부 401 이다 — 가드를 빠뜨린 경로가 없다', async () => {
     const server = ctx.app.getHttpServer();
     for (const { path, method } of operations()) {

@@ -15,14 +15,24 @@ export interface Range {
   to: Date;
 }
 
-export interface MessageFilter {
+/** 목록 한 페이지. 컨트롤러가 `pageOf()` 로 만든 것의 limit·offset 이다. */
+export interface Slice {
+  limit: number;
+  offset: number;
+}
+
+/** 목록 결과: 조건에 맞는 전체 수 + 이 페이지의 행. */
+export interface Paged<T> {
+  total: number;
+  rows: T[];
+}
+
+export interface MessageFilter extends Slice {
   outcome?: string;
   domain?: string;
   /** 발화에 이 글자가 들어간 것만. 대소문자를 가린다 (콜레이션이 _bin). */
   q?: string;
   userId?: string;
-  limit: number;
-  offset: number;
 }
 
 /**
@@ -187,7 +197,7 @@ export class AnalyticsRepository extends BaseRepository {
            FROM messages m
            LEFT JOIN recommendations r ON r.message_id = m.id
           WHERE ${clause}
-          ORDER BY m.created_at DESC
+          ORDER BY m.created_at DESC, m.id DESC
           LIMIT ? OFFSET ?`,
         [...params, filter.limit, filter.offset],
         'messages list',
@@ -239,9 +249,10 @@ export class AnalyticsRepository extends BaseRepository {
    * 박혀서 같은 노선이 전부 다른 줄이 된다. 호텔은 모델이 이름 표기를 흔들 수 있지만,
    * 같은 지역의 목록은 캐시(TTL) 동안 같은 행을 돌려쓰므로 대부분 한 줄로 모인다.
    */
-  async topItems(range: Range, domain: string | undefined, limit: number) {
+  async topItems(range: Range, domain: string | undefined, slice: Slice) {
     const byDomain = domain ? ' AND ri.domain = ?' : '';
-    return this.select<TopItemRow>(
+    return this.paged<TopItemRow>(
+      'top items',
       `SELECT ri.domain, r.city_slug, ri.item_name,
               MAX(ri.merchant) AS merchant,
               COUNT(*) AS impressions,
@@ -251,15 +262,15 @@ export class AnalyticsRepository extends BaseRepository {
          FROM recommendations r
          JOIN recommendation_items ri ON ri.recommendation_id = r.id
         WHERE r.created_at >= ? AND r.created_at < ?${byDomain}
-        GROUP BY ri.domain, r.city_slug, ri.item_name
-        ORDER BY clicks DESC, impressions DESC
-        LIMIT ?`,
-      domain ? [range.from, range.to, domain, limit] : [range.from, range.to, limit],
-      'top items',
+        GROUP BY ri.domain, r.city_slug, ri.item_name`,
+      // 끝의 셋이 묶음 키다 — 동점이 페이지 경계에 걸려도 줄이 겹치거나 빠지지 않는다.
+      'clicks DESC, impressions DESC, domain, city_slug, item_name',
+      domain ? [range.from, range.to, domain] : [range.from, range.to],
+      slice,
     );
   }
 
-  /** 카드 몇 번째 줄이 눌리는가. 순서를 바꿀 근거다. */
+  /** 카드 몇 번째 줄이 눌리는가. 순서를 바꿀 근거다. 줄 수만큼이라 페이지가 없다. */
   async positions(range: Range, domain: string | undefined) {
     const byDomain = domain ? ' AND ri.domain = ?' : '';
     return this.select<{ position: number; impressions: number; clicks: number }>(
@@ -274,55 +285,79 @@ export class AnalyticsRepository extends BaseRepository {
   }
 
   /** 많이 물은 지역. 되묻기(ask_city)는 나라를 말한 것이라 따로 센다. */
-  async topPlaces(range: Range, domain: string | undefined, limit: number) {
+  async topPlaces(range: Range, domain: string | undefined, slice: Slice) {
     const byDomain = domain ? ' AND m.domain = ?' : '';
-    const rows = await this.select<{ domain: string; slug: string; searches: number; users: number }>(
+    const page = await this.paged<{ domain: string; slug: string; searches: number; users: number }>(
+      'top places',
       `SELECT m.domain, m.parsed_city AS slug, COUNT(*) AS searches, COUNT(DISTINCT m.user_id) AS users
          FROM messages m
         WHERE m.created_at >= ? AND m.created_at < ?
           AND m.parsed_city IS NOT NULL AND ${OUTCOME} = 'search'${byDomain}
-        GROUP BY m.domain, m.parsed_city
-        ORDER BY searches DESC
-        LIMIT ?`,
-      domain ? [range.from, range.to, domain, limit] : [range.from, range.to, limit],
-      'top places',
+        GROUP BY m.domain, m.parsed_city`,
+      'searches DESC, domain, slug',
+      domain ? [range.from, range.to, domain] : [range.from, range.to],
+      slice,
     );
-    if (!rows) return null;
-    return { rows, names: await this.placeNames(rows.map((r) => r.slug)) };
+    if (!page) return null;
+    return { ...page, names: await this.placeNames(page.rows.map((r) => r.slug)) };
   }
 
   /** 같은 문장끼리. outcome 을 걸면 "자주 못 알아들은 말" 이 된다. */
-  async topUtterances(range: Range, outcome: string | undefined, limit: number) {
+  async topUtterances(range: Range, outcome: string | undefined, slice: Slice) {
     const byOutcome = outcome ? ` AND ${OUTCOME} = ?` : '';
-    return this.select<{ utterance: string; outcome: string; n: number; users: number; last_at: DbTime }>(
+    return this.paged<{ utterance: string; outcome: string; n: number; users: number; last_at: DbTime }>(
+      'top utterances',
       `SELECT m.utterance, ${OUTCOME} AS outcome, COUNT(*) AS n,
               COUNT(DISTINCT m.user_id) AS users, MAX(m.created_at) AS last_at
          FROM messages m
         WHERE m.created_at >= ? AND m.created_at < ?${byOutcome}
-        GROUP BY m.utterance, ${OUTCOME}
-        ORDER BY n DESC, last_at DESC
-        LIMIT ?`,
-      outcome ? [range.from, range.to, outcome, limit] : [range.from, range.to, limit],
-      'top utterances',
+        GROUP BY m.utterance, ${OUTCOME}`,
+      'n DESC, last_at DESC, utterance, outcome',
+      outcome ? [range.from, range.to, outcome] : [range.from, range.to],
+      slice,
     );
   }
 
   /** 기간 안에 많이 말한 사람. 카카오 키는 채널별 익명 키라 개인을 특정하지 못한다. */
-  async topUsers(range: Range, limit: number) {
-    return this.select<{ user_id: string; user_key: string | null; messages: number; first_seen_at: DbTime | null; last_at: DbTime }>(
+  async topUsers(range: Range, slice: Slice) {
+    return this.paged<{ user_id: string; user_key: string | null; messages: number; first_seen_at: DbTime | null; last_at: DbTime }>(
+      'top users',
       `SELECT m.user_id, u.kakao_user_key AS user_key, COUNT(*) AS messages,
               MIN(u.first_seen_at) AS first_seen_at, MAX(m.created_at) AS last_at
          FROM messages m LEFT JOIN users u ON u.id = m.user_id
         WHERE m.created_at >= ? AND m.created_at < ? AND m.user_id IS NOT NULL
-        GROUP BY m.user_id, u.kakao_user_key
-        ORDER BY messages DESC
-        LIMIT ?`,
-      [range.from, range.to, limit],
-      'top users',
+        GROUP BY m.user_id, u.kakao_user_key`,
+      'messages DESC, user_id',
+      [range.from, range.to],
+      slice,
     );
   }
 
   // ------------------------------------------------------------ 내부
+  /**
+   * 묶음 쿼리 한 페이지 + 전체 묶음 수.
+   *
+   * 전체 수는 **같은 쿼리를 감싸서** 센다. 따로 쓰면 언젠가 조건이 갈려서, 화면의
+   * "총 137건" 과 실제로 넘겨 볼 수 있는 줄 수가 달라진다.
+   *
+   * ⚠️ `order` 는 **유일한 키로 끝나야 한다.** 동점끼리 순서가 매번 달라지면 페이지를
+   *    넘길 때 같은 줄이 두 번 나오거나 한 줄이 아예 안 나온다 ([docs/PAGINATION.md]).
+   */
+  private async paged<T>(
+    op: string,
+    sql: string,
+    order: string,
+    params: Param[],
+    slice: Slice,
+  ): Promise<Paged<T> | null> {
+    const [total, rows] = await Promise.all([
+      this.selectOne<{ n: number }>(`SELECT COUNT(*) AS n FROM (${sql}) AS t`, params, `${op} count`),
+      this.select<T>(`${sql}\n ORDER BY ${order}\n LIMIT ? OFFSET ?`, [...params, slice.limit, slice.offset], op),
+    ]);
+    if (!total || !rows) return null;
+    return { total: total.n, rows };
+  }
+
   /** slug → 이름. 같은 slug 가 여러 kind 로 있으면 도시를 고른다. */
   private async placeNames(slugs: string[]): Promise<Map<string, string>> {
     const names = new Map<string, string>();

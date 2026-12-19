@@ -1,5 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+import { PaginationDto } from '../../common/pagination';
+
 /**
  * 관리 화면이 주고받는 모양.
  *
@@ -112,6 +114,7 @@ export class AttractionStatsItemDto {
 export class AttractionStatsDto {
   @ApiProperty({ nullable: true, type: String, description: '안 주면 null (전체)' }) city!: string | null;
   @ApiProperty({ type: [AttractionStatsItemDto] }) items!: AttractionStatsItemDto[];
+  @ApiProperty({ type: PaginationDto }) pagination!: PaginationDto;
 }
 
 export class DeletedDto {
