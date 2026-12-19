@@ -273,11 +273,12 @@ attractions
 
 | | |
 |---|---|
-| `GET /api/v1/admin/attractions` | 등록된 전부 (페이지). 필터: `cityId`·`city`·`q`(이름)·`source`(`ai` 면 모델이 채운 것만 — 검수용) |
+| `GET /api/v1/admin/attractions` | 등록된 전부 (페이지). 필터: `country`·`cityId`·`city`·`q`(이름)·`source`(`ai` 면 모델이 채운 것만 — 검수용) |
 | `GET /api/v1/admin/attractions/:id` | 한 곳 (수정 화면) |
 | `POST /api/v1/admin/attractions` | 등록 |
 | `PATCH /api/v1/admin/attractions/:id` | 수정 (**준 칸만**) |
 | `DELETE /api/v1/admin/attractions/:id` | 삭제 |
+| `POST /api/v1/admin/attractions/:id/image` | **사진 파일 업로드** (multipart `file`, JPEG·PNG·WebP, 5MB) → R2 에 올리고 바로 그 사진으로 바꾼다 |
 | `POST /api/v1/admin/attractions/images` | 한 도시의 빈 사진을 위키미디어로 채운다 |
 
 목록·상세·등록·수정은 **같은 모양**(`AttractionDto`)을 돌려준다 — 도시 이름과 누적 노출·클릭까지.
@@ -286,7 +287,8 @@ attractions
 
 | | |
 |---|---|
-| `GET /api/v1/admin/attractions/cities` | 관광지가 등록된 도시 (페이지, `q`). 도시마다 등록 수·모델이 채운 수 |
+| `GET /api/v1/admin/attractions/countries` | 관광지가 등록된 나라 (많은 순, 페이지 없음). 나라마다 도시 수·등록 수 |
+| `GET /api/v1/admin/attractions/cities` | 관광지가 등록된 도시 (페이지, `q`·`country`). 도시마다 등록 수·모델이 채운 수 |
 | `GET /api/v1/admin/attractions/order?cityId=3` | 그 도시를 물었을 때 **카드에 실제로 나가는 순서** |
 | `POST /api/v1/admin/attractions/reorder` | 순서 (`ids` 배열 위치가 곧 rank) |
 
@@ -298,8 +300,17 @@ attractions
 
 | | |
 |---|---|
-| `GET /api/v1/admin/attractions/stats?from=2026-12-13&to=2026-12-19` | 기간 동안 많이 눌린 순 (페이지, `cityId`·`city` 선택) |
+| `GET /api/v1/admin/attractions/stats?from=2026-12-13&to=2026-12-19` | 기간 동안 많이 눌린 순 (페이지, `country`·`cityId`·`city` 선택) |
 | `GET /api/v1/admin/attractions/:id/daily?from&to` | 한 곳의 날짜별 노출·클릭 (빈 날은 0) |
+
+**나라 → 도시로 좁힌다.** `GET /countries` 에서 고른 `code` 를 `?country=` 로, `GET /cities` 에서 고른 `id` 를 `?cityId=` 로 넘긴다.
+`country` 는 코드(`JP`)·한국어(`일본`)·영문(`japan`)을 다 받고, `none` 은 나라를 모르는 도시들이다(나라 목록의 `code: null` 줄).
+알아볼 수 없는 값은 400 이다. 목록마다 `pageSize` 로 n개씩 본다 (1~100).
+
+나라는 `places.country_code` 로 묶는다. 도시 사전(`city-table.ts`)의 237곳 전부에 나라를 달았고, 사전 경로로
+등록할 때 같이 들어간다. 그 전에 들어간 행은 **0006 마이그레이션이 빈 칸만** 채웠다. 괌·사이판·하와이는
+미국(US), 홍콩·마카오·싱가포르는 제 코드(HK·MO·SG)다. 사전 밖의 도시는 모델이 준 값이라 비어 있을 수
+있고, 그런 도시는 `country=none`(나라 미상)으로 모인다.
 
 기간은 **서울 날짜, 양끝 포함**, 기본 최근 7일, 최대 366일 — 통계 API 와 같은 규칙이다.
 
@@ -310,6 +321,19 @@ curl -s localhost:8000/api/v1/admin/attractions \
 ```
 
 > ⚠️ **PATCH 는 `undefined` 와 `null` 이 다르다.** 안 주면 그대로 두고, `null` 을 주면 비운다. 한데 묶으면 이름만 고치려던 요청이 사진을 지운다.
+
+> 사진을 다른 주소로 바꾸면 `image_source`(위키미디어 출처)는 비워진다. 파일로 올려 바꿀 때도 같다.
+
+#### 사진 파일 업로드 (Cloudflare R2)
+
+서버가 파일을 받아 R2 에 넣는다(브라우저가 R2 에 직접 올리지 않는다 — 버킷 CORS 설정이 필요 없다).
+서명(AWS SigV4)은 SDK 없이 `src/common/storage/sigv4.ts` 가 하고, AWS 공식 예제 서명으로 검증한다.
+
+- **내용으로 판정한다.** 파일 이름·브라우저가 붙인 타입은 안 믿는다 — 확장자만 바꾼 HTML 이 이미지 도메인에서 열리면 안 된다.
+- 키는 `attraction/{id}/{uuid}.{ext}` (버킷 `kakao-chatbot` 의 `attraction/` 폴더) — **올릴 때마다 새 키**다. 같은 키에 덮어쓰면 카카오·Cloudflare 캐시에 옛 사진이 남는다. 그래서 1년 캐시(`immutable`)를 건다.
+- **예전 사진 파일은 지우지 않는다.** 이미 단톡방에 나간 카드가 그 주소로 사진을 그린다.
+- 설정 다섯 개(`R2_ACCOUNT_ID`·`R2_ACCESS_KEY_ID`·`R2_SECRET_ACCESS_KEY`·`R2_BUCKET`·`R2_PUBLIC_BASE_URL`)가 다 있어야 켜진다. 하나라도 비면 업로드만 503 이다.
+- ⚠️ `R2_PUBLIC_BASE_URL` 이 **카드에 나가는 주소**다. 버킷에 붙인 사용자 도메인을 쓴다 — `*.r2.cloudflarestorage.com` 은 서명 없이 안 열리고, `r2.dev` 는 개발용이라 요청 수 제한이 있다.
 
 > ⚠️ **읽기 경로의 `city` 는 도시를 새로 만들지 않는 엄격 모드로 푼다.** 지명이 아닌 글자는 404 다. 화면은 `GET /cities` 에서 고른 `cityId` 를 넘기는 편이 빠르고 확실하다.
 
@@ -346,6 +370,7 @@ curl -s localhost:8000/api/v1/admin/attractions \
 | `ATTRACTION_BACKFILL` | `true` | 빈 도시를 모델이 채울지. 끄면 빈 채로 남는다 |
 | `ATTRACTION_BACKFILL_COUNT` | `20` | 한 도시에 몇 곳을 채울지 |
 | `DEBUG_TOKEN` | — | **비면 관리 API 가 404** |
+| `R2_ACCOUNT_ID` · `R2_ACCESS_KEY_ID` · `R2_SECRET_ACCESS_KEY` · `R2_BUCKET` · `R2_PUBLIC_BASE_URL` | — | 사진 파일 업로드. 하나라도 비면 업로드만 503 |
 
 **이게 전부다.** `GOOGLE_PLACES_API_KEY` · `GOOGLE_PLACES_TIMEOUT_SECONDS` · `ATTRACTION_IMAGES` · `ATTRACTION_IMAGE_TIMEOUT_SECONDS` · `ATTRACTION_REFRESH_DAYS` 는 0009 에서 전부 사라졌다.
 

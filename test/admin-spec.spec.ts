@@ -85,6 +85,8 @@ describe('관리 API 명세', () => {
   const UNPAGED: Record<string, string> = {
     // 드래그 정렬이 도시 목록을 통째로 보내는 것을 전제한다. 잘라 주면 순서가 겹친다.
     'GET /api/v1/admin/attractions/order': '도시 하나의 전체 목록이 필요하다 (정렬 화면)',
+    // 나라 고르기 드롭다운. 많아야 수십이다.
+    'GET /api/v1/admin/attractions/countries': '나라 수만큼뿐이다 (드롭다운)',
     // 카드 줄 수만큼(최대 20)이다.
     'GET /api/v1/admin/analytics/positions': '줄 위치 수만큼뿐이다',
   };

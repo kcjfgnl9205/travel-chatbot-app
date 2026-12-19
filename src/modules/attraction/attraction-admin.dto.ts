@@ -104,6 +104,8 @@ export class AttractionDto {
 
   @ApiProperty({ example: 3 }) cityId!: number;
   @ApiProperty({ example: '오사카' }) city!: string;
+  @ApiProperty({ nullable: true, type: String, example: 'JP' }) countryCode!: string | null;
+  @ApiProperty({ example: '일본', description: '나라를 모르면 "나라 미상"' }) country!: string;
   @ApiProperty({ description: '누적 노출 수 (등록 이후 전부)' }) impressions!: number;
   @ApiProperty({ description: '누적 클릭 수 (등록 이후 전부)' }) clicks!: number;
   @ApiProperty({ nullable: true, type: String }) lastClickedAt!: string | null;
@@ -114,6 +116,25 @@ export class AttractionDto {
 export class AttractionPageDto {
   @ApiProperty({ type: [AttractionDto], description: '도시 이름 → 노출 순서 → 이름' }) items!: AttractionDto[];
   @ApiProperty({ type: PaginationDto }) pagination!: PaginationDto;
+}
+
+export class AttractionCountryDto {
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    example: 'JP',
+    description: '`?country=` 에 넘길 값. null 은 나라를 모르는 도시 묶음 — 그때는 `none` 을 넘긴다',
+  })
+  code!: string | null;
+  @ApiProperty({ example: '일본' }) name!: string;
+  @ApiProperty({ description: '관광지가 있는 도시 수' }) cities!: number;
+  @ApiProperty({ description: '등록된 관광지 수' }) total!: number;
+  @ApiProperty({ description: '그중 모델이 채운 수' }) ai!: number;
+}
+
+export class AttractionCountryListDto {
+  @ApiProperty({ type: [AttractionCountryDto], description: '관광지가 많은 나라부터' })
+  items!: AttractionCountryDto[];
 }
 
 export class AttractionCityDto {
@@ -178,6 +199,8 @@ export class AttractionPeriodItemDto {
   @ApiProperty({ nullable: true, type: String }) area!: string | null;
   @ApiProperty() cityId!: number;
   @ApiProperty() city!: string;
+  @ApiProperty({ nullable: true, type: String, example: 'JP' }) countryCode!: string | null;
+  @ApiProperty({ example: '일본' }) country!: string;
   @ApiProperty({ description: '기간 안의 노출 수' }) impressions!: number;
   @ApiProperty({ description: '기간 안의 클릭 수 (누른 날 기준)' }) clicks!: number;
   @ApiProperty({ description: '%' }) ctr!: number;
@@ -188,6 +211,13 @@ export class AttractionPeriodItemDto {
 export class AttractionPeriodDto {
   @ApiProperty({ example: '2026-12-13', description: '서울 날짜 (포함)' }) from!: string;
   @ApiProperty({ example: '2026-12-19', description: '서울 날짜 (포함)' }) to!: string;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    example: 'JP',
+    description: '거른 나라 코드. 안 주면 null (전체), 나라 모름이면 "none"',
+  })
+  country!: string | null;
   @ApiProperty({ nullable: true, type: String, description: '안 주면 null (전체)' }) city!: string | null;
   @ApiProperty({ type: [AttractionPeriodItemDto], description: '많이 눌린 순 → 노출 순' })
   items!: AttractionPeriodItemDto[];

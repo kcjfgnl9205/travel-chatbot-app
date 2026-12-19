@@ -20,7 +20,9 @@ import { SearchResultsRepository } from '../src/modules/database/repositories/se
 import { UsersRepository } from '../src/modules/database/repositories/users.repository';
 import { PlaceDraft } from '../src/modules/places/places.types';
 import { SearchMeta } from '../src/modules/search/search.types';
-import { runMigrations } from '../src/migrate';
+import { readFileSync } from 'node:fs';
+
+import { runMigrations, splitStatements } from '../src/migrate';
 
 /**
  * **진짜 MySQL 에 대고** 레포지토리를 돌린다.
@@ -104,6 +106,38 @@ suite('MySQL 레포지토리 (통합)', () => {
     });
     expect(await runMigrations(conn, join(__dirname, '../db/mysql'), quiet)).toBe(0);
     await conn.end();
+  });
+
+  /**
+   * 0006 — 사전 경로로 들어와 나라가 빈 도시 행을 채운다. 빈 DB 에서는 채울 행이 없어
+   * 마이그레이션만 돌려서는 아무것도 확인이 안 되므로, 옛 운영 DB 모양을 만들고 다시 돌린다.
+   */
+  it('0006: 빈 나라만 사전 값으로 채우고, 세부 지역은 부모를 따른다', async () => {
+    const pool = db.getPool()!;
+    await pool.query(
+      `INSERT INTO places (canonical_name, slug, kind, country_code) VALUES
+        ('도쿄', 'tokyo', 'city', NULL), ('교토', 'kyoto', 'city', 'XX'), ('어딘가', 'nowhere-0006', 'city', NULL)`,
+    );
+    await pool.query(
+      `INSERT INTO places (canonical_name, slug, kind, country_code, parent_id)
+       SELECT '신주쿠', 'shinjuku', 'area', NULL, id FROM places WHERE slug = 'tokyo' AND kind = 'city'`,
+    );
+
+    const sql = readFileSync(join(__dirname, '../db/mysql/0006_places_country_backfill.sql'), 'utf8');
+    for (let round = 0; round < 2; round++) {
+      // 두 번 돌려도 같다 — 배포가 중간에 끊겨 다시 돌아도 안전해야 한다.
+      for (const statement of splitStatements(sql)) await pool.query(statement);
+    }
+
+    const [rows]: any = await pool.query(
+      "SELECT slug, country_code FROM places WHERE slug IN ('tokyo', 'kyoto', 'nowhere-0006', 'shinjuku') ORDER BY slug",
+    );
+    expect(rows.map((r: any) => [r.slug, r.country_code])).toEqual([
+      ['kyoto', 'XX'], // 이미 있던 값(모델·손)은 건드리지 않는다
+      ['nowhere-0006', null], // 사전에 없는 도시는 그대로
+      ['shinjuku', 'JP'], // 부모 도시를 따른다
+      ['tokyo', 'JP'],
+    ]);
   });
 
   // ------------------------------------------------------------ 사용자
@@ -322,15 +356,15 @@ suite('MySQL 레포지토리 (통합)', () => {
     // 하루 단위 기록(0005). 서울 날짜 기준이라 테스트도 서울 "오늘" 로 읽는다.
     const today = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
     const slice = (limit: number, offset = 0) => ({ limit, offset });
-    const period = await attractions.periodStats(today, today, osaka!.id, slice(10));
+    const period = await attractions.periodStats(today, today, { cityId: osaka!.id }, slice(10));
     expect(period?.total).toBe(2);
     expect(period?.rows.map((s) => [s.name, s.city_name, Number(s.impressions), Number(s.clicks)])).toEqual([
       ['오사카성', '오사카', 1, 1],
       ['도톤보리', '오사카', 1, 0],
     ]);
-    const second = await attractions.periodStats(today, today, null, slice(1, 1));
+    const second = await attractions.periodStats(today, today, {}, slice(1, 1));
     expect(second?.rows.map((s) => s.name)).toEqual(['도톤보리']);
-    expect((await attractions.periodStats('2000-01-01', '2000-01-31', null, slice(10)))?.total).toBe(0);
+    expect((await attractions.periodStats('2000-01-01', '2000-01-31', {}, slice(10)))?.total).toBe(0);
 
     // 같은 날 또 나가면 새 행이 아니라 같은 행이 오른다 (upsert).
     await attractions.registerImpressions([castle!.id]);
@@ -348,10 +382,23 @@ suite('MySQL 레포지토리 (통합)', () => {
     // LIKE 의 % 는 글자 그대로다 — 전부 걸리면 안 된다.
     expect((await attractions.listAll({ q: '%' }, slice(10)))?.total).toBe(0);
 
-    const cities = await attractions.cities(undefined, slice(10));
+    // 나라 → 도시. 나라 코드로 거르고, 나라를 모르는 도시(null)는 따로 고른다.
+    expect((await attractions.periodStats(today, today, { countryCode: 'JP' }, slice(10)))?.total).toBe(2);
+    expect((await attractions.periodStats(today, today, { countryCode: 'VN' }, slice(10)))?.total).toBe(0);
+    expect((await attractions.listAll({ countryCode: 'JP' }, slice(10)))?.total).toBe(3);
+    expect((await attractions.listAll({ countryCode: null }, slice(10)))?.total).toBe(0);
+    expect(page?.rows[0].country_code).toBe('JP');
+    const countries = await attractions.countries();
+    expect(countries?.map((c) => [c.country_code, Number(c.cities), Number(c.total), Number(c.ai)])).toEqual([
+      ['JP', 1, 3, 2],
+    ]);
+
+    const cities = await attractions.cities({}, slice(10));
     expect(cities?.total).toBe(1);
     expect(cities?.rows.map((c) => [c.canonical_name, Number(c.total), Number(c.ai)])).toEqual([['오사카', 3, 2]]);
-    expect((await attractions.cities('없는', slice(10)))?.total).toBe(0);
+    expect((await attractions.cities({ q: '없는' }, slice(10)))?.total).toBe(0);
+    expect((await attractions.cities({ countryCode: 'JP' }, slice(10)))?.total).toBe(1);
+    expect((await attractions.cities({ countryCode: 'KR' }, slice(10)))?.total).toBe(0);
 
     const updated = await attractions.update(castle!.id, { area: null, image_url: 'https://cdn/a.jpg' });
     expect(updated).toMatchObject({ area: null, image_url: 'https://cdn/a.jpg', name_en: 'Osaka Castle' });

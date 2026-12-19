@@ -45,6 +45,16 @@ export interface AppConfig {
   /** 로그인 토큰 수명 (ms). */
   authTokenTtlMs: number;
 
+  /** 관리 화면 사진 업로드 (Cloudflare R2). 다섯 값이 다 있어야 켜진다 (common/storage/r2-storage.ts). */
+  r2AccountId: string;
+  r2AccessKeyId: string;
+  r2SecretAccessKey: string;
+  r2Bucket: string;
+  /** 카드에 나갈 공개 주소의 앞부분 (버킷에 붙인 도메인). */
+  r2PublicBaseUrl: string;
+  /** 업로드 엔드포인트. 비우면 계정 ID 로 만든다. 테스트·다른 S3 호환 저장소용. */
+  r2Endpoint: string;
+
   openaiApiKey: string;
   openaiApiBase: string;
   openaiProject: string;
@@ -160,6 +170,13 @@ export function loadConfig(): AppConfig {
     debugToken: str('DEBUG_TOKEN'),
     authSecret: str('AUTH_SECRET'),
     authTokenTtlMs: Math.round(num('AUTH_TOKEN_TTL_HOURS', 12) * 3600 * 1000),
+
+    r2AccountId: str('R2_ACCOUNT_ID'),
+    r2AccessKeyId: str('R2_ACCESS_KEY_ID'),
+    r2SecretAccessKey: str('R2_SECRET_ACCESS_KEY'),
+    r2Bucket: str('R2_BUCKET'),
+    r2PublicBaseUrl: str('R2_PUBLIC_BASE_URL'),
+    r2Endpoint: str('R2_ENDPOINT'),
 
     openaiApiKey: str('OPENAI_API_KEY'),
     openaiApiBase: str('OPENAI_API_BASE', 'https://api.openai.com/v1'),

@@ -446,7 +446,7 @@ function areaPlace(
     placeHint: {
       canonicalName: area.nameKo,
       slug: area.slug,
-      // 사전은 국내 도시에만 country 를 달아뒀다. 없으면 부모에서 채워진다.
+      // 사전 도시의 나라. 사전 밖 도시처럼 없으면 부모에서 채워진다.
       countryCode: city.country ?? null,
       kind: 'area',
       // 동네에는 공항이 없다. 있는 척하면 항공권이 그 코드로 노선을 만든다.

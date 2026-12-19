@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { OpenAiModule } from '../openai/openai.module';
 import { PlacesModule } from '../places/places.module';
 import { RecommendationModule } from '../recommendation/recommendation.module';
+import { R2Storage } from '../../common/storage/r2-storage';
 import { AttractionAdminController } from './attraction-admin.controller';
 import { AttractionBackfillService } from './attraction-backfill';
 import { AttractionImageService } from './attraction-image.service';
@@ -38,6 +39,7 @@ import { DbAttractionProvider } from './providers/db.provider';
     AttractionBackfillService,
     AttractionImageService,
     AttractionService,
+    R2Storage,
   ],
   exports: [AttractionService],
 })

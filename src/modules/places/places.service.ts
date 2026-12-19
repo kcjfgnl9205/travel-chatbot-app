@@ -548,7 +548,9 @@ function draftFromTable(city: CityEntry | null): PlaceDraft | null {
   return {
     canonicalName: city.nameKo,
     slug: city.slug,
-    countryCode: null,
+    // ⚠️ null 로 두면 안 된다. upsert 가 country_code 를 덮어써서, 0006 이 채운 나라가
+    //    사전 경로로 다시 등록되는 순간 지워진다.
+    countryCode: city.country ?? null,
     kind: 'city',
     iata: city.iata,
     parentId: null,

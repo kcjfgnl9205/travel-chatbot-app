@@ -14,7 +14,7 @@ GET /api/v1/admin/analytics/messages?page=2&pageSize=50
 | 파라미터 | 뜻 | 기본 | 범위 |
 |---|---|---|---|
 | `page` | 몇 번째 페이지인가. **1부터 센다** | 1 | 1 이상 정수 |
-| `pageSize` | 한 페이지의 줄 수 | 20 | 1~100 정수 |
+| `pageSize` | 한 페이지의 줄 수 (화면의 "n개씩 보기") | 20 | 1~100 정수 |
 
 - **범위 밖이나 정수가 아닌 값은 400이다. 조용히 고치지 않는다.**
   `pageSize=1000`을 100으로 잘라 주면 화면은 1000줄을 받은 줄 알고 "다음 페이지 없음"으로
@@ -115,6 +115,7 @@ async list(
 
 | API | 이유 |
 |---|---|
+| `GET /api/v1/admin/attractions/countries` | 나라 고르기 드롭다운이다. 관광지가 있는 나라는 많아야 수십이다 |
 | `GET /api/v1/admin/attractions/order` | 드래그 정렬(`POST /reorder`)이 **한 도시의 목록을 통째로** 보내는 것을 전제한다. 잘라 주면 순서가 겹친다. 한 도시에 많아야 수십 곳이다 |
 | `GET /api/v1/admin/analytics/positions` | 카드 줄 위치 수만큼(최대 20)이다 |
 | `GET /api/v1/admin/analytics/daily` | 목록이 아니라 기간의 날짜별 값이다. 길이는 기간이 정한다(최대 366일) |
@@ -142,3 +143,5 @@ async list(
   `{ items, pagination }` 이다 (최상위 `city` 칸이 없어졌다).
 - 한 도시를 통째로, 카드 순서대로 받던 쓰임은 `GET /attractions/order` 로 옮겼다 (페이지 없음).
 - `GET /attractions/stats` 는 누적이 아니라 **기간**(`from`·`to`)이다. 응답에 `from`·`to` 가 붙는다.
+- 나라 → 도시로 좁히는 `country` 필터를 `GET /attractions` · `/cities` · `/stats` 에 붙였다.
+  나라 목록은 `GET /attractions/countries` (페이지 없음).

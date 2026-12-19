@@ -29,10 +29,17 @@ const KST_TODAY = 'DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 9 HOUR))';
 /** 관리 화면 목록·상세 한 줄. 도시 이름과 누적 카운터가 붙는다. */
 export interface AdminAttractionRow extends AttractionRow {
   city_name: string;
+  country_code: string | null;
 }
 
-export interface AttractionFilter {
+/** 어느 지역 안에서 찾는가. 나라 → 도시 순으로 좁힌다. */
+export interface PlaceFilter {
   cityId?: number;
+  /** ISO 코드('JP'). undefined 면 안 거르고, **null 이면 나라를 모르는 도시만**이다. */
+  countryCode?: string | null;
+}
+
+export interface AttractionFilter extends PlaceFilter {
   /** 이름(한글·영문)에 들어간 글자 */
   q?: string;
   source?: 'manual' | 'ai';
@@ -45,6 +52,7 @@ export interface AttractionPeriodRow {
   area: string | null;
   city_id: number;
   city_name: string;
+  country_code: string | null;
   impressions: number;
   clicks: number;
   last_clicked_at: DbTime | null;
@@ -97,7 +105,7 @@ export class AttractionsRepository extends BaseRepository {
   /** 관리 화면 상세 — 도시 이름과 누적 카운터까지. 없으면 undefined, DB 실패면 null. */
   async findDetail(id: number): Promise<AdminAttractionRow | undefined | null> {
     const rows = await this.select<AdminAttractionRow>(
-      `SELECT a.*, p.canonical_name AS city_name
+      `SELECT a.*, p.canonical_name AS city_name, p.country_code
          FROM attractions a JOIN places p ON p.id = a.city_id
         WHERE a.id = ?`,
       [id],
@@ -116,12 +124,7 @@ export class AttractionsRepository extends BaseRepository {
     filter: AttractionFilter,
     slice: { limit: number; offset: number },
   ): Promise<{ total: number; rows: AdminAttractionRow[] } | null> {
-    const where: string[] = [];
-    const params: Param[] = [];
-    if (filter.cityId !== undefined) {
-      where.push('a.city_id = ?');
-      params.push(filter.cityId);
-    }
+    const { where, params } = placeWhere(filter);
     if (filter.source) {
       where.push('a.source = ?');
       params.push(filter.source);
@@ -132,16 +135,13 @@ export class AttractionsRepository extends BaseRepository {
       params.push(like, like);
     }
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    // 개수도 places 를 붙여 센다 — 나라 필터가 places 칸이라 목록과 조건이 같아야 한다.
+    const from = `FROM attractions a JOIN places p ON p.id = a.city_id ${clause}`;
     const [total, rows] = await Promise.all([
-      this.selectOne<{ n: number }>(
-        `SELECT COUNT(*) AS n FROM attractions a ${clause}`,
-        params,
-        'attraction list count',
-      ),
+      this.selectOne<{ n: number }>(`SELECT COUNT(*) AS n ${from}`, params, 'attraction list count'),
       this.select<AdminAttractionRow>(
-        `SELECT a.*, p.canonical_name AS city_name
-           FROM attractions a JOIN places p ON p.id = a.city_id
-           ${clause}
+        `SELECT a.*, p.canonical_name AS city_name, p.country_code
+           ${from}
           ORDER BY p.canonical_name, a.\`rank\`, a.name, a.id
           LIMIT ? OFFSET ?`,
         [...params, slice.limit, slice.offset],
@@ -152,18 +152,40 @@ export class AttractionsRepository extends BaseRepository {
     return { total: total.n, rows };
   }
 
+  /**
+   * 관광지가 있는 나라와 그 수 (관리 화면의 나라 고르기). 관광지가 많은 나라부터.
+   *
+   * 나라를 모르는 도시(`country_code` NULL)도 한 줄로 나온다 — 빼면 그 도시들은 나라로
+   * 좁혀 찾을 길이 없다.
+   */
+  async countries() {
+    return this.select<CountryCountRow>(
+      `SELECT p.country_code, COUNT(DISTINCT p.id) AS cities,
+              COUNT(*) AS total, COALESCE(SUM(a.source = 'ai'), 0) AS ai
+         FROM attractions a JOIN places p ON p.id = a.city_id
+        GROUP BY p.country_code
+        ORDER BY total DESC, p.country_code`,
+      [],
+      'attraction countries',
+    );
+  }
+
   /** 관광지가 있는 도시와 그 수 (관리 화면 ② 도시 고르기). 이름순. */
   async cities(
-    q: string | undefined,
+    filter: { q?: string; countryCode?: string | null },
     slice: { limit: number; offset: number },
   ): Promise<{ total: number; rows: CityCountRow[] } | null> {
-    const like = q ? `%${escapeLike(q)}%` : null;
-    const byName = like ? 'WHERE p.canonical_name LIKE ? OR p.slug LIKE ?' : '';
-    const params: Param[] = like ? [like, like] : [];
+    const { where, params } = placeWhere(filter);
+    if (filter.q) {
+      const like = `%${escapeLike(filter.q)}%`;
+      where.push('(p.canonical_name LIKE ? OR p.slug LIKE ?)');
+      params.push(like, like);
+    }
+    const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const grouped = `SELECT p.id, p.canonical_name, p.slug, p.country_code,
                             COUNT(*) AS total, COALESCE(SUM(a.source = 'ai'), 0) AS ai
                        FROM attractions a JOIN places p ON p.id = a.city_id
-                       ${byName}
+                       ${clause}
                       GROUP BY p.id, p.canonical_name, p.slug, p.country_code`;
     const [total, rows] = await Promise.all([
       this.selectOne<{ n: number }>(`SELECT COUNT(*) AS n FROM (${grouped}) t`, params, 'attraction cities count'),
@@ -188,20 +210,21 @@ export class AttractionsRepository extends BaseRepository {
   async periodStats(
     from: string,
     to: string,
-    cityId: number | null,
+    filter: PlaceFilter,
     slice: { limit: number; offset: number },
   ): Promise<{ total: number; rows: AttractionPeriodRow[] } | null> {
-    const byCity = cityId === null ? '' : ' AND a.city_id = ?';
-    const params: Param[] = cityId === null ? [from, to] : [from, to, cityId];
-    const grouped = `SELECT a.id, a.name, a.area, a.city_id, p.canonical_name AS city_name,
+    const scope = placeWhere(filter);
+    const where = ['d.day >= ?', 'd.day <= ?', ...scope.where];
+    const params: Param[] = [from, to, ...scope.params];
+    const grouped = `SELECT a.id, a.name, a.area, a.city_id, p.canonical_name AS city_name, p.country_code,
                             COALESCE(SUM(d.impressions), 0) AS impressions,
                             COALESCE(SUM(d.clicks), 0) AS clicks,
                             a.last_clicked_at
                        FROM attraction_daily d
                        JOIN attractions a ON a.id = d.attraction_id
                        JOIN places p ON p.id = a.city_id
-                      WHERE d.day >= ? AND d.day <= ?${byCity}
-                      GROUP BY a.id, a.name, a.area, a.city_id, p.canonical_name, a.last_clicked_at`;
+                      WHERE ${where.join(' AND ')}
+                      GROUP BY a.id, a.name, a.area, a.city_id, p.canonical_name, p.country_code, a.last_clicked_at`;
     const [total, rows] = await Promise.all([
       this.selectOne<{ n: number }>(`SELECT COUNT(*) AS n FROM (${grouped}) t`, params, 'attraction period count'),
       this.select<AttractionPeriodRow>(
@@ -414,4 +437,29 @@ export interface CityCountRow {
   total: number;
   /** 그중 모델이 채운 수 */
   ai: number;
+}
+
+export interface CountryCountRow {
+  /** 나라를 모르는 도시들은 null 한 줄로 묶인다. */
+  country_code: string | null;
+  cities: number;
+  total: number;
+  ai: number;
+}
+
+/** 나라·도시 조건 → WHERE 조각. 별칭 a(attractions)·p(places) 를 전제한다. */
+function placeWhere(filter: PlaceFilter): { where: string[]; params: Param[] } {
+  const where: string[] = [];
+  const params: Param[] = [];
+  if (filter.cityId !== undefined) {
+    where.push('a.city_id = ?');
+    params.push(filter.cityId);
+  }
+  if (filter.countryCode === null) {
+    where.push('p.country_code IS NULL');
+  } else if (filter.countryCode !== undefined) {
+    where.push('p.country_code = ?');
+    params.push(filter.countryCode);
+  }
+  return { where, params };
 }

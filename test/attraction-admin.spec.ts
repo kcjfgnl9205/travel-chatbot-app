@@ -1,6 +1,15 @@
-import { BadRequestException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadGatewayException,
+  BadRequestException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 
-import { AttractionAdminController } from '../src/modules/attraction/attraction-admin.controller';
+import {
+  AttractionAdminController,
+  countryFilter,
+} from '../src/modules/attraction/attraction-admin.controller';
+import { sniffImage } from '../src/common/storage/image-type';
 import { Place } from '../src/modules/places/places.types';
 
 /**
@@ -32,9 +41,13 @@ function build(
     listAll?: (filter: any, slice: any) => Promise<any>;
     findDetail?: (id: number) => Promise<any>;
     dailyOf?: (id: number, from: string, to: string) => Promise<any[] | null>;
-    periodStats?: (from: string, to: string, cityId: number | null, slice: any) => Promise<any>;
+    periodStats?: (from: string, to: string, filter: any, slice: any) => Promise<any>;
+    countries?: () => Promise<any[] | null>;
+    cities?: (filter: any, slice: any) => Promise<any>;
     preview?: () => Promise<any[]>;
     resultMaxItems?: number;
+    storageEnabled?: boolean;
+    put?: (key: string, body: Buffer, contentType: string) => Promise<string>;
   } = {},
 ) {
   const patches: { id: number; patch: Record<string, unknown> }[] = [];
@@ -53,6 +66,8 @@ function build(
     findDetail: over.findDetail ?? (async (id: number) => detailRow({ id })),
     dailyOf: over.dailyOf ?? (async () => []),
     periodStats: over.periodStats ?? (async () => ({ total: 0, rows: [] })),
+    countries: over.countries ?? (async () => []),
+    cities: over.cities ?? (async () => ({ total: 0, rows: [] })),
   } as never;
   const places = {
     resolve: over.resolve ?? (async () => OSAKA),
@@ -61,6 +76,16 @@ function build(
   } as never;
   const config = { resultMaxItems: over.resultMaxItems ?? 20 } as never;
   const service = { preview: over.preview ?? (async () => []) } as never;
+  const uploads: { key: string; body: Buffer; contentType: string }[] = [];
+  const storage = {
+    enabled: over.storageEnabled ?? true,
+    put:
+      over.put ??
+      (async (key: string, body: Buffer, contentType: string) => {
+        uploads.push({ key, body, contentType });
+        return `https://img.test/${key}`;
+      }),
+  } as never;
   const filled: { cityId: number; cityName: string; cityNameEn: string }[] = [];
   const images = {
     fillCity: async (cityId: number, cityName: string, cityNameEn: string) => {
@@ -70,8 +95,9 @@ function build(
   } as never;
 
   return {
-    controller: new AttractionAdminController(config, attractions, places, images, service),
+    controller: new AttractionAdminController(config, attractions, places, images, service, storage),
     patches,
+    uploads,
     filled,
   };
 }
@@ -100,6 +126,7 @@ function detailRow(over: Record<string, unknown> = {}) {
     ...toRow({ cityId: 42, name: '오사카성', nameEn: 'Osaka Castle', area: '주오구', imageUrl: null, rank: 0 }),
     id: 1,
     city_name: '오사카',
+    country_code: 'JP',
     ...over,
   };
 }
@@ -143,6 +170,8 @@ describe('등록', () => {
       source: 'manual',
       cityId: 42,
       city: '오사카',
+      countryCode: 'JP',
+      country: '일본',
       impressions: 0,
       clicks: 0,
       lastClickedAt: null,
@@ -212,6 +241,28 @@ describe('수정', () => {
     await controller.update(7, { area: null, imageUrl: null });
 
     expect(patches[0].patch).toEqual({ area: null, image_url: null });
+  });
+
+  /** 위키미디어 출처가 사람이 고른 새 사진에 남으면 저작자 표시가 틀린다. */
+  it('사진을 바꾸면 출처를 비우고, 같은 주소면 출처를 지킨다', async () => {
+    const wiki = { image_url: 'https://upload.wikimedia.org/a.jpg', image_source: 'https://ko.wikipedia.org/wiki/A' };
+    const changed = build({ findDetail: async (id) => detailRow({ id, ...wiki }) });
+    await changed.controller.update(7, { imageUrl: 'https://cdn.test/mine.jpg' });
+    expect(changed.patches[0].patch).toEqual({ image_url: 'https://cdn.test/mine.jpg', image_source: null });
+
+    const same = build({ findDetail: async (id) => detailRow({ id, ...wiki }) });
+    await same.controller.update(7, { imageUrl: wiki.image_url, area: '주오구' });
+    expect(same.patches[0].patch).toEqual({ image_url: wiki.image_url, area: '주오구' });
+
+    const cleared = build({ findDetail: async (id) => detailRow({ id, ...wiki }) });
+    await cleared.controller.update(7, { imageUrl: null });
+    expect(cleared.patches[0].patch).toEqual({ image_url: null, image_source: null });
+  });
+
+  it('사진을 고치려는데 없는 id 면 404 — 고치기 전에 막는다', async () => {
+    const { controller, patches } = build({ findDetail: async () => undefined });
+    await expect(controller.update(99, { imageUrl: 'https://cdn.test/a.jpg' })).rejects.toThrow(NotFoundException);
+    expect(patches).toEqual([]);
   });
 
   it('이름을 빈 값으로 못 바꾼다', async () => {
@@ -318,7 +369,7 @@ describe('목록', () => {
     await controller.list('42', '아무거나', ' 성 ', 'ai');
 
     expect(seen[0]).toEqual({
-      filter: { cityId: 42, q: '성', source: 'ai' },
+      filter: { countryCode: undefined, cityId: 42, q: '성', source: 'ai' },
       slice: { page: 1, pageSize: 20, limit: 20, offset: 0 },
     });
   });
@@ -332,7 +383,7 @@ describe('목록', () => {
       },
     });
     await controller.list();
-    expect(seen[0]).toEqual({ cityId: undefined, q: undefined, source: undefined });
+    expect(seen[0]).toEqual({ countryCode: undefined, cityId: undefined, q: undefined, source: undefined });
   });
 
   /** 모르는 값을 그대로 넘기면 조용히 빈 목록이 된다. */
@@ -426,8 +477,8 @@ describe('많이 눌린 곳', () => {
   it('기간을 서울 날짜로 넘기고 ctr 을 계산해 준다', async () => {
     const seen: any[] = [];
     const { controller } = build({
-      periodStats: async (from, to, cityId, slice) => {
-        seen.push({ from, to, cityId, slice });
+      periodStats: async (from, to, filter, slice) => {
+        seen.push({ from, to, filter, slice });
         return {
           total: 1,
           rows: [
@@ -437,6 +488,7 @@ describe('많이 눌린 곳', () => {
               area: null,
               city_id: 42,
               city_name: '오사카',
+              country_code: 'JP',
               impressions: 8,
               clicks: 3,
               last_clicked_at: null,
@@ -448,22 +500,29 @@ describe('많이 눌린 곳', () => {
 
     const res = await controller.stats('2026-12-01', '2026-12-07', '42');
 
-    expect(seen[0]).toMatchObject({ from: '2026-12-01', to: '2026-12-07', cityId: 42 });
+    expect(seen[0]).toMatchObject({ from: '2026-12-01', to: '2026-12-07', filter: { cityId: 42 } });
     expect(res).toMatchObject({ from: '2026-12-01', to: '2026-12-07', city: '오사카' });
     expect(res.items[0]).toMatchObject({ cityId: 42, city: '오사카', impressions: 8, clicks: 3, ctr: 37.5 });
   });
 
-  it('도시를 안 주면 전체 (cityId null)', async () => {
+  it('나라·도시를 안 주면 전체, 나라만 주면 그 나라', async () => {
     const seen: any[] = [];
     const { controller } = build({
-      periodStats: async (_f, _t, cityId) => {
-        seen.push(cityId);
+      periodStats: async (_f, _t, filter) => {
+        seen.push(filter);
         return { total: 0, rows: [] };
       },
     });
-    const res = await controller.stats('2026-12-01', '2026-12-07');
-    expect(seen).toEqual([null]);
-    expect(res.city).toBeNull();
+    const all = await controller.stats('2026-12-01', '2026-12-07');
+    const japan = await controller.stats('2026-12-01', '2026-12-07', undefined, undefined, undefined, undefined, '일본');
+    const unknown = await controller.stats('2026-12-01', '2026-12-07', undefined, undefined, undefined, undefined, 'none');
+    expect(seen).toEqual([
+      { cityId: undefined, countryCode: undefined },
+      { cityId: undefined, countryCode: 'JP' },
+      { cityId: undefined, countryCode: null },
+    ]);
+    expect([all.country, japan.country, unknown.country]).toEqual([null, 'JP', 'none']);
+    expect(all.city).toBeNull();
   });
 
   it('날짜가 틀리면 400', async () => {
@@ -496,5 +555,127 @@ describe('많이 눌린 곳', () => {
   it('없는 관광지의 날짜별 값은 404', async () => {
     const { controller } = build({ findDetail: async () => undefined });
     await expect(controller.daily(9)).rejects.toThrow(NotFoundException);
+  });
+});
+
+describe('나라 → 도시', () => {
+  it('?country= 는 코드·한국어·영문을 받고, none 은 나라 모름, 모르는 값은 400', () => {
+    expect(countryFilter(undefined)).toBeUndefined();
+    expect(countryFilter('  ')).toBeUndefined();
+    expect(countryFilter('jp')).toBe('JP');
+    expect(countryFilter('일본')).toBe('JP');
+    expect(countryFilter('Japan')).toBe('JP');
+    expect(countryFilter('NONE')).toBeNull();
+    // 사전에 없어도 두 글자 코드면 그대로 쓴다 — 모델이 판정한 나라가 있다.
+    expect(countryFilter('zz')).toBe('ZZ');
+    expect(() => countryFilter('어딘가')).toThrow(BadRequestException);
+  });
+
+  it('나라 목록 — 이름을 붙이고, 나라 모름은 code null 한 줄', async () => {
+    const { controller } = build({
+      countries: async () => [
+        { country_code: 'JP', cities: 5, total: 80, ai: 12 },
+        { country_code: 'ZZ', cities: 1, total: 3, ai: 3 },
+        { country_code: null, cities: 2, total: 4, ai: 0 },
+      ],
+    });
+    expect((await controller.countries()).items).toEqual([
+      { code: 'JP', name: '일본', cities: 5, total: 80, ai: 12 },
+      { code: 'ZZ', name: 'ZZ', cities: 1, total: 3, ai: 3 },
+      { code: null, name: '나라 미상', cities: 2, total: 4, ai: 0 },
+    ]);
+  });
+
+  it('나라 목록도 DB 가 꺼져 있으면 503', async () => {
+    const { controller } = build({ countries: async () => null });
+    await expect(controller.countries()).rejects.toThrow(ServiceUnavailableException);
+  });
+
+  it('도시 목록을 나라로 좁힌다', async () => {
+    const seen: any[] = [];
+    const { controller } = build({
+      cities: async (filter) => {
+        seen.push(filter);
+        return { total: 0, rows: [] };
+      },
+    });
+    await controller.cities('오사', undefined, undefined, 'JP');
+    expect(seen).toEqual([{ q: '오사', countryCode: 'JP' }]);
+  });
+
+  it('관광지 목록도 나라로 좁힌다', async () => {
+    const seen: any[] = [];
+    const { controller } = build({
+      listAll: async (filter) => {
+        seen.push(filter);
+        return { total: 0, rows: [] };
+      },
+    });
+    await controller.list(undefined, undefined, undefined, undefined, undefined, undefined, '베트남');
+    expect(seen[0].countryCode).toBe('VN');
+  });
+});
+
+describe('사진 업로드', () => {
+  const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46]);
+  const file = (buffer: Buffer, mimetype = 'image/jpeg') =>
+    ({ buffer, size: buffer.length, mimetype, originalname: 'a.jpg' }) as never;
+
+  it('R2 에 새 키로 올리고, 그 주소를 사진으로 저장하며 출처를 비운다', async () => {
+    const { controller, uploads, patches } = build();
+
+    const res = await controller.uploadImage(7, file(JPEG));
+
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0].key).toMatch(/^attraction\/7\/[0-9a-f-]{36}\.jpg$/);
+    expect(uploads[0].contentType).toBe('image/jpeg');
+    expect(patches[0]).toEqual({ id: 7, patch: { image_url: `https://img.test/${uploads[0].key}`, image_source: null } });
+    expect(res).toMatchObject({ id: 7, city: '오사카', countryCode: 'JP' });
+  });
+
+  it('같은 관광지라도 올릴 때마다 키가 다르다 — 캐시에 옛 사진이 남지 않게', async () => {
+    const { controller, uploads } = build();
+    await controller.uploadImage(7, file(JPEG));
+    await controller.uploadImage(7, file(JPEG));
+    expect(uploads[0].key).not.toBe(uploads[1].key);
+  });
+
+  /** 확장자만 바꾼 HTML 이 우리 이미지 도메인에서 열리면 안 된다. */
+  it('내용이 그림이 아니면 400 — 브라우저가 붙인 Content-Type 은 믿지 않는다', async () => {
+    const { controller, uploads } = build();
+    await expect(
+      controller.uploadImage(7, file(Buffer.from('<html><script>alert(1)</script>'), 'image/jpeg')),
+    ).rejects.toThrow(BadRequestException);
+    await expect(controller.uploadImage(7, undefined)).rejects.toThrow(BadRequestException);
+    expect(uploads).toEqual([]);
+  });
+
+  it('없는 관광지면 올리기 전에 404 — 주인 없는 파일을 남기지 않는다', async () => {
+    const { controller, uploads } = build({ findDetail: async () => undefined });
+    await expect(controller.uploadImage(99, file(JPEG))).rejects.toThrow(NotFoundException);
+    expect(uploads).toEqual([]);
+  });
+
+  it('R2 가 설정 안 됐으면 503, R2 가 거절하면 502 이고 사진은 그대로다', async () => {
+    const off = build({ storageEnabled: false });
+    await expect(off.controller.uploadImage(7, file(JPEG))).rejects.toThrow(ServiceUnavailableException);
+
+    const failing = build({
+      put: async () => {
+        throw new Error('R2 PUT 403: SignatureDoesNotMatch');
+      },
+    });
+    await expect(failing.controller.uploadImage(7, file(JPEG))).rejects.toThrow(BadGatewayException);
+    expect(failing.patches).toEqual([]);
+  });
+});
+
+describe('그림 판정', () => {
+  it('JPEG·PNG·WebP 를 첫 바이트로 알아본다', () => {
+    expect(sniffImage(Buffer.from([0xff, 0xd8, 0xff, 0xdb]))?.contentType).toBe('image/jpeg');
+    expect(sniffImage(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]))?.ext).toBe('png');
+    expect(sniffImage(Buffer.from('RIFF\x00\x00\x00\x00WEBPVP8 ', 'latin1'))?.ext).toBe('webp');
+    expect(sniffImage(Buffer.from('GIF89a'))).toBeNull();
+    expect(sniffImage(Buffer.from([0xff, 0xd8]))).toBeNull();
   });
 });

@@ -1,20 +1,31 @@
+import { randomUUID } from 'node:crypto';
+
 import {
   BadRequestException,
   Body,
   Controller,
   Delete,
   Get,
+  BadGatewayException,
   Inject,
+  Logger,
   NotFoundException,
   Param,
   ParseIntPipe,
   Patch,
   Post,
   Query,
+  ServiceUnavailableException,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
+  ApiPayloadTooLargeResponse,
   ApiForbiddenResponse,
   ApiCreatedResponse,
   ApiNotFoundResponse,
@@ -31,6 +42,8 @@ import { AdminTokenGuard } from '../../common/guards/admin-token.guard';
 import { Paginated, pageOf, paginationOf } from '../../common/pagination';
 import { AppConfig, CONFIG } from '../../config/app.config';
 import { BEARER_SCHEME, DEBUG_TOKEN_SCHEME } from '../../swagger';
+import { R2Storage } from '../../common/storage/r2-storage';
+import { sniffImage } from '../../common/storage/image-type';
 
 import { text } from '../../common/parse';
 import {
@@ -39,6 +52,7 @@ import {
   AttractionsRepository,
 } from '../database/repositories/attractions.repository';
 import { PAGE_SIZE } from '../kakao/paging';
+import { COUNTRY_TABLE, lookupCountry } from '../places/country-table';
 import { Place } from '../places/places.types';
 import { AttractionImageService } from './attraction-image.service';
 import { AttractionService } from './attraction.service';
@@ -46,6 +60,7 @@ import { PlacesService } from '../places/places.service';
 import { httpsOnly } from './providers/db.provider';
 import {
   AttractionCityPageDto,
+  AttractionCountryListDto,
   AttractionDailyDto,
   AttractionDto,
   AttractionOrderDto,
@@ -59,6 +74,17 @@ import {
   ReorderBody,
   UpdateAttractionBody,
 } from './attraction-admin.dto';
+
+/** 올릴 수 있는 사진 크기. 카드 썸네일이라 이보다 클 이유가 없다. */
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+/** multer 가 메모리에 받아 준 파일 중 우리가 쓰는 칸만 (@types/multer 를 들이지 않으려고). */
+interface UploadedImage {
+  buffer: Buffer;
+  size: number;
+  mimetype: string;
+  originalname: string;
+}
 
 /**
  * 관광지 관리 API. **관리 화면이 쓰는 CRUD 다.**
@@ -77,10 +103,10 @@ import {
  * **관리 화면의 탭 셋에 맞춰 나뉜다** ([docs/ATTRACTION.md](../../../docs/ATTRACTION.md)) —
  *
  *   ① 목록·편집   `GET /` · `GET /:id` · `POST /` · `PATCH /:id` · `DELETE /:id`
- *   ② 노출 순서   `GET /cities` · `GET /order?city=` · `POST /reorder`
+ *   ② 노출 순서   `GET /countries` · `GET /cities?country=` · `GET /order?cityId=` · `POST /reorder`
  *   ③ 많이 눌린 곳 `GET /stats?from&to` · `GET /:id/daily`
  *
- * ⚠️ **고정 경로(cities·order·stats)를 `:id` 보다 먼저 선언한다.** 뒤에 두면 `:id` 가
+ * ⚠️ **고정 경로(countries·cities·order·stats)를 `:id` 보다 먼저 선언한다.** 뒤에 두면 `:id` 가
  *    먼저 잡아 "cities" 를 숫자로 바꾸려다 400 을 낸다.
  *
  * ⚠️ **모델이 채운 행이 섞여 있다.** 아무도 안 넣은 도시는 빈손으로 두지 않고 모델이
@@ -102,7 +128,10 @@ export class AttractionAdminController {
     private readonly places: PlacesService,
     private readonly images: AttractionImageService,
     private readonly service: AttractionService,
+    private readonly storage: R2Storage,
   ) {}
+
+  private readonly logger = new Logger(AttractionAdminController.name);
 
   // ------------------------------------------------------- ① 목록·편집
   @Get()
@@ -111,7 +140,7 @@ export class AttractionAdminController {
     summary: '등록된 관광지 전부 (페이지)',
     description:
       '도시 이름 → 노출 순서(rank) → 이름 순. 필터는 전부 선택이다 — 아무것도 안 주면 ' +
-      '모든 도시의 관광지를 본다.\n\n' +
+      '모든 도시의 관광지를 본다. 나라(`country`) → 도시(`cityId`) 순으로 좁히면 된다.\n\n' +
       '카드에 **실제로 나가는 순서**(최대 개수·사진 여부까지)는 `GET /order` 가 답한다.',
   })
   @ApiQuery({ name: 'cityId', required: false, type: Number, description: '`GET /cities` 의 id', example: 3 })
@@ -120,6 +149,14 @@ export class AttractionAdminController {
     required: false,
     description: '도시 이름·별칭·슬러그. cityId 가 있으면 무시한다',
     example: '오사카',
+  })
+  @ApiQuery({
+    name: 'country',
+    required: false,
+    description:
+      '나라. 코드(`JP`)·한국어 이름(`일본`)·영문(`japan`) 아무거나. ' +
+      '`none` 이면 나라를 모르는 도시만. `GET /countries` 의 code 를 넘기면 된다',
+    example: 'JP',
   })
   @ApiQuery({ name: 'q', required: false, description: '이름(한글·영문)에 들어간 글자', example: '성' })
   @ApiQuery({
@@ -138,9 +175,11 @@ export class AttractionAdminController {
     @Query('source') source?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
+    @Query('country') country?: string,
   ): Promise<AttractionPageDto> {
     const slice = pageOf(page, pageSize);
     const filter = {
+      countryCode: countryFilter(country),
       cityId: (await this.cityFilter(cityId, city))?.id,
       q: text(q) || undefined,
       source: oneOf(source, ['manual', 'ai'] as const, 'source'),
@@ -149,12 +188,45 @@ export class AttractionAdminController {
     return { items: data.rows.map(toResponse), pagination: paginationOf(slice, data.total) };
   }
 
-  // ------------------------------------------------------- ② 노출 순서
+  // ------------------------------------------------------- 나라 → 도시 고르기
+  @Get('countries')
+  @ApiOkResponse({ type: AttractionCountryListDto })
+  @ApiOperation({
+    summary: '관광지가 등록된 나라',
+    description:
+      '나라 → 도시 고르기의 첫 단계다. 관광지가 많은 나라부터. 고른 `code` 를 ' +
+      '`GET /cities?country=` · `GET /?country=` · `GET /stats?country=` 에 넘긴다.\n\n' +
+      '나라를 모르는 도시들은 `code: null` 한 줄로 묶여 나온다 — 그 줄을 고르면 `country=none` 이다.\n\n' +
+      '⚠️ **페이지가 없다.** 드롭다운용이고, 나라는 많아야 수십이다.',
+  })
+  async countries(): Promise<AttractionCountryListDto> {
+    const rows = need(await this.attractions.countries());
+    return {
+      items: rows.map((r) => ({
+        code: r.country_code ?? null,
+        name: countryName(r.country_code),
+        cities: Number(r.cities),
+        total: Number(r.total),
+        ai: Number(r.ai),
+      })),
+    };
+  }
+
   @Get('cities')
   @ApiOkResponse({ type: AttractionCityPageDto })
   @ApiOperation({
     summary: '관광지가 등록된 도시 (페이지)',
-    description: '노출 순서 탭의 도시 고르기용이다. 이름순, 도시마다 등록 수와 그중 모델이 채운 수.',
+    description:
+      '도시 고르기용이다. 이름순, 도시마다 등록 수와 그중 모델이 채운 수. ' +
+      '`country` 로 나라 안의 도시만 볼 수 있다 (나라 → 도시).',
+  })
+  @ApiQuery({
+    name: 'country',
+    required: false,
+    description:
+      '나라. 코드(`JP`)·한국어 이름(`일본`)·영문(`japan`) 아무거나. ' +
+      '`none` 이면 나라를 모르는 도시만. `GET /countries` 의 code 를 넘기면 된다',
+    example: 'JP',
   })
   @ApiQuery({ name: 'q', required: false, description: '도시 이름·슬러그에 들어간 글자', example: '오사' })
   @Paginated()
@@ -162,9 +234,11 @@ export class AttractionAdminController {
     @Query('q') q?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
+    @Query('country') country?: string,
   ): Promise<AttractionCityPageDto> {
     const slice = pageOf(page, pageSize);
-    const data = need(await this.attractions.cities(text(q) || undefined, slice));
+    const filter = { q: text(q) || undefined, countryCode: countryFilter(country) };
+    const data = need(await this.attractions.cities(filter, slice));
     return {
       items: data.rows.map((r) => ({
         id: Number(r.id),
@@ -255,8 +329,16 @@ export class AttractionAdminController {
   @ApiQuery({
     name: 'city',
     required: false,
-    description: '도시 이름·별칭·슬러그. 둘 다 안 주면 전체에서 뽑는다',
+    description: '도시 이름·별칭·슬러그. 나라·도시를 다 안 주면 전체에서 뽑는다',
     example: '후쿠오카',
+  })
+  @ApiQuery({
+    name: 'country',
+    required: false,
+    description:
+      '나라. 코드(`JP`)·한국어 이름(`일본`)·영문(`japan`) 아무거나. ' +
+      '`none` 이면 나라를 모르는 도시만. `GET /countries` 의 code 를 넘기면 된다',
+    example: 'JP',
   })
   @Paginated()
   async stats(
@@ -266,15 +348,23 @@ export class AttractionAdminController {
     @Query('city') city?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
+    @Query('country') country?: string,
   ): Promise<AttractionPeriodDto> {
     const range = rangeOf(from, to);
     const slice = pageOf(page, pageSize);
+    const countryCode = countryFilter(country);
     const place = await this.cityFilter(cityId, city);
     const data = need(
-      await this.attractions.periodStats(range.label.from, range.label.to, place?.id ?? null, slice),
+      await this.attractions.periodStats(
+        range.label.from,
+        range.label.to,
+        { cityId: place?.id, countryCode },
+        slice,
+      ),
     );
     return {
       ...range.label,
+      country: countryCode === undefined ? null : countryCode ?? 'none',
       city: place?.canonicalName ?? null,
       items: data.rows.map(toPeriodResponse),
       pagination: paginationOf(slice, data.total),
@@ -361,7 +451,7 @@ export class AttractionAdminController {
         `등록하지 못했다. 같은 이름이 이미 있거나(${place.canonicalName} · ${name}) DB 가 꺼져 있다`,
       );
     }
-    return toResponse({ ...row, city_name: place.canonicalName });
+    return toResponse({ ...row, city_name: place.canonicalName, country_code: place.countryCode });
   }
 
   // ------------------------------------------------------------------ 수정
@@ -371,6 +461,8 @@ export class AttractionAdminController {
     summary: '관광지 수정',
     description:
       '**준 칸만 고친다.** 안 준 칸은 그대로다.\n\n' +
+      '사진(`imageUrl`)을 다른 주소로 바꾸면 출처(`imageSource`)는 비워진다 — 예전 사진의 ' +
+      '위키미디어 문서가 새 사진의 출처로 남지 않게.\n\n' +
       '⚠️ `null` 은 "비움" 이라 다르다 — `area: null` 은 위치를 지우고, ' +
       '`area` 를 아예 안 주면 그대로 둔다.',
   })
@@ -395,6 +487,14 @@ export class AttractionAdminController {
       patch.rank = Number(body.rank);
     }
     if (!Object.keys(patch).length) throw new BadRequestException('고칠 칸이 없다');
+
+    // ⚠️ 사진이 바뀌면 출처도 비운다. image_source 는 위키미디어에서 찾은 사진의 문서
+    //    주소(저작자 표시 단서)라, 사람이 다른 사진으로 바꾼 뒤에도 남아 있으면 엉뚱한
+    //    사진의 출처가 된다. 같은 주소를 다시 보낸 것뿐이면 출처를 지키려고 먼저 읽는다.
+    if ('image_url' in patch) {
+      const current = this.found(id, await this.attractions.findDetail(id));
+      if ((current.image_url ?? null) !== patch.image_url) patch.image_source = null;
+    }
 
     const row = await this.attractions.update(id, patch);
     if (!row) throw new NotFoundException(`관광지 ${id} 를 찾을 수 없다`);
@@ -439,6 +539,62 @@ export class AttractionAdminController {
     const ids = Array.isArray(body?.ids) ? body.ids.map(Number).filter(Number.isFinite) : [];
     if (!ids.length) throw new BadRequestException('ids 가 필요하다');
     return { moved: await this.attractions.reorder(ids) };
+  }
+
+  @Post(':id/image')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_IMAGE_BYTES, files: 1 } }))
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: {
+        file: { type: 'string', format: 'binary', description: 'JPEG·PNG·WebP, 5MB 까지' },
+      },
+    },
+  })
+  @ApiCreatedResponse({ type: AttractionDto, description: '사진이 바뀐 뒤의 관광지' })
+  @ApiNotFoundResponse({ description: '그 관광지가 없다' })
+  @ApiPayloadTooLargeResponse({ description: '5MB 를 넘는다' })
+  @ApiOperation({
+    summary: '관광지 사진을 파일로 올려 바꾼다 (Cloudflare R2)',
+    description:
+      '`multipart/form-data` 의 `file` 칸 하나. 올린 파일을 R2 에 넣고 그 공개 주소를 ' +
+      '`imageUrl` 로 바로 저장한다 — 따로 PATCH 할 필요가 없다. 출처(`imageSource`)는 비워진다.\n\n' +
+      '- **JPEG·PNG·WebP 만** 받는다. 파일 이름·Content-Type 이 아니라 **내용**으로 판정한다\n' +
+      '- **5MB 까지.** 넘으면 413\n' +
+      '- R2 가 설정되지 않은 서버면 503, R2 가 거절하면 502\n\n' +
+      '⚠️ **예전 사진 파일은 지우지 않는다.** 이미 단톡방에 나간 카드가 그 주소로 사진을 ' +
+      '그리고 있어서, 지우면 옛 카드의 사진이 깨진다.',
+  })
+  async uploadImage(
+    @Param('id', ParseIntPipe) id: number,
+    @UploadedFile() file?: UploadedImage,
+  ): Promise<AttractionDto> {
+    if (!this.storage.enabled) {
+      throw new ServiceUnavailableException('사진 업로드 저장소(R2)가 설정되지 않았다');
+    }
+    if (!file?.buffer?.length) throw new BadRequestException('file 이 필요하다 (multipart/form-data)');
+    const type = sniffImage(file.buffer);
+    if (!type) throw new BadRequestException('JPEG·PNG·WebP 만 올릴 수 있다');
+
+    // 없는 관광지면 올리기 전에 막는다 — 올린 뒤에 알면 주인 없는 파일이 남는다.
+    const current = this.found(id, await this.attractions.findDetail(id));
+
+    // 사진마다 새 키다. 같은 키에 덮어쓰면 카카오·Cloudflare 캐시에 옛 사진이 남는다.
+    // 버킷 하나를 같이 쓰므로 도메인마다 맨 앞 폴더로 가른다. 관광지는 attraction/.
+    const key = `attraction/${id}/${randomUUID()}.${type.ext}`;
+    let url: string;
+    try {
+      url = await this.storage.put(key, file.buffer, type.contentType);
+    } catch (err) {
+      this.logger.warn(`r2 upload failed attraction=${id} key=${key} err=${err}`);
+      throw new BadGatewayException('사진 저장소(R2)에 올리지 못했다');
+    }
+
+    const row = await this.attractions.update(id, { image_url: url, image_source: null });
+    if (!row) throw new NotFoundException(`관광지 ${id} 를 찾을 수 없다`);
+    return toResponse({ ...row, city_name: current.city_name, country_code: current.country_code });
   }
 
   @Post('images')
@@ -531,6 +687,54 @@ export class AttractionAdminController {
 
 }
 
+/**
+ * `?country=` → 저장소 조건. 비면 undefined(안 거름), `none` 이면 null(나라 모름).
+ *
+ * 코드(`JP`)·한국어(`일본`)·영문(`japan`)을 다 받는다 — 나라 사전과 같은 표기 규칙이다.
+ * 사전에 없는 나라라도 두 글자 코드면 그대로 쓴다(모델이 판정한 나라).
+ * ⚠️ 알아볼 수 없는 값은 400 이다. 조용히 빈 목록을 주면 "그 나라엔 없다" 로 읽힌다.
+ */
+export function countryFilter(raw: string | undefined): string | null | undefined {
+  const value = text(raw);
+  if (!value) return undefined;
+  if (value.toLowerCase() === 'none') return null;
+  if (/^[a-z]{2}$/i.test(value)) return value.toUpperCase();
+  const entry = lookupCountry(value);
+  if (!entry) throw new BadRequestException(`나라를 알아볼 수 없다: ${raw} (JP·일본·japan·none)`);
+  return entry.code;
+}
+
+/**
+ * 도시 사전에는 나오는데 나라 사전에는 없는 나라. **관리 화면 이름표로만 쓴다.**
+ *
+ * ⚠️ 나라 사전에 넣으면 안 된다. 거기 있으면 카톡 검색이 그 말을 **나라**로 읽는다 —
+ *    홍콩·싱가포르·룩셈부르크·몰타·몰디브는 도시 사전에 도시로 있어서, 나라로 잡히는
+ *    순간 그 도시 행이 죽는다([country-table.ts](../places/country-table.ts) 주석).
+ *    나머지도 검색 동작이 바뀌는 일이라 이름표와 섞지 않는다.
+ */
+const ADMIN_ONLY_NAMES: Record<string, string> = {
+  HK: '홍콩',
+  MO: '마카오',
+  SG: '싱가포르',
+  LU: '룩셈부르크',
+  MT: '몰타',
+  MV: '몰디브',
+  MM: '미얀마',
+  IE: '아일랜드',
+  EE: '에스토니아',
+  RU: '러시아',
+  AR: '아르헨티나',
+  CL: '칠레',
+  QA: '카타르',
+  IL: '이스라엘',
+};
+
+/** 나라 코드 → 한국어 이름. 사전에 없으면 코드 그대로, 모르면 '나라 미상'. */
+export function countryName(code: string | null | undefined): string {
+  if (!code) return '나라 미상';
+  return COUNTRY_TABLE.find((c) => c.code === code)?.nameKo ?? ADMIN_ONLY_NAMES[code] ?? code;
+}
+
 /** DB 행 → 관리 화면이 받는 모양. snake_case 를 밖으로 내보내지 않는다. */
 function toResponse(row: AdminAttractionRow): AttractionDto {
   return {
@@ -545,6 +749,8 @@ function toResponse(row: AdminAttractionRow): AttractionDto {
     source: row.source ?? 'manual',
     cityId: Number(row.city_id),
     city: row.city_name,
+    countryCode: row.country_code ?? null,
+    country: countryName(row.country_code),
     impressions: Number(row.impression_count ?? 0),
     clicks: Number(row.click_count ?? 0),
     lastClickedAt: row.last_clicked_at ?? null,
@@ -563,6 +769,8 @@ function toPeriodResponse(row: AttractionPeriodRow): AttractionPeriodItemDto {
     area: row.area ?? null,
     cityId: Number(row.city_id),
     city: row.city_name,
+    countryCode: row.country_code ?? null,
+    country: countryName(row.country_code),
     impressions,
     clicks,
     ctr: ratio(clicks, impressions),

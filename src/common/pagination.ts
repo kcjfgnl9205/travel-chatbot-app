@@ -85,7 +85,7 @@ export const Paginated = (opts: PageOptions = {}) =>
     ApiQuery({
       name: 'pageSize',
       required: false,
-      description: `기본 ${opts.defaultSize ?? DEFAULT_PAGE_SIZE}, 최대 ${opts.maxSize ?? MAX_PAGE_SIZE}. 넘기면 400`,
+      description: `한 페이지에 몇 개씩 (n개씩 보기). 기본 ${opts.defaultSize ?? DEFAULT_PAGE_SIZE}, 최대 ${opts.maxSize ?? MAX_PAGE_SIZE}. 넘기면 400`,
       example: opts.defaultSize ?? DEFAULT_PAGE_SIZE,
     }),
   );
