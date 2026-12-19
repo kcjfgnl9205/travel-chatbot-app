@@ -1,0 +1,3 @@
+{
+  "*.{ts,mts,tsx,vue,js,cjs,mjs,json,md,css,html,yml,yaml}": ["prettier --write"]
+}

@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  - packages/*
+
+# pnpm 10 은 의존성의 빌드 스크립트(postinstall 등)를 기본 차단한다. 실행을 허용할
+# 패키지만 여기에 명시한다. 설치 중 "Ignored build scripts" 경고가 새로 뜨면 그 패키지가
+# 무엇을 하는지 확인한 뒤 추가할지 판단한다 (무턱대고 추가하지 말 것 — rules/80).
+onlyBuiltDependencies:
+  - esbuild
+  - unrs-resolver
+  - vue-demi
