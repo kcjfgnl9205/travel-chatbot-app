@@ -56,7 +56,13 @@ export interface TestApp {
   reset(): void;
 }
 
-export async function createApp(): Promise<TestApp> {
+/**
+ * @param configure 서버를 띄우기 **전에** 앱에 걸 설정 (main.ts 의 setupCors 같은 것).
+ *   띄운 뒤에 걸면 라우트 뒤에 붙어서 먹지 않는다.
+ */
+export async function createApp(
+  configure?: (app: INestApplication) => void,
+): Promise<TestApp> {
   const provider = new FakeHotelProvider();
   const attractionProvider = new FakeAttractionProvider();
   const backfill = new FakeBackfillService();
@@ -75,6 +81,7 @@ export async function createApp(): Promise<TestApp> {
     .compile();
 
   const app = moduleRef.createNestApplication();
+  configure?.(app);
   // init() 이 아니라 listen() 인 이유: supertest 는 서버가 안 떠 있으면 요청마다
   // listen(0) 을 부른다. 동시 요청 테스트에서 그게 서로 경합해 ECONNRESET 이 난다.
   await app.listen(0);

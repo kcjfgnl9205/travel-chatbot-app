@@ -5,6 +5,7 @@ import { AppModule } from './app.module';
 import { AppConfig, CONFIG } from './config/app.config';
 import { PAGE_SIZE } from './modules/kakao/paging';
 import { areaTableProblems } from './modules/places/area-table';
+import { setupCors } from './cors';
 import { setupSwagger } from './swagger';
 
 const LEVELS: Record<string, LogLevel[]> = {
@@ -19,6 +20,7 @@ async function bootstrap(): Promise<void> {
     logger: LEVELS[(process.env.LOG_LEVEL ?? 'INFO').toUpperCase()] ?? LEVELS.INFO,
   });
 
+  setupCors(app);
   setupSwagger(app);
 
   // 컨테이너 밖에서 접근하려면 0.0.0.0 이어야 한다.
