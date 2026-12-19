@@ -19,13 +19,26 @@ export interface ApiErrorInfo {
   messages: string[]
 }
 
+// 명세에 본문 없이 상태 코드만 선언된 실패가 많아서, 서버 문구가 없을 때 보여 줄 문장.
+const STATUS_MESSAGES: Record<number, string> = {
+  401: '로그인이 필요합니다.',
+  403: '이 작업을 할 권한이 없습니다.',
+  404: '찾는 데이터가 없습니다.',
+  429: '요청이 너무 많습니다. 잠시 뒤 다시 시도해 주세요.',
+  503: '서버를 잠시 쓸 수 없습니다. 잠시 뒤 다시 시도해 주세요.',
+}
+
+function fallbackMessage(status: number): string {
+  return STATUS_MESSAGES[status] ?? `요청을 처리하지 못했습니다. (${status})`
+}
+
 export class ApiError extends Error implements ApiErrorInfo {
   readonly status: number
   readonly code?: string
   readonly messages: string[]
 
   constructor({ status, code, messages }: ApiErrorInfo) {
-    super(messages[0] ?? `Request failed with status ${status}`)
+    super(messages[0] ?? fallbackMessage(status))
     this.name = 'ApiError'
     this.status = status
     this.code = code
@@ -67,9 +80,13 @@ export function toApiError(error: unknown, status = 0): ApiError {
     return new ApiError({
       status,
       code,
-      messages: messages.length > 0 ? messages : [`Request failed with status ${status}`],
+      messages: messages.length > 0 ? messages : [fallbackMessage(status)],
     })
   }
 
-  return new ApiError({ status, messages: asMessages(error) })
+  const messages = asMessages(error)
+  return new ApiError({
+    status,
+    messages: messages.length > 0 ? messages : [fallbackMessage(status)],
+  })
 }

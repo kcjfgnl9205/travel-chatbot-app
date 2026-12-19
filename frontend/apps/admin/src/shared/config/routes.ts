@@ -13,13 +13,21 @@ export enum AppRoute {
   Login = '/login',
   /** 대시보드 홈 — 관리자 레이아웃 안에서 렌더된다. */
   Dashboard = '/',
-  Users = '/users',
+  Messages = '/messages',
+  MessageDetail = '/messages/:id',
+  Rankings = '/rankings',
+  Positions = '/positions',
+  Attractions = '/attractions',
 }
 
 export enum AppRouteName {
   Login = 'login',
   Dashboard = 'dashboard-home',
-  Users = 'users',
+  Messages = 'messages',
+  MessageDetail = 'message-detail',
+  Rankings = 'rankings',
+  Positions = 'positions',
+  Attractions = 'attractions',
 }
 
 /**

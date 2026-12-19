@@ -29,7 +29,7 @@ const crumbs = computed(() =>
         <!-- 마지막 크럼이 페이지 제목이다: 페이지당 h1 하나를 셸이 들고 있는다. -->
         <h1
           v-if="index === crumbs.length - 1"
-          class="truncate text-sm font-semibold text-slate-900"
+          class="truncate text-base font-semibold tracking-tight text-slate-900"
           aria-current="page"
         >
           {{ crumb.title }}

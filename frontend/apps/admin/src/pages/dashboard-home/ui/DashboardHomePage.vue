@@ -1,23 +1,65 @@
 <script setup lang="ts">
-const stats = [
-  { label: '전체 사용자', value: '1,284' },
-  { label: '활성 세션', value: '312' },
-  { label: '오늘 가입', value: '27' },
-  { label: '미처리 문의', value: '5' },
-]
+import { storeToRefs } from 'pinia'
+
+import { useDailyQuery, useOverviewQuery } from '@/entities/analytics'
+import { PeriodFilter, usePeriodStore } from '@/features/period-filter'
+import { useAuthStore } from '@/shared/stores'
+import { AsyncContent, Card } from '@/shared/ui'
+
+import BreakdownLists from './BreakdownLists.vue'
+import DailyTrend from './DailyTrend.vue'
+import OverviewCards from './OverviewCards.vue'
+
+const auth = useAuthStore()
+const { query } = storeToRefs(usePeriodStore())
+
+const overview = useOverviewQuery(query)
+const daily = useDailyQuery(query)
 </script>
 
 <template>
   <section class="space-y-6">
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <div
-        v-for="stat in stats"
-        :key="stat.label"
-        class="rounded-lg border border-slate-200 bg-white p-5"
-      >
-        <p class="text-sm text-slate-500">{{ stat.label }}</p>
-        <p class="mt-1 text-2xl font-bold text-slate-900">{{ stat.value }}</p>
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <div>
+        <p class="text-sm font-medium text-emerald-700">{{ auth.user?.email }}</p>
+        <h2 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">챗봇 현황</h2>
       </div>
+      <PeriodFilter />
+    </div>
+
+    <AsyncContent
+      v-if="overview.isError.value"
+      :error="overview.error.value"
+      @retry="overview.refetch()"
+    />
+    <OverviewCards v-else :overview="overview.data.value" :loading="overview.isPending.value" />
+
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <Card
+        title="일별 추이"
+        description="서울 날짜 기준, 빈 날도 0으로 표시"
+        class="lg:col-span-2"
+      >
+        <AsyncContent
+          :loading="daily.isPending.value"
+          :error="daily.error.value"
+          :empty="daily.data.value?.days.length === 0"
+          :skeleton-rows="5"
+          @retry="daily.refetch()"
+        >
+          <DailyTrend v-if="daily.data.value" :days="daily.data.value.days" />
+        </AsyncContent>
+      </Card>
+
+      <Card title="발화 분포" description="챗봇이 어떻게 답했나">
+        <AsyncContent
+          :loading="overview.isPending.value"
+          :error="overview.error.value"
+          @retry="overview.refetch()"
+        >
+          <BreakdownLists v-if="overview.data.value" :overview="overview.data.value" />
+        </AsyncContent>
+      </Card>
     </div>
   </section>
 </template>

@@ -31,7 +31,14 @@ describe('toApiError', () => {
 
   it('falls back to a status message when the envelope carries none', () => {
     const error = toApiError({}, 500)
-    expect(error.messages).toEqual(['Request failed with status 500'])
+    expect(error.messages).toEqual(['요청을 처리하지 못했습니다. (500)'])
+  })
+
+  it('uses a readable message for known statuses without a body', () => {
+    expect(toApiError(undefined, 403).message).toBe('이 작업을 할 권한이 없습니다.')
+    expect(toApiError(undefined, 503).messages).toEqual([
+      '서버를 잠시 쓸 수 없습니다. 잠시 뒤 다시 시도해 주세요.',
+    ])
   })
 
   it('wraps a thrown Error (network failure, status unknown)', () => {
