@@ -1,6 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 
 import { MemoryStoreService } from './memory-store.service';
+import { AccountsRepository } from './repositories/accounts.repository';
 import { AnalyticsRepository } from './repositories/analytics.repository';
 import { AffiliateLinksRepository } from './repositories/affiliate-links.repository';
 import { AttractionsRepository } from './repositories/attractions.repository';
@@ -26,6 +27,7 @@ const PROVIDERS = [
   MessagesRepository,
   RecommendationsRepository,
   RecommendationItemsRepository,
+  AccountsRepository,
   AffiliateLinksRepository,
   AnalyticsRepository,
   AttractionsRepository,

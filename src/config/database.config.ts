@@ -38,4 +38,6 @@ export const EXPECTED_TABLES = [
   // 0009 — 관광지 목록. 0012 부터 노출·클릭 카운터도 여기 있어서, 이 테이블이 없으면
   // 관광지 카드도 `/a/{id}` 리다이렉트도 통째로 안 된다.
   'attractions',
+  // 0004(mysql) — 관리 화면 계정. 없으면 로그인이 안 된다 (X-Debug-Token 은 된다).
+  'accounts',
 ] as const;

@@ -2,10 +2,8 @@ import {
   BadRequestException,
   NotFoundException,
   ServiceUnavailableException,
-  UnauthorizedException,
 } from '@nestjs/common';
 
-import { AdminTokenGuard } from '../src/common/guards/admin-token.guard';
 import { AnalyticsController, rangeOf } from '../src/modules/admin/analytics.controller';
 import { escapeLike } from '../src/modules/database/repositories/analytics.repository';
 
@@ -47,25 +45,7 @@ describe('관리 통계 · 기간', () => {
   });
 });
 
-describe('관리 통계 · 문', () => {
-  const ctx = (token?: string) =>
-    ({
-      switchToHttp: () => ({
-        getRequest: () => ({ header: (name: string) => (name === 'x-debug-token' ? token : undefined) }),
-      }),
-    }) as never;
-  const guard = (debugToken: string) => new AdminTokenGuard({ debugToken } as never);
-
-  it('서버에 토큰이 없으면 404 — 열려 있는 것보다 없는 게 낫다', () => {
-    expect(() => guard('').canActivate(ctx('anything'))).toThrow(NotFoundException);
-  });
-
-  it('토큰이 틀리거나 없으면 401, 맞으면 통과', () => {
-    expect(() => guard('secret').canActivate(ctx())).toThrow(UnauthorizedException);
-    expect(() => guard('secret').canActivate(ctx('secreT'))).toThrow(UnauthorizedException);
-    expect(guard('secret').canActivate(ctx('secret'))).toBe(true);
-  });
-});
+// 문(가드)은 admin-auth.spec.ts 가 본다 — 로그인 토큰과 X-Debug-Token 둘 다.
 
 describe('관리 통계 · 입력과 실패', () => {
   const nulls = new Proxy({}, { get: () => async () => null }) as never;

@@ -10,6 +10,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  ApiBearerAuth,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -29,7 +31,7 @@ import {
   TopItemRow,
 } from '../database/repositories/analytics.repository';
 import { MESSAGE_OUTCOMES } from '../database/repositories/messages.repository';
-import { DEBUG_TOKEN_SCHEME } from '../../swagger';
+import { BEARER_SCHEME, DEBUG_TOKEN_SCHEME } from '../../swagger';
 import {
   DailyDto,
   MessageDetailDto,
@@ -79,8 +81,10 @@ const Period = () =>
  * `GET /api/v1/admin/attractions/stats`.
  */
 @ApiTags('관리 · 통계')
+@ApiBearerAuth(BEARER_SCHEME)
 @ApiSecurity(DEBUG_TOKEN_SCHEME)
-@ApiUnauthorizedResponse({ description: 'X-Debug-Token 이 없거나 틀리다' })
+@ApiForbiddenResponse({ description: '로그인은 됐지만 관리자(admin)가 아니다' })
+@ApiUnauthorizedResponse({ description: '로그인 토큰·X-Debug-Token 이 없거나 틀렸다' })
 @ApiServiceUnavailableResponse({ description: 'DB 를 쓸 수 없다 (0 으로 그리지 말 것)' })
 @Controller('api/v1/admin/analytics')
 @UseGuards(AdminTokenGuard)

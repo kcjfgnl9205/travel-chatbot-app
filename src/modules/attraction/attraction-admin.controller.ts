@@ -13,6 +13,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  ApiBearerAuth,
+  ApiForbiddenResponse,
   ApiCreatedResponse,
   ApiOkResponse,
   ApiOperation,
@@ -23,7 +25,7 @@ import {
 } from '@nestjs/swagger';
 
 import { AdminTokenGuard } from '../../common/guards/admin-token.guard';
-import { DEBUG_TOKEN_SCHEME } from '../../swagger';
+import { BEARER_SCHEME, DEBUG_TOKEN_SCHEME } from '../../swagger';
 
 import { text } from '../../common/parse';
 import { AttractionsRepository } from '../database/repositories/attractions.repository';
@@ -63,8 +65,10 @@ import {
  *    폐관한 곳을 그럴듯하게 섞으므로 **가끔 훑어보는 것이 전제다.**
  */
 @ApiTags('관광지 관리')
+@ApiBearerAuth(BEARER_SCHEME)
 @ApiSecurity(DEBUG_TOKEN_SCHEME)
-@ApiUnauthorizedResponse({ description: 'X-Debug-Token 이 없거나 틀리다' })
+@ApiForbiddenResponse({ description: '로그인은 됐지만 관리자(admin)가 아니다' })
+@ApiUnauthorizedResponse({ description: '로그인 토큰·X-Debug-Token 이 없거나 틀렸다' })
 @UseGuards(AdminTokenGuard)
 @Controller('api/v1/admin/attractions')
 export class AttractionAdminController {

@@ -97,6 +97,7 @@ describe('초기화 API — 무엇을 비우는가', () => {
             places: 112,
             place_aliases: 340,
             attractions: 2287,
+            accounts: 3,
           }
         );
       },
@@ -159,7 +160,7 @@ describe('초기화 API — 무엇을 비우는가', () => {
     expect(result.total).toBe(0);
     expect(result.clears.messages).toBe(0);
     // 그대로 둔 것.
-    expect(result.preserves).toEqual({ places: 112, place_aliases: 340, attractions: 2287 });
+    expect(result.preserves).toEqual({ places: 112, place_aliases: 340, attractions: 2287, accounts: 3 });
   });
 
   /**

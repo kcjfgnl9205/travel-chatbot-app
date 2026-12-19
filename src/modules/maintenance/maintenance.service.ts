@@ -44,9 +44,12 @@ export const CLEARED_TABLES = [
  *    `/a/{id}` 가 엉뚱한 곳으로 열린다** ([redirect.controller.ts] 의 `a/:id`).
  *    정말 지워야 한다면 백업을 뜬 뒤 손으로 할 일이지, 토큰 하나로 될 일이 아니다.
  *
+ * ⚠️ `accounts`(관리 화면 계정)도 남긴다. 비우면 관리자가 로그인을 못 해서, 비운 결과를
+ *    확인하러 들어올 수도 없다.
+ *
  * ⚠️ `schema_migrations` 도 없다. 지우면 다음 배포가 0001 부터 다시 돈다.
  */
-export const PRESERVED_TABLES = ['places', 'place_aliases', 'attractions'] as const;
+export const PRESERVED_TABLES = ['places', 'place_aliases', 'attractions', 'accounts'] as const;
 
 export interface ResetPreview {
   /** `confirm` 에 적어야 하는 값. `MYSQL_DATABASE` 다. */

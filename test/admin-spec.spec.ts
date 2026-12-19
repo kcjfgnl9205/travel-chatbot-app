@@ -1,6 +1,6 @@
 import request from 'supertest';
 
-import { DEBUG_TOKEN_SCHEME, swaggerDocument } from '../src/swagger';
+import { BEARER_SCHEME, DEBUG_TOKEN_SCHEME, swaggerDocument } from '../src/swagger';
 import { TestApp, createApp } from './helpers';
 
 /**
@@ -31,9 +31,9 @@ describe('관리 API 명세', () => {
     process.env.DEBUG_TOKEN = saved;
   });
 
-  const operations = () =>
+  const operations = (prefix = '/api/v1/admin/') =>
     Object.entries(doc.paths)
-      .filter(([path]) => path.startsWith('/api/v1/admin/'))
+      .filter(([path]) => path.startsWith(prefix))
       .flatMap(([path, item]) =>
         Object.entries(item as Record<string, any>).map(([method, op]) => ({ path, method, op })),
       );
@@ -46,15 +46,19 @@ describe('관리 API 명세', () => {
     expect(operations().length).toBeGreaterThanOrEqual(18);
   });
 
-  it('토큰은 보안 스키마 하나로 선언하고, 헤더 파라미터로는 안 나간다', () => {
+  it('토큰은 보안 스키마로 선언하고(로그인 토큰 또는 X-Debug-Token), 헤더 파라미터로는 안 나간다', () => {
     expect(doc.components?.securitySchemes?.[DEBUG_TOKEN_SCHEME]).toEqual(
       expect.objectContaining({ type: 'apiKey', in: 'header', name: 'X-Debug-Token' }),
+    );
+    expect(doc.components?.securitySchemes?.[BEARER_SCHEME]).toEqual(
+      expect.objectContaining({ type: 'http', scheme: 'bearer' }),
     );
     for (const { path, method, op } of operations()) {
       const where = `${method.toUpperCase()} ${path}`;
       expect({ where, security: op.security }).toEqual({
         where,
-        security: expect.arrayContaining([{ [DEBUG_TOKEN_SCHEME]: [] }]),
+        // 항목끼리는 "또는" 이다 — 둘 중 아무거나로 열린다.
+        security: expect.arrayContaining([{ [BEARER_SCHEME]: [] }, { [DEBUG_TOKEN_SCHEME]: [] }]),
       });
       const headers = (op.parameters ?? []).filter(
         (p: any) => p.in === 'header' && /^x-debug-token$/i.test(p.name),
@@ -63,8 +67,9 @@ describe('관리 API 명세', () => {
     }
   });
 
-  it('성공 응답마다 스키마가 있다', () => {
-    for (const { path, method, op } of operations()) {
+  it('성공 응답마다 스키마가 있다 (관리 API + 계정 API)', () => {
+    expect(operations('/api/v1/auth/').length).toBe(3);
+    for (const { path, method, op } of [...operations(), ...operations('/api/v1/auth/')]) {
       const where = `${method.toUpperCase()} ${path}`;
       const ok = Object.entries(op.responses ?? {}).filter(([code]) => /^2\d\d$/.test(code));
       const typed = ok.filter(([, r]: [string, any]) => r?.content?.['application/json']?.schema);

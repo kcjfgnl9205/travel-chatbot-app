@@ -40,6 +40,10 @@ export interface AppConfig {
   /** 검색 하나가 끌 수 있는 최대 시간. 넘기면 실패 카드를 보낸다. */
   searchTimeoutMs: number;
   debugToken: string;
+  /** 관리자 로그인 토큰(JWT) 서명 키. 비우면 DEBUG_TOKEN 에서 파생한다 (auth/token.ts). */
+  authSecret: string;
+  /** 로그인 토큰 수명 (ms). */
+  authTokenTtlMs: number;
 
   openaiApiKey: string;
   openaiApiBase: string;
@@ -154,6 +158,8 @@ export function loadConfig(): AppConfig {
     searchTimeoutMs: Math.round(num('SEARCH_TIMEOUT_SECONDS', 240) * 1000),
     // 진단 엔드포인트(/api/v1/debug/*) 보호. 운영에서 비워두면 그 경로는 404 다.
     debugToken: str('DEBUG_TOKEN'),
+    authSecret: str('AUTH_SECRET'),
+    authTokenTtlMs: Math.round(num('AUTH_TOKEN_TTL_HOURS', 12) * 3600 * 1000),
 
     openaiApiKey: str('OPENAI_API_KEY'),
     openaiApiBase: str('OPENAI_API_BASE', 'https://api.openai.com/v1'),

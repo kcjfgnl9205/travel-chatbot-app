@@ -11,6 +11,12 @@ import { NextFunction, Request, Response } from 'express';
  */
 export const DEBUG_TOKEN_SCHEME = 'debug-token';
 
+/**
+ * 관리 화면 로그인 토큰(`POST /api/v1/auth/login`). 관리 API 는 이것과 debug-token 중
+ * **아무거나 하나**로 열린다 — 명세에서 security 배열의 항목끼리는 "또는" 이다.
+ */
+export const BEARER_SCHEME = 'access-token';
+
 /** 명세 문서. 테스트([admin-spec.spec.ts](../test/admin-spec.spec.ts))가 같은 것을 만든다. */
 export function swaggerDocument(app: INestApplication): OpenAPIObject {
   const config = new DocumentBuilder()
@@ -19,11 +25,16 @@ export function swaggerDocument(app: INestApplication): OpenAPIObject {
       '카카오톡 여행 챗봇 스킬 서버 (호텔 MVP).\n\n' +
         '`X-Skill-Token` 은 KAKAO_SKILL_TOKEN 을 설정한 경우에만 검증한다 — ' +
         '로컬에서는 비워두면 그냥 통과한다.\n\n' +
-        '`/api/v1/admin/*` 는 `X-Debug-Token`(DEBUG_TOKEN) 이 필요하다. ' +
-        '서버에 DEBUG_TOKEN 이 비어 있으면 그 경로들은 404 다.',
+        '`/api/v1/admin/*` 는 **관리자(admin) 계정의 로그인 토큰**(`Authorization: Bearer`) ' +
+        '이나 `X-Debug-Token`(DEBUG_TOKEN) 중 하나가 필요하다. 로그인은 `POST /api/v1/auth/login`, ' +
+        '관리자 권한은 DB 의 `accounts.role` 이 정한다.',
     )
     .setVersion('0.1.0')
     .addApiKey({ type: 'apiKey', name: 'X-Skill-Token', in: 'header' }, 'X-Skill-Token')
+    .addBearerAuth(
+      { type: 'http', scheme: 'bearer', bearerFormat: 'JWT', description: 'POST /api/v1/auth/login 의 accessToken' },
+      BEARER_SCHEME,
+    )
     .addApiKey(
       { type: 'apiKey', name: 'X-Debug-Token', in: 'header', description: 'DEBUG_TOKEN' },
       DEBUG_TOKEN_SCHEME,

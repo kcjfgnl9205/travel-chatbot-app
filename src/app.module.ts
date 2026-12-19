@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { AnalyticsModule } from './modules/admin/analytics.module';
+import { AuthModule } from './modules/auth/auth.module';
 import { AppConfigModule } from './config/config.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { DatabaseModule } from './modules/database/database.module';
@@ -27,6 +28,7 @@ import { RedirectModule } from './modules/redirect/redirect.module';
     RedirectModule,
     HealthModule,
     AnalyticsModule,
+    AuthModule,
   ],
 })
 export class AppModule {}

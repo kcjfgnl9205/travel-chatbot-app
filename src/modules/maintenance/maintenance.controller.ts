@@ -8,6 +8,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  ApiBearerAuth,
+  ApiForbiddenResponse,
   ApiBody,
   ApiCreatedResponse,
   ApiOkResponse,
@@ -19,7 +21,7 @@ import {
 } from '@nestjs/swagger';
 
 import { AdminTokenGuard } from '../../common/guards/admin-token.guard';
-import { DEBUG_TOKEN_SCHEME } from '../../swagger';
+import { BEARER_SCHEME, DEBUG_TOKEN_SCHEME } from '../../swagger';
 
 import { AppConfig, CONFIG } from '../../config/app.config';
 import { ResetBody, ResetPreviewDto, ResetResultDto } from './maintenance.dto';
@@ -39,8 +41,10 @@ import { MaintenanceService } from './maintenance.service';
  *    관리할 비밀이 하나 더 생긴다. 대신 3번을 둬서 토큰 하나로 지워지지 않게 했다.
  */
 @ApiTags('운영 정비')
+@ApiBearerAuth(BEARER_SCHEME)
 @ApiSecurity(DEBUG_TOKEN_SCHEME)
-@ApiUnauthorizedResponse({ description: 'X-Debug-Token 이 없거나 틀리다' })
+@ApiForbiddenResponse({ description: '로그인은 됐지만 관리자(admin)가 아니다' })
+@ApiUnauthorizedResponse({ description: '로그인 토큰·X-Debug-Token 이 없거나 틀렸다' })
 @UseGuards(AdminTokenGuard)
 @Controller('api/v1/admin/reset')
 export class MaintenanceController {
