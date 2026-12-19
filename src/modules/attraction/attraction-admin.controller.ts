@@ -4,10 +4,10 @@ import {
   Controller,
   Delete,
   Get,
+  Inject,
   NotFoundException,
   Param,
   ParseIntPipe,
-  ServiceUnavailableException,
   Patch,
   Post,
   Query,
@@ -17,6 +17,7 @@ import {
   ApiBearerAuth,
   ApiForbiddenResponse,
   ApiCreatedResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiQuery,
@@ -25,20 +26,32 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
+import { Period, need, oneOf, rangeOf, ratio } from '../../common/admin-query';
 import { AdminTokenGuard } from '../../common/guards/admin-token.guard';
 import { Paginated, pageOf, paginationOf } from '../../common/pagination';
+import { AppConfig, CONFIG } from '../../config/app.config';
 import { BEARER_SCHEME, DEBUG_TOKEN_SCHEME } from '../../swagger';
 
 import { text } from '../../common/parse';
-import { AttractionsRepository } from '../database/repositories/attractions.repository';
+import {
+  AdminAttractionRow,
+  AttractionPeriodRow,
+  AttractionsRepository,
+} from '../database/repositories/attractions.repository';
+import { PAGE_SIZE } from '../kakao/paging';
+import { Place } from '../places/places.types';
 import { AttractionImageService } from './attraction-image.service';
+import { AttractionService } from './attraction.service';
 import { PlacesService } from '../places/places.service';
 import { httpsOnly } from './providers/db.provider';
 import {
+  AttractionCityPageDto,
+  AttractionDailyDto,
   AttractionDto,
-  AttractionListDto,
-  AttractionStatsDto,
-  AttractionStatsItemDto,
+  AttractionOrderDto,
+  AttractionPageDto,
+  AttractionPeriodDto,
+  AttractionPeriodItemDto,
   CreateAttractionBody,
   DeletedDto,
   FillImagesDto,
@@ -61,6 +74,15 @@ import {
  *    ([AttractionService.peek](./attraction.service.ts)). 고치면 다음 질문부터
  *    바로 반영된다.
  *
+ * **관리 화면의 탭 셋에 맞춰 나뉜다** ([docs/ATTRACTION.md](../../../docs/ATTRACTION.md)) —
+ *
+ *   ① 목록·편집   `GET /` · `GET /:id` · `POST /` · `PATCH /:id` · `DELETE /:id`
+ *   ② 노출 순서   `GET /cities` · `GET /order?city=` · `POST /reorder`
+ *   ③ 많이 눌린 곳 `GET /stats?from&to` · `GET /:id/daily`
+ *
+ * ⚠️ **고정 경로(cities·order·stats)를 `:id` 보다 먼저 선언한다.** 뒤에 두면 `:id` 가
+ *    먼저 잡아 "cities" 를 숫자로 바꾸려다 400 을 낸다.
+ *
  * ⚠️ **모델이 채운 행이 섞여 있다.** 아무도 안 넣은 도시는 빈손으로 두지 않고 모델이
  *    초안을 만들어 넣는다([attraction-backfill.ts](./attraction-backfill.ts)).
  *    `source='ai'` 로 표시되고 `GET …?source=ai` 로 모아 볼 수 있다 — 모델은
@@ -75,21 +97,31 @@ import {
 @Controller('api/v1/admin/attractions')
 export class AttractionAdminController {
   constructor(
+    @Inject(CONFIG) private readonly config: AppConfig,
     private readonly attractions: AttractionsRepository,
     private readonly places: PlacesService,
     private readonly images: AttractionImageService,
+    private readonly service: AttractionService,
   ) {}
 
-  // ------------------------------------------------------------------ 읽기
+  // ------------------------------------------------------- ① 목록·편집
   @Get()
-  @ApiOkResponse({ type: AttractionListDto })
+  @ApiOkResponse({ type: AttractionPageDto })
   @ApiOperation({
-    summary: '한 도시의 관광지를 노출 순서대로',
+    summary: '등록된 관광지 전부 (페이지)',
     description:
-      '카드에 나가는 것과 **같은 순서**다 (rank → 이름). 관리 화면의 목록이 곧 사용자가 ' +
-      '보는 순서라야 순서를 고칠 때 결과를 예측할 수 있다.',
+      '도시 이름 → 노출 순서(rank) → 이름 순. 필터는 전부 선택이다 — 아무것도 안 주면 ' +
+      '모든 도시의 관광지를 본다.\n\n' +
+      '카드에 **실제로 나가는 순서**(최대 개수·사진 여부까지)는 `GET /order` 가 답한다.',
   })
-  @ApiQuery({ name: 'city', description: '도시 이름·별칭·슬러그', example: '오사카' })
+  @ApiQuery({ name: 'cityId', required: false, type: Number, description: '`GET /cities` 의 id', example: 3 })
+  @ApiQuery({
+    name: 'city',
+    required: false,
+    description: '도시 이름·별칭·슬러그. cityId 가 있으면 무시한다',
+    example: '오사카',
+  })
+  @ApiQuery({ name: 'q', required: false, description: '이름(한글·영문)에 들어간 글자', example: '성' })
   @ApiQuery({
     name: 'source',
     required: false,
@@ -98,53 +130,202 @@ export class AttractionAdminController {
       '`ai` 만 넘기면 **모델이 채운 것만** 본다. 검수 화면이 쓰는 필터다 — ' +
       '모델은 폐관한 곳을 그럴듯하게 섞으므로 가끔 훑어야 한다',
   })
+  @Paginated()
   async list(
-    @Query('city') city: string,
+    @Query('cityId') cityId?: string,
+    @Query('city') city?: string,
+    @Query('q') q?: string,
     @Query('source') source?: string,
-  ): Promise<AttractionListDto> {
-    const place = await this.resolveCity(city);
-    const filter = source === 'ai' || source === 'manual' ? source : undefined;
-    const rows = (await this.attractions.listByCity(place.id, filter)) ?? [];
-    return { city: place.canonicalName, items: rows.map(toResponse) };
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ): Promise<AttractionPageDto> {
+    const slice = pageOf(page, pageSize);
+    const filter = {
+      cityId: (await this.cityFilter(cityId, city))?.id,
+      q: text(q) || undefined,
+      source: oneOf(source, ['manual', 'ai'] as const, 'source'),
+    };
+    const data = need(await this.attractions.listAll(filter, slice));
+    return { items: data.rows.map(toResponse), pagination: paginationOf(slice, data.total) };
   }
 
-  // ------------------------------------------------------------------ 통계
-  @Get('stats')
-  @ApiOkResponse({ type: AttractionStatsDto })
+  // ------------------------------------------------------- ② 노출 순서
+  @Get('cities')
+  @ApiOkResponse({ type: AttractionCityPageDto })
   @ApiOperation({
-    summary: '많이 눌린 관광지 순서대로',
-    description:
-      '**조인이 없다.** 노출·클릭이 `attractions` 행의 카운터라 이 테이블만 읽으면 된다 ' +
-      '(0012). 예전에는 노출마다 `recommendation_items` 에 행이 쌓였고, 같은 관광지를 ' +
-      '여러 사람이 봐도 같은 값이 계속 늘어나기만 했다.\n\n' +
-      '⚠️ **한 번도 안 나간 곳은 빠진다.** "안 눌리는 곳"(고칠 대상)과 "아직 안 나간 ' +
-      '곳"(아닌 것)이 같은 줄로 보이면 안 된다.\n\n' +
-      '⚠️ **누적값이다.** 기간별로는 쪼개지지 않는다.',
+    summary: '관광지가 등록된 도시 (페이지)',
+    description: '노출 순서 탭의 도시 고르기용이다. 이름순, 도시마다 등록 수와 그중 모델이 채운 수.',
   })
+  @ApiQuery({ name: 'q', required: false, description: '도시 이름·슬러그에 들어간 글자', example: '오사' })
+  @Paginated()
+  async cities(
+    @Query('q') q?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ): Promise<AttractionCityPageDto> {
+    const slice = pageOf(page, pageSize);
+    const data = need(await this.attractions.cities(text(q) || undefined, slice));
+    return {
+      items: data.rows.map((r) => ({
+        id: Number(r.id),
+        name: r.canonical_name,
+        slug: r.slug,
+        countryCode: r.country_code ?? null,
+        total: Number(r.total),
+        ai: Number(r.ai),
+      })),
+      pagination: paginationOf(slice, data.total),
+    };
+  }
+
+  @Get('order')
+  @ApiOkResponse({ type: AttractionOrderDto })
+  @ApiNotFoundResponse({ description: '그 도시를 모른다 (여기서는 새로 등록하지 않는다)' })
+  @ApiOperation({
+    summary: '한 도시의 관광지가 카드에 나가는 순서',
+    description:
+      '사용자가 "오사카 관광지" 를 물었을 때 **실제로 나가는 목록**을 그대로 계산한다 — ' +
+      '검색 경로와 같은 코드를 탄다. 거기에 등록됐지만 안 나가는 것까지 끝에 붙여 ' +
+      '"왜 안 보이지" 를 화면에서 바로 알 수 있게 한다.\n\n' +
+      '- `position` 카드에서 몇 번째 (1부터)\n' +
+      '- `cardPage` 몇 번째 카드 (한 장에 `pageSize` 줄, 다음 장은 "더 보기")\n' +
+      '- `shown=false` 최대 개수(`cardLimit`)를 넘었다\n' +
+      '- `imageShown=false` 사진이 비었거나 http 라 사진 없이 나간다\n\n' +
+      '순서를 바꾸려면 `POST /reorder` 에 이 목록의 id 를 원하는 순서로 보낸다.\n\n' +
+      '⚠️ **페이지가 없다.** 순서를 끌어다 바꾸는 화면이라 한 도시를 통째로 받아야 하고, ' +
+      '한 도시는 많아야 수십 곳이다.',
+  })
+  @ApiQuery({ name: 'cityId', required: false, type: Number, description: '`GET /cities` 의 id', example: 3 })
+  @ApiQuery({ name: 'city', required: false, description: '도시 이름·별칭·슬러그', example: '오사카' })
+  async order(
+    @Query('cityId') cityId?: string,
+    @Query('city') city?: string,
+  ): Promise<AttractionOrderDto> {
+    const place = await this.cityFilter(cityId, city);
+    if (!place) throw new BadRequestException('cityId 나 city 가 필요하다');
+
+    const [rows, preview] = await Promise.all([
+      this.attractions.listByCity(place.id),
+      this.places.parentOf(place).then((parent) => this.service.preview(place, parent)),
+    ]);
+    const all = need(rows);
+    const positions = new Map(preview.map((a, i) => [a.id, i]));
+
+    return {
+      city: { id: place.id, name: place.canonicalName, slug: place.slug },
+      cardLimit: this.config.resultMaxItems,
+      pageSize: PAGE_SIZE,
+      total: all.length,
+      shownCount: preview.length,
+      items: all.map((row) => {
+        const at = positions.get(Number(row.id));
+        const shown = at !== undefined;
+        return {
+          id: Number(row.id),
+          name: row.name,
+          area: row.area ?? null,
+          imageUrl: row.image_url ?? null,
+          rank: Number(row.rank ?? 0),
+          source: row.source ?? 'manual',
+          shown,
+          position: shown ? at + 1 : null,
+          cardPage: shown ? Math.floor(at / PAGE_SIZE) + 1 : null,
+          imageShown: httpsOnly(row.image_url) !== null,
+        };
+      }),
+    };
+  }
+
+  // ------------------------------------------------------- ③ 많이 눌린 곳
+  @Get('stats')
+  @ApiOkResponse({ type: AttractionPeriodDto })
+  @ApiOperation({
+    summary: '기간 동안 많이 눌린 관광지',
+    description:
+      '많이 눌린 순 → 노출 순. 기간은 서울 날짜로 고르고 기본은 최근 7일이다 ' +
+      '(통계 API 와 같은 규칙).\n\n' +
+      '⚠️ **하루 단위 기록은 0005 마이그레이션을 적용한 날부터 쌓인다.** 그 전 기간을 ' +
+      '고르면 비어 있다. 등록 이후 누적값은 `GET /:id` 의 impressions·clicks 에 있다.\n\n' +
+      '⚠️ **클릭은 누른 날로 센다.** 월요일에 본 카드를 화요일에 누르면 화요일 클릭이다.\n\n' +
+      '⚠️ **기간 안에 한 번도 안 나간 곳은 빠진다.** "안 눌리는 곳"(고칠 대상)과 "아직 ' +
+      '안 나간 곳"(아닌 것)이 같은 줄로 보이면 안 된다.',
+  })
+  @Period()
+  @ApiQuery({ name: 'cityId', required: false, type: Number, description: '`GET /cities` 의 id' })
   @ApiQuery({
     name: 'city',
     required: false,
-    description: '도시 이름·별칭·슬러그. 안 주면 전체에서 뽑는다',
+    description: '도시 이름·별칭·슬러그. 둘 다 안 주면 전체에서 뽑는다',
     example: '후쿠오카',
   })
   @Paginated()
   async stats(
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('cityId') cityId?: string,
     @Query('city') city?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
-  ): Promise<AttractionStatsDto> {
+  ): Promise<AttractionPeriodDto> {
+    const range = rangeOf(from, to);
     const slice = pageOf(page, pageSize);
-
-    // 도시를 안 주면 전체다. 여기서 resolveCity 를 부르면 빈 값에 400 이 난다.
-    const place = text(city) ? await this.resolveCity(city as string) : null;
-    const data = await this.attractions.clickStats(place?.id ?? null, slice);
-    // 빈 목록으로 내리지 않는다 — "아무것도 안 눌렸다" 로 읽힌다 (docs/PAGINATION.md).
-    if (!data) throw new ServiceUnavailableException('DB 를 쓸 수 없다');
+    const place = await this.cityFilter(cityId, city);
+    const data = need(
+      await this.attractions.periodStats(range.label.from, range.label.to, place?.id ?? null, slice),
+    );
     return {
+      ...range.label,
       city: place?.canonicalName ?? null,
-      items: data.rows.map(toStatsResponse),
+      items: data.rows.map(toPeriodResponse),
       pagination: paginationOf(slice, data.total),
     };
+  }
+
+  @Get(':id/daily')
+  @ApiOkResponse({ type: AttractionDailyDto })
+  @ApiNotFoundResponse({ description: '그 관광지가 없다' })
+  @ApiOperation({
+    summary: '관광지 한 곳의 날짜별 노출·클릭',
+    description: '기간의 **모든 날**을 돌려준다 — 기록이 없는 날은 0 이다. 그래프를 그대로 그리면 된다.',
+  })
+  @Period()
+  async daily(
+    @Param('id', ParseIntPipe) id: number,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ): Promise<AttractionDailyDto> {
+    const range = rangeOf(from, to);
+    const [found, rows] = await Promise.all([
+      this.attractions.findDetail(id),
+      this.attractions.dailyOf(id, range.label.from, range.label.to),
+    ]);
+    const row = this.found(id, found);
+    const byDay = new Map(need(rows).map((r) => [r.day, r]));
+
+    const days = range.days.map((day) => {
+      const impressions = Number(byDay.get(day)?.impressions ?? 0);
+      const clicks = Number(byDay.get(day)?.clicks ?? 0);
+      return { day, impressions, clicks, ctr: ratio(clicks, impressions) };
+    });
+    const impressions = days.reduce((n, d) => n + d.impressions, 0);
+    const clicks = days.reduce((n, d) => n + d.clicks, 0);
+    return {
+      id: row.id,
+      name: row.name,
+      city: row.city_name,
+      ...range.label,
+      totals: { impressions, clicks, ctr: ratio(clicks, impressions) },
+      days,
+    };
+  }
+
+  // ------------------------------------------------------- 한 곳
+  @Get(':id')
+  @ApiOkResponse({ type: AttractionDto })
+  @ApiNotFoundResponse({ description: '그 관광지가 없다' })
+  @ApiOperation({ summary: '관광지 한 곳 (수정 화면)' })
+  async detail(@Param('id', ParseIntPipe) id: number): Promise<AttractionDto> {
+    return toResponse(this.found(id, await this.attractions.findDetail(id)));
   }
 
   // ------------------------------------------------------------------ 생성
@@ -180,7 +361,7 @@ export class AttractionAdminController {
         `등록하지 못했다. 같은 이름이 이미 있거나(${place.canonicalName} · ${name}) DB 가 꺼져 있다`,
       );
     }
-    return toResponse(row);
+    return toResponse({ ...row, city_name: place.canonicalName });
   }
 
   // ------------------------------------------------------------------ 수정
@@ -217,7 +398,8 @@ export class AttractionAdminController {
 
     const row = await this.attractions.update(id, patch);
     if (!row) throw new NotFoundException(`관광지 ${id} 를 찾을 수 없다`);
-    return toResponse(row);
+    // 도시 이름까지 붙은 모양으로 돌려준다 — 목록의 한 줄을 그대로 바꿔 끼울 수 있게.
+    return toResponse(this.found(id, await this.attractions.findDetail(id)));
   }
 
   // ------------------------------------------------------------------ 삭제
@@ -226,9 +408,9 @@ export class AttractionAdminController {
   @ApiOperation({
     summary: '관광지 삭제',
     description:
-      '⚠️ **노출·클릭 카운터도 같이 사라진다.** 0012 부터 그 값이 이 행의 컬럼이라 ' +
-      '행을 지우면 통계에서도 빠진다. 한동안 노출되던 곳이면 지우기 전에 ' +
-      '`GET /stats` 로 확인해두는 편이 좋다.\n\n' +
+      '⚠️ **노출·클릭 기록도 같이 사라진다.** 누적 카운터는 이 행의 컬럼이고, 하루 단위 ' +
+      '기록(attraction_daily)도 이 행을 따라 지워진다 — 기간 통계에서도 빠진다. ' +
+      '한동안 노출되던 곳이면 지우기 전에 `GET /:id/daily` 로 확인해두는 편이 좋다.\n\n' +
       '지운 뒤 그 관광지의 `/a/{id}` 링크는 404 다 — 단톡방에 남은 옛 카드를 누르면 ' +
       '"없어진 관광지예요" 가 뜬다.',
   })
@@ -288,6 +470,34 @@ export class AttractionAdminController {
 
   // ------------------------------------------------------------------ 내부
   /**
+   * 읽기 경로의 도시 필터. `cityId` 가 먼저, 없으면 `city` 이름. 둘 다 없으면 null(전체).
+   *
+   * 이름은 검색 경로와 같은 해석기로 푼다(엄격 모드 — 지명이 아닌 글자는 등록하지 않고
+   * 404). 화면은 되도록 `GET /cities` 에서 고른 `cityId` 를 넘기는 편이 빠르고 확실하다.
+   */
+  private async cityFilter(rawId?: string, rawName?: string): Promise<Place | null> {
+    const idText = text(rawId);
+    if (idText) {
+      const id = Number(idText);
+      if (!Number.isInteger(id) || id <= 0) throw new BadRequestException(`cityId 는 양의 정수다: ${rawId}`);
+      const place = await this.places.findById(id);
+      if (!place) throw new NotFoundException(`도시 ${id} 를 찾을 수 없다`);
+      return place;
+    }
+    const name = text(rawName);
+    if (!name) return null;
+    const place = await this.places.resolve(name, null, { strict: true });
+    if (!place) throw new NotFoundException(`도시를 알아볼 수 없다: ${rawName}`);
+    return place;
+  }
+
+  /** 레포지토리 상세 조회의 세 갈래 — 있다 / 없다(404) / DB 실패(503). */
+  private found(id: number, row: AdminAttractionRow | undefined | null): AdminAttractionRow {
+    if (row === undefined) throw new NotFoundException(`관광지 ${id} 를 찾을 수 없다`);
+    return need(row);
+  }
+
+  /**
    * 도시 이름 → `places` 행. 없으면 만든다.
    *
    * 검색 경로와 **같은 해석기를 쓴다.** 관리 화면에서 "오사카" 로 넣은 것과 사용자가
@@ -322,36 +532,40 @@ export class AttractionAdminController {
 }
 
 /** DB 행 → 관리 화면이 받는 모양. snake_case 를 밖으로 내보내지 않는다. */
-function toResponse(row: Record<string, any>): AttractionDto {
+function toResponse(row: AdminAttractionRow): AttractionDto {
   return {
-    id: row.id,
+    id: Number(row.id),
     name: row.name,
+    nameEn: row.name_en ?? null,
     area: row.area ?? null,
     imageUrl: row.image_url ?? null,
-    rank: row.rank ?? 0,
+    imageSource: row.image_source ?? null,
+    rank: Number(row.rank ?? 0),
     // 어디서 왔는지. 관리 화면이 'AI' 배지를 붙여 검수 대상을 드러낸다.
     source: row.source ?? 'manual',
+    cityId: Number(row.city_id),
+    city: row.city_name,
+    impressions: Number(row.impression_count ?? 0),
+    clicks: Number(row.click_count ?? 0),
+    lastClickedAt: row.last_clicked_at ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
-/**
- * 통계 한 줄.
- *
- * ⚠️ **ctr 을 서버에서 계산해서 준다.** 분모가 0 인 행은 애초에 안 올라오지만
- *    (`impression_count > 0` 으로 걸렀다), 화면마다 나눗셈을 다시 쓰게 두면
- *    반올림 자리가 갈린다.
- */
-function toStatsResponse(row: Record<string, any>): AttractionStatsItemDto {
-  const impressions = Number(row.impression_count ?? 0);
-  const clicks = Number(row.click_count ?? 0);
+/** 기간 통계 한 줄. ctr 은 서버에서 계산한다 — 화면마다 반올림이 갈리지 않게. */
+function toPeriodResponse(row: AttractionPeriodRow): AttractionPeriodItemDto {
+  const impressions = Number(row.impressions ?? 0);
+  const clicks = Number(row.clicks ?? 0);
   return {
-    id: row.id,
+    id: Number(row.id),
     name: row.name,
     area: row.area ?? null,
+    cityId: Number(row.city_id),
+    city: row.city_name,
     impressions,
     clicks,
-    ctr: impressions ? Math.round((clicks / impressions) * 1000) / 10 : 0,
+    ctr: ratio(clicks, impressions),
     lastClickedAt: row.last_clicked_at ?? null,
   };
 }
-

@@ -32,6 +32,9 @@ export const CLEARED_TABLES = [
   'affiliate_links',
   'search_results',
   'intent_cache',
+  // 관광지 노출·클릭의 하루 단위 합(0005). 행동 로그라 비운다 — 관광지 목록과
+  // attractions 의 누적 카운터는 그대로다.
+  'attraction_daily',
 ] as const;
 
 /**

@@ -94,6 +94,7 @@ describe('초기화 API — 무엇을 비우는가', () => {
             affiliate_links: 3,
             search_results: 4,
             intent_cache: 1,
+            attraction_daily: 6,
             places: 112,
             place_aliases: 340,
             attractions: 2287,
@@ -136,6 +137,7 @@ describe('초기화 API — 무엇을 비우는가', () => {
       'affiliate_links',
       'search_results',
       'intent_cache',
+      'attraction_daily',
     ]);
     for (const kept of PRESERVED_TABLES) {
       expect(CLEARED_TABLES).not.toContain(kept);
@@ -155,6 +157,7 @@ describe('초기화 API — 무엇을 비우는가', () => {
       affiliate_links: 3,
       search_results: 4,
       intent_cache: 1,
+      attraction_daily: 6,
     });
     // 비운 뒤라 전부 0 이다.
     expect(result.total).toBe(0);

@@ -4,7 +4,8 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 
-import { AnalyticsController, rangeOf } from '../src/modules/admin/analytics.controller';
+import { rangeOf } from '../src/common/admin-query';
+import { AnalyticsController } from '../src/modules/admin/analytics.controller';
 import { escapeLike } from '../src/modules/database/repositories/analytics.repository';
 
 /**

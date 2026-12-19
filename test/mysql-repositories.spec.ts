@@ -319,14 +319,39 @@ suite('MySQL 레포지토리 (통합)', () => {
     expect(click).toEqual({ attraction_name: '오사카성', city_name: '오사카', country_code: 'JP', clicks: 1 });
     expect(await attractions.registerClick(999_999)).toBeNull();
 
-    const stats = await attractions.clickStats(osaka!.id, { limit: 10, offset: 0 });
-    expect(stats?.total).toBe(2);
-    expect(stats?.rows.map((s) => [s.name, s.impression_count, s.click_count])).toEqual([
-      ['오사카성', 1, 1],
-      ['도톤보리', 1, 0],
+    // 하루 단위 기록(0005). 서울 날짜 기준이라 테스트도 서울 "오늘" 로 읽는다.
+    const today = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
+    const slice = (limit: number, offset = 0) => ({ limit, offset });
+    const period = await attractions.periodStats(today, today, osaka!.id, slice(10));
+    expect(period?.total).toBe(2);
+    expect(period?.rows.map((s) => [s.name, s.city_name, Number(s.impressions), Number(s.clicks)])).toEqual([
+      ['오사카성', '오사카', 1, 1],
+      ['도톤보리', '오사카', 1, 0],
     ]);
-    const second = await attractions.clickStats(osaka!.id, { limit: 1, offset: 1 });
+    const second = await attractions.periodStats(today, today, null, slice(1, 1));
     expect(second?.rows.map((s) => s.name)).toEqual(['도톤보리']);
+    expect((await attractions.periodStats('2000-01-01', '2000-01-31', null, slice(10)))?.total).toBe(0);
+
+    // 같은 날 또 나가면 새 행이 아니라 같은 행이 오른다 (upsert).
+    await attractions.registerImpressions([castle!.id]);
+    expect(await attractions.dailyOf(castle!.id, today, today)).toEqual([{ day: today, impressions: 2, clicks: 1 }]);
+    // 누적 카운터도 같이 오른다.
+    expect(await attractions.findDetail(castle!.id)).toMatchObject({ impression_count: 2, click_count: 1, city_name: '오사카' });
+    expect(await attractions.findDetail(999_999)).toBeUndefined();
+
+    // 관리 목록 — 도시 이름 → rank 순, 페이지·필터.
+    const page = await attractions.listAll({ cityId: osaka!.id }, slice(2));
+    expect(page?.total).toBe(3);
+    expect(page?.rows.map((r) => [r.name, r.city_name])).toEqual([['오사카성', '오사카'], ['유니버설', '오사카']]);
+    expect((await attractions.listAll({ q: 'Osaka' }, slice(10)))?.rows.map((r) => r.name)).toEqual(['오사카성']);
+    expect((await attractions.listAll({ source: 'ai' }, slice(10)))?.total).toBe(2);
+    // LIKE 의 % 는 글자 그대로다 — 전부 걸리면 안 된다.
+    expect((await attractions.listAll({ q: '%' }, slice(10)))?.total).toBe(0);
+
+    const cities = await attractions.cities(undefined, slice(10));
+    expect(cities?.total).toBe(1);
+    expect(cities?.rows.map((c) => [c.canonical_name, Number(c.total), Number(c.ai)])).toEqual([['오사카', 3, 2]]);
+    expect((await attractions.cities('없는', slice(10)))?.total).toBe(0);
 
     const updated = await attractions.update(castle!.id, { area: null, image_url: 'https://cdn/a.jpg' });
     expect(updated).toMatchObject({ area: null, image_url: 'https://cdn/a.jpg', name_en: 'Osaka Castle' });
@@ -334,5 +359,7 @@ suite('MySQL 레포지토리 (통합)', () => {
 
     expect(await attractions.remove(castle!.id)).toEqual([{ id: castle!.id }]);
     expect(await attractions.remove(castle!.id)).toEqual([]);
+    // 하루 단위 기록도 행을 따라 지워진다 (FK cascade).
+    expect(await attractions.dailyOf(castle!.id, today, today)).toEqual([]);
   });
 });

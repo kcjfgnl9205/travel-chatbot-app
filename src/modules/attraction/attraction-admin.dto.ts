@@ -81,12 +81,19 @@ export class ReorderBody {
 // ------------------------------------------------------------ 응답
 /**
  * 관리 화면이 **받는** 모양. 컨트롤러가 반환 타입으로 쓰므로 칸이 빠지면 컴파일이 깨진다.
+ *
+ * 목록·상세·등록·수정이 **같은 모양**을 돌려준다 — 화면이 목록 한 줄을 고친 뒤 받은
+ * 값으로 그 줄을 그대로 바꿔 끼울 수 있다.
  */
 export class AttractionDto {
   @ApiProperty({ example: 12 }) id!: number;
   @ApiProperty({ example: '오사카성' }) name!: string;
+  @ApiProperty({ nullable: true, type: String, example: 'Osaka Castle', description: '사진 찾기에만 쓴다' })
+  nameEn!: string | null;
   @ApiProperty({ nullable: true, type: String, example: '주오구' }) area!: string | null;
   @ApiProperty({ nullable: true, type: String }) imageUrl!: string | null;
+  @ApiProperty({ nullable: true, type: String, description: '사진을 찾은 위키미디어 문서 (저작자 표시 단서)' })
+  imageSource!: string | null;
   @ApiProperty({ description: '노출 순서 (0이 첫째)' }) rank!: number;
 
   @ApiProperty({
@@ -94,27 +101,121 @@ export class AttractionDto {
     description: '`ai` 면 모델이 채운 초안이다 — 검수 대상',
   })
   source!: string;
+
+  @ApiProperty({ example: 3 }) cityId!: number;
+  @ApiProperty({ example: '오사카' }) city!: string;
+  @ApiProperty({ description: '누적 노출 수 (등록 이후 전부)' }) impressions!: number;
+  @ApiProperty({ description: '누적 클릭 수 (등록 이후 전부)' }) clicks!: number;
+  @ApiProperty({ nullable: true, type: String }) lastClickedAt!: string | null;
+  @ApiProperty() createdAt!: string;
+  @ApiProperty() updatedAt!: string;
 }
 
-export class AttractionListDto {
-  @ApiProperty({ description: '해석된 도시 이름', example: '오사카' }) city!: string;
-  @ApiProperty({ type: [AttractionDto], description: '카드에 나가는 순서' }) items!: AttractionDto[];
+export class AttractionPageDto {
+  @ApiProperty({ type: [AttractionDto], description: '도시 이름 → 노출 순서 → 이름' }) items!: AttractionDto[];
+  @ApiProperty({ type: PaginationDto }) pagination!: PaginationDto;
 }
 
-export class AttractionStatsItemDto {
+export class AttractionCityDto {
+  @ApiProperty({ example: 3 }) id!: number;
+  @ApiProperty({ example: '오사카' }) name!: string;
+  @ApiProperty({ example: 'osaka' }) slug!: string;
+  @ApiProperty({ nullable: true, type: String, example: 'JP' }) countryCode!: string | null;
+  @ApiProperty({ description: '등록된 관광지 수' }) total!: number;
+  @ApiProperty({ description: '그중 모델이 채운 수 (검수 대상)' }) ai!: number;
+}
+
+export class AttractionCityPageDto {
+  @ApiProperty({ type: [AttractionCityDto] }) items!: AttractionCityDto[];
+  @ApiProperty({ type: PaginationDto }) pagination!: PaginationDto;
+}
+
+export class OrderCityDto {
+  @ApiProperty({ example: 3 }) id!: number;
+  @ApiProperty({ example: '오사카' }) name!: string;
+  @ApiProperty({ example: 'osaka' }) slug!: string;
+}
+
+export class AttractionOrderItemDto {
   @ApiProperty() id!: number;
   @ApiProperty() name!: string;
   @ApiProperty({ nullable: true, type: String }) area!: string | null;
-  @ApiProperty({ description: '누적 노출 수' }) impressions!: number;
-  @ApiProperty({ description: '누적 클릭 수' }) clicks!: number;
-  @ApiProperty({ description: '%' }) ctr!: number;
-  @ApiProperty({ nullable: true, type: String }) lastClickedAt!: string | null;
+  @ApiProperty({ nullable: true, type: String }) imageUrl!: string | null;
+  @ApiProperty({ description: '노출 순서 값 (0이 첫째). 같은 값이면 이름순' }) rank!: number;
+  @ApiProperty({ enum: ['manual', 'ai'] }) source!: string;
+
+  @ApiProperty({ description: '카드에 나가는가. 최대 개수(cardLimit)를 넘으면 false' })
+  shown!: boolean;
+  @ApiProperty({ nullable: true, type: Number, description: '카드에서 몇 번째인가 (1부터). 안 나가면 null' })
+  position!: number | null;
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description: '몇 번째 카드에 들어가는가 (1부터). 첫 카드 다음은 "더 보기" 를 눌러야 보인다',
+  })
+  cardPage!: number | null;
+  @ApiProperty({ description: '사진이 실제로 그려지는가. http 주소·빈 값이면 false (카카오가 http 를 안 그린다)' })
+  imageShown!: boolean;
 }
 
-export class AttractionStatsDto {
+export class AttractionOrderDto {
+  @ApiProperty({ type: OrderCityDto }) city!: OrderCityDto;
+  @ApiProperty({ description: '한 번 검색에 나가는 최대 개수 (RESULT_MAX_ITEMS)', example: 20 })
+  cardLimit!: number;
+  @ApiProperty({ description: '카드 한 장에 들어가는 줄 수', example: 5 }) pageSize!: number;
+  @ApiProperty({ description: '등록된 수' }) total!: number;
+  @ApiProperty({ description: '그중 실제로 나가는 수' }) shownCount!: number;
+  @ApiProperty({
+    type: [AttractionOrderItemDto],
+    description: '등록된 것 **전부**를 노출 순서대로. 안 나가는 것도 끝에 shown=false 로 붙는다',
+  })
+  items!: AttractionOrderItemDto[];
+}
+
+export class AttractionPeriodItemDto {
+  @ApiProperty() id!: number;
+  @ApiProperty() name!: string;
+  @ApiProperty({ nullable: true, type: String }) area!: string | null;
+  @ApiProperty() cityId!: number;
+  @ApiProperty() city!: string;
+  @ApiProperty({ description: '기간 안의 노출 수' }) impressions!: number;
+  @ApiProperty({ description: '기간 안의 클릭 수 (누른 날 기준)' }) clicks!: number;
+  @ApiProperty({ description: '%' }) ctr!: number;
+  @ApiProperty({ nullable: true, type: String, description: '마지막 클릭 (기간과 무관한 누적값)' })
+  lastClickedAt!: string | null;
+}
+
+export class AttractionPeriodDto {
+  @ApiProperty({ example: '2026-12-13', description: '서울 날짜 (포함)' }) from!: string;
+  @ApiProperty({ example: '2026-12-19', description: '서울 날짜 (포함)' }) to!: string;
   @ApiProperty({ nullable: true, type: String, description: '안 주면 null (전체)' }) city!: string | null;
-  @ApiProperty({ type: [AttractionStatsItemDto] }) items!: AttractionStatsItemDto[];
+  @ApiProperty({ type: [AttractionPeriodItemDto], description: '많이 눌린 순 → 노출 순' })
+  items!: AttractionPeriodItemDto[];
   @ApiProperty({ type: PaginationDto }) pagination!: PaginationDto;
+}
+
+export class AttractionDayDto {
+  @ApiProperty({ example: '2026-12-19', description: '서울 날짜' }) day!: string;
+  @ApiProperty() impressions!: number;
+  @ApiProperty() clicks!: number;
+  @ApiProperty({ description: '%' }) ctr!: number;
+}
+
+export class AttractionTotalsDto {
+  @ApiProperty() impressions!: number;
+  @ApiProperty() clicks!: number;
+  @ApiProperty({ description: '%' }) ctr!: number;
+}
+
+export class AttractionDailyDto {
+  @ApiProperty() id!: number;
+  @ApiProperty() name!: string;
+  @ApiProperty() city!: string;
+  @ApiProperty({ example: '2026-12-13' }) from!: string;
+  @ApiProperty({ example: '2026-12-19' }) to!: string;
+  @ApiProperty({ type: AttractionTotalsDto, description: '기간 합계' }) totals!: AttractionTotalsDto;
+  @ApiProperty({ type: [AttractionDayDto], description: '기간의 모든 날. 기록이 없는 날은 0' })
+  days!: AttractionDayDto[];
 }
 
 export class DeletedDto {

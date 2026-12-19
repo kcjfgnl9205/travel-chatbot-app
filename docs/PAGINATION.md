@@ -107,15 +107,18 @@ async list(
 | `GET /api/v1/admin/analytics/top/places` | 검색 수 → (도메인·slug) |
 | `GET /api/v1/admin/analytics/top/utterances` | 횟수 → 최근 → (문장·응답 종류) |
 | `GET /api/v1/admin/analytics/top/users` | 발화 수 → (user_id) |
-| `GET /api/v1/admin/attractions/stats` | 클릭 → 노출 → (id) |
+| `GET /api/v1/admin/attractions` | 도시 이름 → rank → 이름 → (id) |
+| `GET /api/v1/admin/attractions/cities` | 도시 이름 → (id) |
+| `GET /api/v1/admin/attractions/stats` | 기간 클릭 → 기간 노출 → (id) |
 
 ### 페이지를 안 다는 곳 (이유)
 
 | API | 이유 |
 |---|---|
-| `GET /api/v1/admin/attractions?city=` | 드래그 정렬(`POST /reorder`)이 **한 도시의 목록을 통째로** 보내는 것을 전제한다. 잘라 주면 순서가 겹친다. 한 도시에 많아야 수십 곳이다 |
+| `GET /api/v1/admin/attractions/order` | 드래그 정렬(`POST /reorder`)이 **한 도시의 목록을 통째로** 보내는 것을 전제한다. 잘라 주면 순서가 겹친다. 한 도시에 많아야 수십 곳이다 |
 | `GET /api/v1/admin/analytics/positions` | 카드 줄 위치 수만큼(최대 20)이다 |
 | `GET /api/v1/admin/analytics/daily` | 목록이 아니라 기간의 날짜별 값이다. 길이는 기간이 정한다(최대 366일) |
+| `GET /api/v1/admin/attractions/:id/daily` | 같은 이유 (`days` 배열) |
 
 ## 5. 알고 쓰는 한계
 
@@ -132,3 +135,10 @@ async list(
 - `GET /analytics/messages`의 `limit`·`offset`·`total`(최상위) → `page`·`pageSize`·`pagination.total`.
 - `top/*`·`attractions/stats`의 `limit` → `page`·`pageSize`. 응답에 `pagination`이 붙었다.
 - `attractions/stats`는 DB를 못 쓰면 빈 목록 대신 503이다.
+
+## 7. 바뀐 것 (2026-12-20) — 관광지 관리 탭 분리
+
+- `GET /attractions` 는 이제 **전체 목록(페이지)** 이다. `city` 가 필수가 아니고 응답이
+  `{ items, pagination }` 이다 (최상위 `city` 칸이 없어졌다).
+- 한 도시를 통째로, 카드 순서대로 받던 쓰임은 `GET /attractions/order` 로 옮겼다 (페이지 없음).
+- `GET /attractions/stats` 는 누적이 아니라 **기간**(`from`·`to`)이다. 응답에 `from`·`to` 가 붙는다.

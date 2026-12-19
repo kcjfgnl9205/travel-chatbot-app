@@ -40,4 +40,7 @@ export const EXPECTED_TABLES = [
   'attractions',
   // 0004(mysql) — 관리 화면 계정. 없으면 로그인이 안 된다 (X-Debug-Token 은 된다).
   'accounts',
+  // 0005(mysql) — 관광지 노출·클릭의 하루 단위 합. 없으면 관광지 노출·클릭 기록이
+  // 실패한다(카드는 나간다).
+  'attraction_daily',
 ] as const;

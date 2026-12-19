@@ -6,6 +6,7 @@ import { AttractionBackfillService } from './attraction-backfill';
 import { AttractionsRepository } from '../database/repositories/attractions.repository';
 import * as t from '../kakao/templates';
 import { RecommendationRowsService } from '../recommendation/rows.service';
+import { Place } from '../places/places.types';
 import { searchName } from '../search/search-name';
 import {
   RenderContext,
@@ -113,6 +114,24 @@ export class AttractionService implements SearchDomain<Attraction> {
     const query = queryOf(ctx);
     await this.backfill.fill(query.cityId, query.cityName);
     return this.read(ctx);
+  }
+
+  /**
+   * 관리 화면 "노출 순서" 탭 — **카드에 실제로 나가는 목록**을 그대로 돌려준다.
+   *
+   * 검색 경로(peek·search)와 같은 `read` 를 탄다. 거르는 규칙(이름 없는 행, 겹치는 이름,
+   * 최대 개수)을 화면이 따로 흉내 내면 언젠가 어긋나므로, 여기서 한 번에 답한다.
+   * 모델·카운터는 건드리지 않는다 — 읽기만 한다.
+   */
+  async preview(place: Place, parent: Place | null): Promise<Attraction[]> {
+    return this.read({
+      kind: 'attraction',
+      place,
+      parent,
+      from: null,
+      tripType: 'rt',
+      limit: this.config.resultMaxItems,
+    });
   }
 
   /** DB 조회 한 번. peek 과 search 가 같은 경로를 타야 결과가 안 갈린다. */

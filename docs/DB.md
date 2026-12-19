@@ -290,6 +290,9 @@ Postgres 함수로 만든 이유는 두 가지다:
 > `register_attraction_click(id)` 이 같은 일을 한다 — 조회·증가·목적지 재료 반환을
 > 왕복 1회로. 노출 쪽도 `register_attraction_impressions(ids[])` 하나로 스무 곳을
 > 한 문장에 올린다.
+>
+> 기간별로 보려고 **하루 단위 합계** `attraction_daily (attraction_id, day)` 도 같은 자리에서
+> 같이 올린다 (0005). 관광지·서울 날짜마다 한 행이라 노출 수만큼 자라지 않는다.
 
 없는 `click_id` 면 0행을 반환하고, 앱은 404 안내 페이지를 보여준다.
 
@@ -576,6 +579,7 @@ from recommendation_items group by 1, 2 order by 1, 2;
 | | `affiliate_links` | 애드픽 변환 캐시. 다시 쌓는 데 **분당 60회 제한**이 걸린다 |
 | | `search_results` | 검색 캐시(호텔 24h·항공 6h·관광 1h). 첫 질문들이 한 번 느려진다 |
 | | `intent_cache` | 발화 해석 캐시(7일). 같은 문장을 한 번 더 모델에 묻는다 |
+| | `attraction_daily` | 관광지 기간별 노출·클릭. 누적 카운터(`attractions` 행)는 남는다 |
 | **남긴다** | `places` · `place_aliases` | 지역 마스터. 비워도 `POST /api/v1/catalog/seed` 로 10초대에 돌아온다 |
 | | `attractions` | **이 서비스에서 유일하게 사람 손이 들어간 데이터.** 아래 참고 |
 | | `schema_migrations` | 지우면 다음 배포가 0001 부터 다시 돈다 |

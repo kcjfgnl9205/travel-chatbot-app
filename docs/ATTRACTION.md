@@ -266,16 +266,42 @@ attractions
 
 ### 관리 API
 
-전부 `X-Debug-Token` 으로 보호된다. `DEBUG_TOKEN` 이 비어 있으면 **404** 다.
+관리자 로그인 토큰(`Authorization: Bearer …`, role=admin) 또는 `X-Debug-Token` 이 있어야 한다.
+관리 화면의 **탭 셋**에 맞춰 나뉜다. 목록은 [페이지 규칙](PAGINATION.md)을 따른다.
+
+**① 목록·편집**
 
 | | |
 |---|---|
-| `GET /api/v1/admin/attractions?city=오사카` | 목록 (카드와 같은 순서) |
-| `GET …?city=오사카&source=ai` | **모델이 채운 것만** — 검수용 |
+| `GET /api/v1/admin/attractions` | 등록된 전부 (페이지). 필터: `cityId`·`city`·`q`(이름)·`source`(`ai` 면 모델이 채운 것만 — 검수용) |
+| `GET /api/v1/admin/attractions/:id` | 한 곳 (수정 화면) |
 | `POST /api/v1/admin/attractions` | 등록 |
 | `PATCH /api/v1/admin/attractions/:id` | 수정 (**준 칸만**) |
 | `DELETE /api/v1/admin/attractions/:id` | 삭제 |
+| `POST /api/v1/admin/attractions/images` | 한 도시의 빈 사진을 위키미디어로 채운다 |
+
+목록·상세·등록·수정은 **같은 모양**(`AttractionDto`)을 돌려준다 — 도시 이름과 누적 노출·클릭까지.
+
+**② 노출 순서**
+
+| | |
+|---|---|
+| `GET /api/v1/admin/attractions/cities` | 관광지가 등록된 도시 (페이지, `q`). 도시마다 등록 수·모델이 채운 수 |
+| `GET /api/v1/admin/attractions/order?cityId=3` | 그 도시를 물었을 때 **카드에 실제로 나가는 순서** |
 | `POST /api/v1/admin/attractions/reorder` | 순서 (`ids` 배열 위치가 곧 rank) |
+
+`order` 는 검색 경로와 같은 코드(`AttractionService.preview`)로 계산한다. 등록된 것 전부를 순서대로 주고 줄마다 —
+`position`(카드에서 몇 번째) · `cardPage`(몇 번째 카드, 한 장에 5줄) · `shown`(최대 `RESULT_MAX_ITEMS` 안에 드는가) ·
+`imageShown`(http·빈 사진이면 사진 없이 나간다). **페이지가 없다** — 정렬 화면이 한 도시를 통째로 다뤄야 한다.
+
+**③ 많이 눌린 곳**
+
+| | |
+|---|---|
+| `GET /api/v1/admin/attractions/stats?from=2026-12-13&to=2026-12-19` | 기간 동안 많이 눌린 순 (페이지, `cityId`·`city` 선택) |
+| `GET /api/v1/admin/attractions/:id/daily?from&to` | 한 곳의 날짜별 노출·클릭 (빈 날은 0) |
+
+기간은 **서울 날짜, 양끝 포함**, 기본 최근 7일, 최대 366일 — 통계 API 와 같은 규칙이다.
 
 ```bash
 curl -s localhost:8000/api/v1/admin/attractions \
@@ -285,22 +311,28 @@ curl -s localhost:8000/api/v1/admin/attractions \
 
 > ⚠️ **PATCH 는 `undefined` 와 `null` 이 다르다.** 안 주면 그대로 두고, `null` 을 주면 비운다. 한데 묶으면 이름만 고치려던 요청이 사진을 지운다.
 
+> ⚠️ **읽기 경로의 `city` 는 도시를 새로 만들지 않는 엄격 모드로 푼다.** 지명이 아닌 글자는 404 다. 화면은 `GET /cities` 에서 고른 `cityId` 를 넘기는 편이 빠르고 확실하다.
+
 도시 행을 미리 심어두려면 한 번만: `POST /api/v1/catalog/seed` (사전 112곳, 모델 안 부름).
 
 ### 노출·클릭 카운터
 
-**노출마다 행이 쌓이지 않는다** (0012). `attractions` 행의 `impression_count` · `click_count` 가 올라갈 뿐이라, 여러 사람이 같은 도시를 계속 물어도 테이블이 안 자란다.
+두 겹이다.
 
-```
-GET /api/v1/admin/attractions/stats?city=후쿠오카&limit=20
-  → [{ id, name, area, impressions, clicks, ctr, lastClickedAt }, ...]
-```
+| | 어디 | 무엇 |
+|---|---|---|
+| 누적 | `attractions.impression_count` · `click_count` (0012) | 등록 이후 전부. `GET /:id` 의 `impressions`·`clicks` |
+| 하루 단위 | `attraction_daily (attraction_id, day)` (0005) | 서울 날짜별. `GET /stats` · `GET /:id/daily` |
+
+**노출마다 행이 쌓이지 않는다.** 누적은 행의 칸이 오르고, 하루 단위도 관광지·날짜마다 **한 행**이 오른다(upsert) — 관광지 수 × 날짜 수 이상 자라지 않는다.
 
 호텔·항공권은 지금도 `recommendation_items` 에 노출마다 한 행을 남긴다. 그쪽은 매 검색마다 목록을 새로 받아오고 캐시는 갱신되면 덮어써져서, 복사해두지 않으면 "그때 사용자가 본 값" 이 영영 사라지기 때문이다. **관광지 목록은 우리 `attractions` 테이블에 영구히 있어서 복사할 것이 없다.**
 
-> ⚠️ **누적값이다.** 기간별로는 쪼개지지 않는다. 보려는 것이 "어느 관광지가 많이 눌리나" 하나라서 그걸로 충분하다.
+> ⚠️ **하루 단위 기록은 0005 를 적용한 날부터 쌓인다.** 그 전 기간을 고르면 비어 있다. 그 전까지의 합은 누적 카운터에만 있다.
 
-> ⚠️ **관광지를 지우면 카운터도 같이 사라진다.** 한동안 노출되던 곳이면 지우기 전에 `/stats` 로 확인해두는 편이 좋다.
+> ⚠️ **클릭은 누른 날로 센다.** 월요일에 본 카드를 화요일에 누르면 화요일 클릭이다 — 하루짜리 기간의 ctr 이 100% 를 넘을 수 있다.
+
+> ⚠️ **관광지를 지우면 두 겹 다 사라진다** (`attraction_daily` 는 FK cascade). 한동안 노출되던 곳이면 지우기 전에 `/:id/daily` 로 확인해두는 편이 좋다.
 
 ### 캐시
 

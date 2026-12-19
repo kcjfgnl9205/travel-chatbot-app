@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 
 import { MysqlService } from '../mysql.service';
-import { AttractionRow } from '../rows.types';
-import { BaseRepository } from './base.repository';
+import { AttractionRow, DbTime } from '../rows.types';
+import { escapeLike } from './analytics.repository';
+import { BaseRepository, Param } from './base.repository';
 
 /**
  * 도시별 관광지 목록 (`attractions`).
@@ -20,6 +21,33 @@ export interface ClickedAttraction {
   city_name: string;
   country_code: string | null;
   clicks: number;
+}
+
+/** 지금의 서울 날짜. attraction_daily.day 가 이 기준이다 (0005). */
+const KST_TODAY = 'DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 9 HOUR))';
+
+/** 관리 화면 목록·상세 한 줄. 도시 이름과 누적 카운터가 붙는다. */
+export interface AdminAttractionRow extends AttractionRow {
+  city_name: string;
+}
+
+export interface AttractionFilter {
+  cityId?: number;
+  /** 이름(한글·영문)에 들어간 글자 */
+  q?: string;
+  source?: 'manual' | 'ai';
+}
+
+/** 기간 합계 한 줄 (attraction_daily). */
+export interface AttractionPeriodRow {
+  id: number;
+  name: string;
+  area: string | null;
+  city_id: number;
+  city_name: string;
+  impressions: number;
+  clicks: number;
+  last_clicked_at: DbTime | null;
 }
 
 @Injectable()
@@ -65,37 +93,137 @@ export class AttractionsRepository extends BaseRepository {
     );
   }
 
+  // ------------------------------------------------------------ 관리 화면
+  /** 관리 화면 상세 — 도시 이름과 누적 카운터까지. 없으면 undefined, DB 실패면 null. */
+  async findDetail(id: number): Promise<AdminAttractionRow | undefined | null> {
+    const rows = await this.select<AdminAttractionRow>(
+      `SELECT a.*, p.canonical_name AS city_name
+         FROM attractions a JOIN places p ON p.id = a.city_id
+        WHERE a.id = ?`,
+      [id],
+      'attraction detail',
+    );
+    return rows === null ? null : rows[0];
+  }
+
   /**
-   * 많이 눌린 순서로. 관리 API 가 쓴다.
+   * 등록된 관광지 전부 (관리 화면 ① 목록). 도시 이름 → rank → 이름 → id 순.
    *
-   * ⚠️ **노출이 한 번도 없던 곳은 뺀다.** 클릭 0 인 행이 섞이면 "안 눌리는 곳" 과
-   *    "아직 안 나간 곳" 이 같은 줄로 보이는데, 전자는 고칠 대상이고 후자는 아니다.
+   * 끝의 id 가 정렬을 유일하게 만든다 — 페이지를 넘길 때 줄이 겹치거나 빠지지 않는다
+   * ([docs/PAGINATION.md](../../../../docs/PAGINATION.md)).
    */
-  async clickStats(
-    cityId: number | null,
+  async listAll(
+    filter: AttractionFilter,
     slice: { limit: number; offset: number },
-  ): Promise<{ total: number; rows: AttractionRow[] } | null> {
-    const where = `WHERE impression_count > 0${cityId === null ? '' : ' AND city_id = ?'}`;
-    const params = cityId === null ? [] : [cityId];
+  ): Promise<{ total: number; rows: AdminAttractionRow[] } | null> {
+    const where: string[] = [];
+    const params: Param[] = [];
+    if (filter.cityId !== undefined) {
+      where.push('a.city_id = ?');
+      params.push(filter.cityId);
+    }
+    if (filter.source) {
+      where.push('a.source = ?');
+      params.push(filter.source);
+    }
+    if (filter.q) {
+      const like = `%${escapeLike(filter.q)}%`;
+      where.push('(a.name LIKE ? OR a.name_en LIKE ?)');
+      params.push(like, like);
+    }
+    const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const [total, rows] = await Promise.all([
       this.selectOne<{ n: number }>(
-        `SELECT COUNT(*) AS n FROM attractions ${where}`,
+        `SELECT COUNT(*) AS n FROM attractions a ${clause}`,
         params,
-        'attraction click stats count',
+        'attraction list count',
       ),
-      // 끝의 id 가 동점을 가른다 — 없으면 페이지를 넘길 때 줄이 겹치거나 빠진다.
-      this.select<AttractionRow>(
-        `SELECT id, city_id, name, area, impression_count, click_count, last_clicked_at
-           FROM attractions
-           ${where}
-          ORDER BY click_count DESC, impression_count DESC, id
+      this.select<AdminAttractionRow>(
+        `SELECT a.*, p.canonical_name AS city_name
+           FROM attractions a JOIN places p ON p.id = a.city_id
+           ${clause}
+          ORDER BY p.canonical_name, a.\`rank\`, a.name, a.id
           LIMIT ? OFFSET ?`,
         [...params, slice.limit, slice.offset],
-        'attraction click stats',
+        'attraction list',
       ),
     ]);
     if (!total || !rows) return null;
     return { total: total.n, rows };
+  }
+
+  /** 관광지가 있는 도시와 그 수 (관리 화면 ② 도시 고르기). 이름순. */
+  async cities(
+    q: string | undefined,
+    slice: { limit: number; offset: number },
+  ): Promise<{ total: number; rows: CityCountRow[] } | null> {
+    const like = q ? `%${escapeLike(q)}%` : null;
+    const byName = like ? 'WHERE p.canonical_name LIKE ? OR p.slug LIKE ?' : '';
+    const params: Param[] = like ? [like, like] : [];
+    const grouped = `SELECT p.id, p.canonical_name, p.slug, p.country_code,
+                            COUNT(*) AS total, COALESCE(SUM(a.source = 'ai'), 0) AS ai
+                       FROM attractions a JOIN places p ON p.id = a.city_id
+                       ${byName}
+                      GROUP BY p.id, p.canonical_name, p.slug, p.country_code`;
+    const [total, rows] = await Promise.all([
+      this.selectOne<{ n: number }>(`SELECT COUNT(*) AS n FROM (${grouped}) t`, params, 'attraction cities count'),
+      this.select<CityCountRow>(
+        `${grouped} ORDER BY p.canonical_name, p.id LIMIT ? OFFSET ?`,
+        [...params, slice.limit, slice.offset],
+        'attraction cities',
+      ),
+    ]);
+    if (!total || !rows) return null;
+    return { total: total.n, rows };
+  }
+
+  /**
+   * 기간 안의 노출·클릭 합 (관리 화면 ③). 많이 눌린 순 → 노출 → id.
+   *
+   * `from`·`to` 는 **서울 날짜** 문자열이다(둘 다 포함). 그 기간에 한 번도 안 나가고
+   * 안 눌린 곳은 행이 없어서 빠진다 — "안 눌리는 곳" 과 "아직 안 나간 곳" 이 섞이지 않는다.
+   *
+   * ⚠️ 클릭은 **누른 날**로 센다. 월요일에 본 카드를 화요일에 누르면 화요일 클릭이다.
+   */
+  async periodStats(
+    from: string,
+    to: string,
+    cityId: number | null,
+    slice: { limit: number; offset: number },
+  ): Promise<{ total: number; rows: AttractionPeriodRow[] } | null> {
+    const byCity = cityId === null ? '' : ' AND a.city_id = ?';
+    const params: Param[] = cityId === null ? [from, to] : [from, to, cityId];
+    const grouped = `SELECT a.id, a.name, a.area, a.city_id, p.canonical_name AS city_name,
+                            COALESCE(SUM(d.impressions), 0) AS impressions,
+                            COALESCE(SUM(d.clicks), 0) AS clicks,
+                            a.last_clicked_at
+                       FROM attraction_daily d
+                       JOIN attractions a ON a.id = d.attraction_id
+                       JOIN places p ON p.id = a.city_id
+                      WHERE d.day >= ? AND d.day <= ?${byCity}
+                      GROUP BY a.id, a.name, a.area, a.city_id, p.canonical_name, a.last_clicked_at`;
+    const [total, rows] = await Promise.all([
+      this.selectOne<{ n: number }>(`SELECT COUNT(*) AS n FROM (${grouped}) t`, params, 'attraction period count'),
+      this.select<AttractionPeriodRow>(
+        `${grouped} ORDER BY clicks DESC, impressions DESC, id LIMIT ? OFFSET ?`,
+        [...params, slice.limit, slice.offset],
+        'attraction period stats',
+      ),
+    ]);
+    if (!total || !rows) return null;
+    return { total: total.n, rows };
+  }
+
+  /** 한 관광지의 날짜별 값. 행이 없는 날은 빠져 있다 — 0 으로 채우는 건 컨트롤러가 한다. */
+  async dailyOf(id: number, from: string, to: string) {
+    return this.select<{ day: string; impressions: number; clicks: number }>(
+      `SELECT DATE_FORMAT(day, '%Y-%m-%d') AS day, impressions, clicks
+         FROM attraction_daily
+        WHERE attraction_id = ? AND day >= ? AND day <= ?
+        ORDER BY day`,
+      [id, from, to],
+      'attraction daily',
+    );
   }
 
   // -------------------------------------------------------------- 노출·클릭
@@ -110,11 +238,24 @@ export class AttractionsRepository extends BaseRepository {
    */
   async registerImpressions(ids: number[]): Promise<void> {
     if (!ids.length) return;
-    await this.execute(
-      'UPDATE attractions SET impression_count = impression_count + 1 WHERE id IN (?)',
-      [ids],
-      'register attraction impressions',
-    );
+    // 누적(attractions)과 하루 단위(attraction_daily, 0005)를 같이 올린다. 둘은 서로를
+    // 기다릴 이유가 없어서 동시에 보낸다 — 이 경로는 카드 응답을 붙잡고 있다.
+    // 하루 단위는 attractions 에서 골라 넣는다 — 그 사이 지워진 id 가 있어도 FK 에
+    // 걸려 묶음 전체가 실패하지 않는다.
+    await Promise.all([
+      this.execute(
+        'UPDATE attractions SET impression_count = impression_count + 1 WHERE id IN (?)',
+        [ids],
+        'register attraction impressions',
+      ),
+      this.execute(
+        `INSERT INTO attraction_daily (attraction_id, day, impressions)
+         SELECT id, ${KST_TODAY}, 1 FROM attractions WHERE id IN (?)
+         ON DUPLICATE KEY UPDATE impressions = impressions + 1`,
+        [ids],
+        'register attraction daily impressions',
+      ),
+    ]);
   }
 
   /**
@@ -134,6 +275,11 @@ export class AttractionsRepository extends BaseRepository {
         [id],
       );
       if (!bumped.affectedRows) return null;
+      await tx.execute(
+        `INSERT INTO attraction_daily (attraction_id, day, clicks) VALUES (?, ${KST_TODAY}, 1)
+         ON DUPLICATE KEY UPDATE clicks = clicks + 1`,
+        [id],
+      );
       // 도시 이름에 부모(세부 지역이면 도시, 도시면 없음)를 붙여 지도 검색어를 또렷하게 한다.
       const rows = await tx.select<ClickedAttraction>(
         `SELECT a.name AS attraction_name,
@@ -257,4 +403,15 @@ export class AttractionsRepository extends BaseRepository {
     }
     return moved;
   }
+}
+
+export interface CityCountRow {
+  id: number;
+  canonical_name: string;
+  slug: string;
+  country_code: string | null;
+  /** 등록된 관광지 수 */
+  total: number;
+  /** 그중 모델이 채운 수 */
+  ai: number;
 }

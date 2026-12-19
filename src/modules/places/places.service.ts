@@ -294,10 +294,15 @@ export class PlacesService {
   /** 세부 지역의 부모 도시. 없으면 null. 카드 문구("도톤보리(오사카)")에 쓴다. */
   async parentOf(place: Place): Promise<Place | null> {
     if (place.parentId == null) return null;
-    const local = this.byId.get(place.parentId);
+    return this.findById(place.parentId);
+  }
+
+  /** id → 지역. 관리 화면이 목록에서 고른 도시를 이름 해석 없이 바로 찾는다. */
+  async findById(id: number): Promise<Place | null> {
+    const local = this.byId.get(id);
     if (local) return local;
     if (!this.places.enabled) return null;
-    const row = await this.places.findById(place.parentId);
+    const row = await this.places.findById(id);
     if (row) this.byId.set(row.id, row);
     return row;
   }
