@@ -23,6 +23,17 @@
 > `search_cache` 는 **0013 에서 지웠다** — 0004 이후로 코드가 한 번도 읽지 않았다.
 
 
+> ## 발화마다 응답 종류가 남는다 (0002)
+>
+> 0001 까지 `messages` 에는 **검색까지 간 발화만** 남았다. 0002 부터 못 알아들음·되묻기·
+> 사용 가이드·더보기도 남고, 어떤 응답이었는지가 `messages.outcome` 에 적힌다
+> (`search` · `more` · `fix_dates` · `route_problem` · `ask_place` · `ask_city` ·
+> `usage_guide` · `not_understood`). **NULL 은 0002 전 행이며 search 로 센다.**
+>
+> 관리 화면은 이 값을 `GET /api/v1/admin/analytics/*` 로 읽는다 (`X-Debug-Token`).
+> 정의는 [analytics.controller.ts](../src/modules/admin/analytics.controller.ts).
+> ⚠️ 클릭은 **그 줄이 노출된 날**로 센다 — 클릭 이벤트 표가 없다.
+
 ---
 
 ## 1. 한눈에
