@@ -3,18 +3,27 @@ import {
   Body,
   Controller,
   Get,
-  Headers,
   Inject,
-  NotFoundException,
   Post,
-  UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common';
-import { timingSafeEqual } from 'node:crypto';
-import { ApiBody, ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBody,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiResponse,
+  ApiSecurity,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+
+import { AdminTokenGuard } from '../../common/guards/admin-token.guard';
+import { DEBUG_TOKEN_SCHEME } from '../../swagger';
 
 import { AppConfig, CONFIG } from '../../config/app.config';
-import { ResetBody } from './maintenance.dto';
-import { MaintenanceService, ResetPreview, ResetResult } from './maintenance.service';
+import { ResetBody, ResetPreviewDto, ResetResultDto } from './maintenance.dto';
+import { MaintenanceService } from './maintenance.service';
 
 /**
  * 서비스 데이터 초기화. **되돌릴 수 없는 유일한 경로다.**
@@ -30,11 +39,9 @@ import { MaintenanceService, ResetPreview, ResetResult } from './maintenance.ser
  *    관리할 비밀이 하나 더 생긴다. 대신 3번을 둬서 토큰 하나로 지워지지 않게 했다.
  */
 @ApiTags('운영 정비')
-@ApiHeader({
-  name: 'X-Debug-Token',
-  required: false,
-  description: 'DEBUG_TOKEN 을 설정한 경우 필수. 비어 있으면 이 경로는 404 다.',
-})
+@ApiSecurity(DEBUG_TOKEN_SCHEME)
+@ApiUnauthorizedResponse({ description: 'X-Debug-Token 이 없거나 틀리다' })
+@UseGuards(AdminTokenGuard)
 @Controller('api/v1/admin/reset')
 export class MaintenanceController {
   constructor(
@@ -50,9 +57,8 @@ export class MaintenanceController {
       '`database` 가 POST 의 `confirm` 에 적어야 하는 값이다.\n\n' +
       '⚠️ `COUNT(*)` 는 전체 훑기라 로그가 수백만 행이면 몇 초 걸린다.',
   })
-  @ApiResponse({ status: 200, description: '테이블별 현재 행 수' })
-  async preview(@Headers('x-debug-token') token?: string): Promise<ResetPreview> {
-    this.authorize(token);
+  @ApiOkResponse({ type: ResetPreviewDto, description: '테이블별 현재 행 수' })
+  async preview(): Promise<ResetPreviewDto> {
     return this.maintenance.preview();
   }
 
@@ -72,14 +78,12 @@ export class MaintenanceController {
       '⚠️ 중간에 실패하면 되돌리지 않고 **어디까지 비웠는지**를 500 본문에 담아 올린다. ' +
       '같은 요청을 다시 보내면 이어서 비운다.',
   })
-  @ApiResponse({ status: 201, description: '지운 행 수와 그대로 둔 테이블의 행 수' })
+  @ApiCreatedResponse({ type: ResetResultDto, description: '지운 행 수와 그대로 둔 테이블의 행 수' })
   @ApiResponse({ status: 400, description: 'confirm 이 DB 이름과 다르다 — 아무것도 지우지 않았다' })
   @ApiResponse({ status: 503, description: 'DB 에 접속할 수 없다 — 아무것도 지우지 않았다' })
   async reset(
     @Body() body: ResetBody,
-    @Headers('x-debug-token') token?: string,
-  ): Promise<ResetResult> {
-    this.authorize(token);
+  ): Promise<ResetResultDto> {
 
     // ⚠️ **DB 를 건드리기 전에 본다.** 미리보기(COUNT)조차 돌리지 않는다 — 틀린
     //    confirm 으로 수백만 행을 세느라 몇 초를 쓸 이유가 없다.
@@ -93,16 +97,5 @@ export class MaintenanceController {
     return this.maintenance.reset();
   }
 
-  private authorize(token?: string): void {
-    const expected = this.config.debugToken;
-    if (!expected) throw new NotFoundException();
-    if (!token || !safeEqual(token, expected)) throw new UnauthorizedException();
-  }
 }
 
-function safeEqual(a: string, b: string): boolean {
-  const left = Buffer.from(a);
-  const right = Buffer.from(b);
-  if (left.length !== right.length) return false;
-  return timingSafeEqual(left, right);
-}

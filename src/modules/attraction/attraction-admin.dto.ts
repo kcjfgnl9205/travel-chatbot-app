@@ -75,3 +75,55 @@ export class ReorderBody {
   })
   ids!: number[];
 }
+
+// ------------------------------------------------------------ 응답
+/**
+ * 관리 화면이 **받는** 모양. 컨트롤러가 반환 타입으로 쓰므로 칸이 빠지면 컴파일이 깨진다.
+ */
+export class AttractionDto {
+  @ApiProperty({ example: 12 }) id!: number;
+  @ApiProperty({ example: '오사카성' }) name!: string;
+  @ApiProperty({ nullable: true, type: String, example: '주오구' }) area!: string | null;
+  @ApiProperty({ nullable: true, type: String }) imageUrl!: string | null;
+  @ApiProperty({ description: '노출 순서 (0이 첫째)' }) rank!: number;
+
+  @ApiProperty({
+    enum: ['manual', 'ai'],
+    description: '`ai` 면 모델이 채운 초안이다 — 검수 대상',
+  })
+  source!: string;
+}
+
+export class AttractionListDto {
+  @ApiProperty({ description: '해석된 도시 이름', example: '오사카' }) city!: string;
+  @ApiProperty({ type: [AttractionDto], description: '카드에 나가는 순서' }) items!: AttractionDto[];
+}
+
+export class AttractionStatsItemDto {
+  @ApiProperty() id!: number;
+  @ApiProperty() name!: string;
+  @ApiProperty({ nullable: true, type: String }) area!: string | null;
+  @ApiProperty({ description: '누적 노출 수' }) impressions!: number;
+  @ApiProperty({ description: '누적 클릭 수' }) clicks!: number;
+  @ApiProperty({ description: '%' }) ctr!: number;
+  @ApiProperty({ nullable: true, type: String }) lastClickedAt!: string | null;
+}
+
+export class AttractionStatsDto {
+  @ApiProperty({ nullable: true, type: String, description: '안 주면 null (전체)' }) city!: string | null;
+  @ApiProperty({ type: [AttractionStatsItemDto] }) items!: AttractionStatsItemDto[];
+}
+
+export class DeletedDto {
+  @ApiProperty({ example: 1 }) deleted!: number;
+}
+
+export class MovedDto {
+  @ApiProperty({ description: '순서를 고친 행 수', example: 12 }) moved!: number;
+}
+
+export class FillImagesDto {
+  @ApiProperty({ example: '오사카' }) city!: string;
+  @ApiProperty({ description: '이번에 채운 수' }) filled!: number;
+  @ApiProperty({ description: '찾지 못해 비어 있는 수' }) missing!: number;
+}

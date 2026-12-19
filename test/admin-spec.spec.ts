@@ -1,0 +1,93 @@
+import request from 'supertest';
+
+import { DEBUG_TOKEN_SCHEME, swaggerDocument } from '../src/swagger';
+import { TestApp, createApp } from './helpers';
+
+/**
+ * **관리 API 전부**(`/api/v1/admin/*`)에 대한 공통 약속.
+ *
+ * 관리 화면은 명세(Swagger)로 클라이언트 타입을 만든다. 그래서 명세가 곧 계약이다 —
+ *
+ *   · 토큰은 **보안 스키마**로 선언한다. 헤더 파라미터로 두면 생성된 함수마다 토큰 인자가
+ *     생겨서, 화면이 부를 때마다 넘겨야 한다. 실제로 `@ApiHeader` 와 메서드 인자
+ *     `@Headers('x-debug-token')` 가 각각 잡혀 **한 경로에 두 번** 나가고 있었다.
+ *   · 성공 응답에 **스키마**가 있다. 없으면 화면 쪽 타입이 전부 unknown 이 된다.
+ *   · **토큰 없이는 401 이다.** 새 경로에 가드를 빠뜨리면 사용자 발화가 그대로 열린다.
+ *     그래서 명세에서 경로를 읽어 **전부 HTTP 로** 두드려 본다 — 목록을 손으로 적으면
+ *     새 경로가 거기서도 빠진다.
+ */
+describe('관리 API 명세', () => {
+  let ctx: TestApp;
+  let doc: ReturnType<typeof swaggerDocument>;
+  const saved = process.env.DEBUG_TOKEN;
+
+  beforeAll(async () => {
+    process.env.DEBUG_TOKEN = 'admin-spec-token';
+    ctx = await createApp();
+    doc = swaggerDocument(ctx.app);
+  });
+  afterAll(async () => {
+    await ctx.app.close();
+    process.env.DEBUG_TOKEN = saved;
+  });
+
+  const operations = () =>
+    Object.entries(doc.paths)
+      .filter(([path]) => path.startsWith('/api/v1/admin/'))
+      .flatMap(([path, item]) =>
+        Object.entries(item as Record<string, any>).map(([method, op]) => ({ path, method, op })),
+      );
+
+  it('관리 경로가 다 잡힌다 (통계·관광지·정비)', () => {
+    const paths = new Set(operations().map((o) => o.path));
+    expect([...paths].some((p) => p.startsWith('/api/v1/admin/analytics/'))).toBe(true);
+    expect([...paths].some((p) => p.startsWith('/api/v1/admin/attractions'))).toBe(true);
+    expect(paths.has('/api/v1/admin/reset')).toBe(true);
+    expect(operations().length).toBeGreaterThanOrEqual(18);
+  });
+
+  it('토큰은 보안 스키마 하나로 선언하고, 헤더 파라미터로는 안 나간다', () => {
+    expect(doc.components?.securitySchemes?.[DEBUG_TOKEN_SCHEME]).toEqual(
+      expect.objectContaining({ type: 'apiKey', in: 'header', name: 'X-Debug-Token' }),
+    );
+    for (const { path, method, op } of operations()) {
+      const where = `${method.toUpperCase()} ${path}`;
+      expect({ where, security: op.security }).toEqual({
+        where,
+        security: expect.arrayContaining([{ [DEBUG_TOKEN_SCHEME]: [] }]),
+      });
+      const headers = (op.parameters ?? []).filter(
+        (p: any) => p.in === 'header' && /^x-debug-token$/i.test(p.name),
+      );
+      expect({ where, headers }).toEqual({ where, headers: [] });
+    }
+  });
+
+  it('성공 응답마다 스키마가 있다', () => {
+    for (const { path, method, op } of operations()) {
+      const where = `${method.toUpperCase()} ${path}`;
+      const ok = Object.entries(op.responses ?? {}).filter(([code]) => /^2\d\d$/.test(code));
+      const typed = ok.filter(([, r]: [string, any]) => r?.content?.['application/json']?.schema);
+      expect({ where, typed: typed.length > 0 }).toEqual({ where, typed: true });
+    }
+  });
+
+  it('토큰이 없거나 틀리면 전부 401 이다 — 가드를 빠뜨린 경로가 없다', async () => {
+    const server = ctx.app.getHttpServer();
+    for (const { path, method } of operations()) {
+      const url = path.replace(/\{[^}]+\}/g, '1');
+      const where = `${method.toUpperCase()} ${path}`;
+      const none = await (request(server) as any)[method](url);
+      const wrong = await (request(server) as any)[method](url).set('X-Debug-Token', 'nope');
+      expect({ where, none: none.status, wrong: wrong.status }).toEqual({ where, none: 401, wrong: 401 });
+    }
+  });
+
+  it('맞는 토큰이면 가드를 지난다', async () => {
+    const res = await request(ctx.app.getHttpServer())
+      .get('/api/v1/admin/analytics/overview')
+      .set('X-Debug-Token', 'admin-spec-token');
+    // 테스트는 DB 없이 돈다 — 가드는 지났고 DB 가 없어서 503 이다.
+    expect(res.status).toBe(503);
+  });
+});

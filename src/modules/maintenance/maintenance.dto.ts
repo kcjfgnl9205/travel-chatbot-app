@@ -17,3 +17,31 @@ export class ResetBody {
   })
   confirm!: string;
 }
+
+const COUNTS = { type: 'object', additionalProperties: { type: 'integer' } } as const;
+
+/** 미리보기 응답. 컨트롤러가 반환 타입으로 써서 서비스 모양과 어긋나면 컴파일이 깨진다. */
+export class ResetPreviewDto {
+  @ApiProperty({ description: 'POST 의 confirm 에 그대로 적을 값 (MYSQL_DATABASE)', example: 'travel' })
+  database!: string;
+
+  @ApiProperty({ ...COUNTS, description: '비울 테이블의 현재 행 수', example: { messages: 120, users: 30 } })
+  clears!: Record<string, number>;
+
+  @ApiProperty({ ...COUNTS, description: '그대로 둘 테이블의 현재 행 수', example: { places: 112, attractions: 2287 } })
+  preserves!: Record<string, number>;
+
+  @ApiProperty({ description: 'clears 의 합' })
+  total!: number;
+}
+
+export class ResetResultDto extends ResetPreviewDto {
+  @ApiProperty({ ...COUNTS, description: '실제로 지운 행 수' })
+  cleared!: Record<string, number>;
+
+  @ApiProperty({ description: '프로세스 안의 캐시도 비웠나. 항상 true' })
+  memoryCleared!: boolean;
+
+  @ApiProperty()
+  elapsedMs!: number;
+}

@@ -9,7 +9,17 @@ import {
   ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
-import { ApiHeader, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
+import {
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiQuery,
+  ApiSecurity,
+  ApiServiceUnavailableResponse,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 
 import { AdminTokenGuard } from '../../common/guards/admin-token.guard';
 import {
@@ -19,6 +29,20 @@ import {
   TopItemRow,
 } from '../database/repositories/analytics.repository';
 import { MESSAGE_OUTCOMES } from '../database/repositories/messages.repository';
+import { DEBUG_TOKEN_SCHEME } from '../../swagger';
+import {
+  DailyDto,
+  MessageDetailDto,
+  MessageDto,
+  MessageListDto,
+  OverviewDto,
+  PositionsDto,
+  TopItemDto,
+  TopItemsDto,
+  TopPlacesDto,
+  TopUsersDto,
+  TopUtterancesDto,
+} from './analytics.dto';
 
 const DOMAINS = ['hotel', 'flight', 'attraction', 'none'] as const;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -55,11 +79,9 @@ const Period = () =>
  * `GET /api/v1/admin/attractions/stats`.
  */
 @ApiTags('관리 · 통계')
-@ApiHeader({
-  name: 'X-Debug-Token',
-  required: true,
-  description: 'DEBUG_TOKEN. 서버에 비어 있으면 이 경로는 404 다.',
-})
+@ApiSecurity(DEBUG_TOKEN_SCHEME)
+@ApiUnauthorizedResponse({ description: 'X-Debug-Token 이 없거나 틀리다' })
+@ApiServiceUnavailableResponse({ description: 'DB 를 쓸 수 없다 (0 으로 그리지 말 것)' })
 @Controller('api/v1/admin/analytics')
 @UseGuards(AdminTokenGuard)
 export class AnalyticsController {
@@ -68,6 +90,7 @@ export class AnalyticsController {
   // ------------------------------------------------------------ 요약
   @Get('overview')
   @Period()
+  @ApiOkResponse({ type: OverviewDto })
   @ApiOperation({
     summary: '기간 요약',
     description:
@@ -75,7 +98,7 @@ export class AnalyticsController {
       '`results.emptyRate` 는 카드를 만들었는데 줄이 0이었던 비율이다. ' +
       '`messages.outcomes.not_understood` 와 함께 보면 "답을 못 준" 비율이 된다.',
   })
-  async overview(@Query('from') from?: string, @Query('to') to?: string) {
+  async overview(@Query('from') from?: string, @Query('to') to?: string): Promise<OverviewDto> {
     const range = rangeOf(from, to);
     const data = need(await this.analytics.overview(range.utc));
     const { messages, recs, exposure } = data;
@@ -106,11 +129,12 @@ export class AnalyticsController {
 
   @Get('daily')
   @Period()
+  @ApiOkResponse({ type: DailyDto })
   @ApiOperation({
     summary: '일별 추이 (서울 날짜)',
     description: '**빈 날도 0 으로 채워서** 준다 — 그래프가 빠진 날을 건너뛰어 잇지 않도록.',
   })
-  async daily(@Query('from') from?: string, @Query('to') to?: string) {
+  async daily(@Query('from') from?: string, @Query('to') to?: string): Promise<DailyDto> {
     const range = rangeOf(from, to);
     const data = need(await this.analytics.daily(range.utc));
     const msg = new Map(data.messages.map((r) => [r.day, r]));
@@ -142,6 +166,7 @@ export class AnalyticsController {
   // ------------------------------------------------------------ 발화
   @Get('messages')
   @Period()
+  @ApiOkResponse({ type: MessageListDto })
   @ApiOperation({
     summary: '발화 목록 — 언제 무슨 말을 했고 무엇으로 답했나',
     description:
@@ -165,7 +190,7 @@ export class AnalyticsController {
     @Query('userId') userId?: string,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
-  ) {
+  ): Promise<MessageListDto> {
     const range = rangeOf(from, to);
     const size = sizeOf(limit, 50, 200);
     const skip = Math.max(Number(offset) || 0, 0);
@@ -189,12 +214,14 @@ export class AnalyticsController {
   }
 
   @Get('messages/:id')
+  @ApiOkResponse({ type: MessageDetailDto })
+  @ApiNotFoundResponse({ description: '없는 발화' })
   @ApiOperation({
     summary: '발화 한 건 — 나간 카드의 줄과 줄마다의 클릭',
     description: '`items[].url` 은 원본 주소다 (사용자에게는 /r/{clickId} 를 거쳐 제휴 링크로 간다).',
   })
   @ApiParam({ name: 'id', description: 'messages.id' })
-  async message(@Param('id') id: string) {
+  async message(@Param('id') id: string): Promise<MessageDetailDto> {
     const data = await this.analytics.message(id);
     if (data === undefined) throw new NotFoundException(`발화 ${id} 를 찾을 수 없다`);
     const { message, recs, items } = need(data);
@@ -229,6 +256,7 @@ export class AnalyticsController {
   // ------------------------------------------------------------ 순위
   @Get('top/items')
   @Period()
+  @ApiOkResponse({ type: TopItemsDto })
   @ApiOperation({
     summary: '많이 눌린 항목 (호텔·항공권)',
     description:
@@ -242,7 +270,7 @@ export class AnalyticsController {
     @Query('to') to?: string,
     @Query('domain') domain?: string,
     @Query('limit') limit?: string,
-  ) {
+  ): Promise<TopItemsDto> {
     const range = rangeOf(from, to);
     const rows = need(
       await this.analytics.topItems(
@@ -256,6 +284,7 @@ export class AnalyticsController {
 
   @Get('positions')
   @Period()
+  @ApiOkResponse({ type: PositionsDto })
   @ApiOperation({
     summary: '카드 줄 위치별 CTR',
     description: '0 이 첫 줄. 순서를 바꿀지 판단하는 근거다.',
@@ -265,7 +294,7 @@ export class AnalyticsController {
     @Query('from') from?: string,
     @Query('to') to?: string,
     @Query('domain') domain?: string,
-  ) {
+  ): Promise<PositionsDto> {
     const range = rangeOf(from, to);
     const rows = need(
       await this.analytics.positions(range.utc, oneOf(domain, ['hotel', 'flight'] as const, 'domain')),
@@ -283,6 +312,7 @@ export class AnalyticsController {
 
   @Get('top/places')
   @Period()
+  @ApiOkResponse({ type: TopPlacesDto })
   @ApiOperation({ summary: '많이 검색한 지역', description: '검색까지 간 발화만 센다.' })
   @ApiQuery({ name: 'domain', required: false, enum: ['hotel', 'flight', 'attraction'] })
   @ApiQuery({ name: 'limit', required: false, description: '기본 20, 최대 100' })
@@ -291,7 +321,7 @@ export class AnalyticsController {
     @Query('to') to?: string,
     @Query('domain') domain?: string,
     @Query('limit') limit?: string,
-  ) {
+  ): Promise<TopPlacesDto> {
     const range = rangeOf(from, to);
     const data = need(
       await this.analytics.topPlaces(
@@ -314,6 +344,7 @@ export class AnalyticsController {
 
   @Get('top/utterances')
   @Period()
+  @ApiOkResponse({ type: TopUtterancesDto })
   @ApiOperation({
     summary: '자주 나온 문장',
     description:
@@ -327,7 +358,7 @@ export class AnalyticsController {
     @Query('to') to?: string,
     @Query('outcome') outcome?: string,
     @Query('limit') limit?: string,
-  ) {
+  ): Promise<TopUtterancesDto> {
     const range = rangeOf(from, to);
     const rows = need(
       await this.analytics.topUtterances(
@@ -350,6 +381,7 @@ export class AnalyticsController {
 
   @Get('top/users')
   @Period()
+  @ApiOkResponse({ type: TopUsersDto })
   @ApiOperation({
     summary: '많이 말한 사용자',
     description:
@@ -361,7 +393,7 @@ export class AnalyticsController {
     @Query('from') from?: string,
     @Query('to') to?: string,
     @Query('limit') limit?: string,
-  ) {
+  ): Promise<TopUsersDto> {
     const range = rangeOf(from, to);
     const rows = need(await this.analytics.topUsers(range.utc, sizeOf(limit, 20, 100)));
     return {
@@ -378,7 +410,7 @@ export class AnalyticsController {
 }
 
 // ------------------------------------------------------------ 모양
-function toMessage(row: MessageListRow) {
+function toMessage(row: MessageListRow): MessageDto {
   return {
     id: row.id,
     userId: row.user_id,
@@ -400,7 +432,7 @@ function toMessage(row: MessageListRow) {
   };
 }
 
-function toTopItem(row: TopItemRow) {
+function toTopItem(row: TopItemRow): TopItemDto {
   return {
     domain: row.domain,
     place: row.city_slug,

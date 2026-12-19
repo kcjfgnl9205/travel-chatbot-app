@@ -1,9 +1,7 @@
 import {
   BadRequestException,
   InternalServerErrorException,
-  NotFoundException,
   ServiceUnavailableException,
-  UnauthorizedException,
 } from '@nestjs/common';
 
 import { MaintenanceRepository } from '../src/modules/database/repositories/maintenance.repository';
@@ -21,12 +19,11 @@ import {
  * **지우면 안 되는 것을 안 지우는가** 와 **못 지웠을 때 지웠다고 하지 않는가** 쪽이다.
  */
 
-const TOKEN = 'test-token';
 const DATABASE = 'travel';
 
 // ---------------------------------------------------------------- 컨트롤러
 describe('초기화 API — 관문', () => {
-  function build(over: { token?: string | undefined } = {}) {
+  function build() {
     const calls: string[] = [];
     const service = {
       preview: async () => {
@@ -38,23 +35,12 @@ describe('초기화 API — 관문', () => {
         return {};
       },
     } as never;
-    const config = { debugToken: 'token' in over ? over.token : TOKEN, mysqlDatabase: DATABASE } as never;
+    const config = { mysqlDatabase: DATABASE } as never;
     return { controller: new MaintenanceController(config, service), calls };
   }
 
-  it('DEBUG_TOKEN 이 비어 있으면 경로 자체가 없다', async () => {
-    const { controller, calls } = build({ token: '' });
-    await expect(controller.reset({ confirm: DATABASE }, '')).rejects.toThrow(NotFoundException);
-    expect(calls).toEqual([]);
-  });
-
-  it('토큰이 틀리면 401', async () => {
-    const { controller, calls } = build();
-    await expect(controller.reset({ confirm: DATABASE }, 'nope')).rejects.toThrow(
-      UnauthorizedException,
-    );
-    expect(calls).toEqual([]);
-  });
+  // 토큰(404/401)은 가드가 맡는다 — 관리 API 전부를 HTTP 로 한 번에 본다
+  // ([admin-spec.spec.ts](./admin-spec.spec.ts)). 여기서는 그 다음 관문(confirm)만 본다.
 
   /**
    * ⚠️ **토큰만으로는 못 지운다.** 토큰은 진단·관리 API 와 공유라 이미 손에 들고 있는
@@ -62,7 +48,7 @@ describe('초기화 API — 관문', () => {
    */
   it('confirm 이 DB 이름과 다르면 400 이고, DB 는 건드리지도 않는다', async () => {
     const { controller, calls } = build();
-    await expect(controller.reset({ confirm: 'travle' }, TOKEN)).rejects.toThrow(
+    await expect(controller.reset({ confirm: 'travle' })).rejects.toThrow(
       BadRequestException,
     );
     // 미리보기(COUNT)조차 돌지 않는다.
@@ -71,13 +57,13 @@ describe('초기화 API — 관문', () => {
 
   it('토큰과 confirm 이 맞으면 비운다', async () => {
     const { controller, calls } = build();
-    await controller.reset({ confirm: DATABASE }, TOKEN);
+    await controller.reset({ confirm: DATABASE });
     expect(calls).toEqual(['reset']);
   });
 
   it('미리보기는 지우지 않는다', async () => {
     const { controller, calls } = build();
-    await controller.preview(TOKEN);
+    await controller.preview();
     expect(calls).toEqual(['preview']);
   });
 });

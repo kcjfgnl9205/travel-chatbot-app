@@ -4,27 +4,41 @@ import {
   Controller,
   Delete,
   Get,
-  Headers,
-  Inject,
   NotFoundException,
   Param,
   ParseIntPipe,
   Patch,
   Post,
   Query,
-  UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common';
-import { timingSafeEqual } from 'node:crypto';
-import { ApiHeader, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiQuery,
+  ApiSecurity,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+
+import { AdminTokenGuard } from '../../common/guards/admin-token.guard';
+import { DEBUG_TOKEN_SCHEME } from '../../swagger';
 
 import { text } from '../../common/parse';
-import { AppConfig, CONFIG } from '../../config/app.config';
 import { AttractionsRepository } from '../database/repositories/attractions.repository';
 import { AttractionImageService } from './attraction-image.service';
 import { PlacesService } from '../places/places.service';
 import { httpsOnly } from './providers/db.provider';
 import {
+  AttractionDto,
+  AttractionListDto,
+  AttractionStatsDto,
+  AttractionStatsItemDto,
   CreateAttractionBody,
+  DeletedDto,
+  FillImagesDto,
+  MovedDto,
   ReorderBody,
   UpdateAttractionBody,
 } from './attraction-admin.dto';
@@ -49,15 +63,12 @@ import {
  *    폐관한 곳을 그럴듯하게 섞으므로 **가끔 훑어보는 것이 전제다.**
  */
 @ApiTags('관광지 관리')
-@ApiHeader({
-  name: 'X-Debug-Token',
-  required: false,
-  description: 'DEBUG_TOKEN 을 설정한 경우 필수. 비어 있으면 이 경로는 404 다.',
-})
+@ApiSecurity(DEBUG_TOKEN_SCHEME)
+@ApiUnauthorizedResponse({ description: 'X-Debug-Token 이 없거나 틀리다' })
+@UseGuards(AdminTokenGuard)
 @Controller('api/v1/admin/attractions')
 export class AttractionAdminController {
   constructor(
-    @Inject(CONFIG) private readonly config: AppConfig,
     private readonly attractions: AttractionsRepository,
     private readonly places: PlacesService,
     private readonly images: AttractionImageService,
@@ -65,6 +76,7 @@ export class AttractionAdminController {
 
   // ------------------------------------------------------------------ 읽기
   @Get()
+  @ApiOkResponse({ type: AttractionListDto })
   @ApiOperation({
     summary: '한 도시의 관광지를 노출 순서대로',
     description:
@@ -82,10 +94,8 @@ export class AttractionAdminController {
   })
   async list(
     @Query('city') city: string,
-    @Headers('x-debug-token') token?: string,
     @Query('source') source?: string,
-  ): Promise<{ city: string; items: unknown[] }> {
-    this.authorize(token);
+  ): Promise<AttractionListDto> {
     const place = await this.resolveCity(city);
     const filter = source === 'ai' || source === 'manual' ? source : undefined;
     const rows = (await this.attractions.listByCity(place.id, filter)) ?? [];
@@ -94,6 +104,7 @@ export class AttractionAdminController {
 
   // ------------------------------------------------------------------ 통계
   @Get('stats')
+  @ApiOkResponse({ type: AttractionStatsDto })
   @ApiOperation({
     summary: '많이 눌린 관광지 순서대로',
     description:
@@ -112,11 +123,9 @@ export class AttractionAdminController {
   })
   @ApiQuery({ name: 'limit', required: false, description: '기본 20, 최대 100' })
   async stats(
-    @Headers('x-debug-token') token?: string,
     @Query('city') city?: string,
     @Query('limit') limit?: string,
-  ): Promise<{ city: string | null; items: unknown[] }> {
-    this.authorize(token);
+  ): Promise<AttractionStatsDto> {
 
     // 도시를 안 주면 전체다. 여기서 resolveCity 를 부르면 빈 값에 400 이 난다.
     const place = text(city) ? await this.resolveCity(city as string) : null;
@@ -135,12 +144,10 @@ export class AttractionAdminController {
       '⚠️ **같은 도시에 같은 이름은 두 번 안 들어간다.** DB 유니크 인덱스가 막는다 — ' +
       '관리 화면에서 두 번 저장해도 카드에 같은 줄이 두 번 나가지 않는다.',
   })
-  @ApiResponse({ status: 201, description: '등록된 관광지' })
+  @ApiCreatedResponse({ type: AttractionDto, description: '등록된 관광지' })
   async create(
     @Body() body: CreateAttractionBody,
-    @Headers('x-debug-token') token?: string,
-  ): Promise<unknown> {
-    this.authorize(token);
+  ): Promise<AttractionDto> {
     const place = await this.resolveCity(body.city);
     const name = text(body.name);
     if (!name) throw new BadRequestException('name 이 필요하다');
@@ -166,6 +173,7 @@ export class AttractionAdminController {
 
   // ------------------------------------------------------------------ 수정
   @Patch(':id')
+  @ApiOkResponse({ type: AttractionDto, description: '고친 뒤의 관광지' })
   @ApiOperation({
     summary: '관광지 수정',
     description:
@@ -176,9 +184,7 @@ export class AttractionAdminController {
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: UpdateAttractionBody,
-    @Headers('x-debug-token') token?: string,
-  ): Promise<unknown> {
-    this.authorize(token);
+  ): Promise<AttractionDto> {
 
     // ⚠️ undefined(안 건드림)와 null(비움)을 갈라야 한다. 한데 묶으면 이름만 고치려던
     //    요청이 사진을 지운다.
@@ -204,6 +210,7 @@ export class AttractionAdminController {
 
   // ------------------------------------------------------------------ 삭제
   @Delete(':id')
+  @ApiOkResponse({ type: DeletedDto })
   @ApiOperation({
     summary: '관광지 삭제',
     description:
@@ -215,9 +222,7 @@ export class AttractionAdminController {
   })
   async remove(
     @Param('id', ParseIntPipe) id: number,
-    @Headers('x-debug-token') token?: string,
-  ): Promise<{ deleted: number }> {
-    this.authorize(token);
+  ): Promise<DeletedDto> {
     const rows = await this.attractions.remove(id);
     if (rows === null) throw new BadRequestException('DB 를 쓸 수 없다');
     if (!rows.length) throw new NotFoundException(`관광지 ${id} 를 찾을 수 없다`);
@@ -226,6 +231,7 @@ export class AttractionAdminController {
 
   // ------------------------------------------------------------------ 정렬
   @Post('reorder')
+  @ApiCreatedResponse({ type: MovedDto })
   @ApiOperation({
     summary: '한 도시의 노출 순서를 다시 매긴다',
     description:
@@ -235,9 +241,7 @@ export class AttractionAdminController {
   })
   async reorder(
     @Body() body: ReorderBody,
-    @Headers('x-debug-token') token?: string,
-  ): Promise<{ moved: number }> {
-    this.authorize(token);
+  ): Promise<MovedDto> {
     const ids = Array.isArray(body?.ids) ? body.ids.map(Number).filter(Number.isFinite) : [];
     if (!ids.length) throw new BadRequestException('ids 가 필요하다');
     return { moved: await this.attractions.reorder(ids) };
@@ -256,12 +260,10 @@ export class AttractionAdminController {
       '카카오 listCard 는 이미지가 없는 줄을 사진 없이 그리므로 카드는 깨지지 않는다.\n\n' +
       '⚠️ 느리다(빈 곳 하나당 최대 3회 조회). 관리 화면에서 도시 단위로 부른다.',
   })
-  @ApiResponse({ status: 201, description: '채운 수와 못 채운 수' })
+  @ApiCreatedResponse({ type: FillImagesDto, description: '채운 수와 못 채운 수' })
   async fillImages(
     @Body() body: { city?: string },
-    @Headers('x-debug-token') token?: string,
-  ): Promise<{ city: string; filled: number; missing: number }> {
-    this.authorize(token);
+  ): Promise<FillImagesDto> {
     const place = await this.resolveCity(body?.city ?? '');
     // 영어판·커먼즈 검색어에 쓸 도시명. 슬러그가 이미 영문이다 (ho-chi-minh → ho chi minh).
     const result = await this.images.fillCity(
@@ -305,15 +307,10 @@ export class AttractionAdminController {
     return checked;
   }
 
-  private authorize(token?: string): void {
-    const expected = this.config.debugToken;
-    if (!expected) throw new NotFoundException();
-    if (!token || !safeEqual(token, expected)) throw new UnauthorizedException();
-  }
 }
 
 /** DB 행 → 관리 화면이 받는 모양. snake_case 를 밖으로 내보내지 않는다. */
-function toResponse(row: Record<string, any>) {
+function toResponse(row: Record<string, any>): AttractionDto {
   return {
     id: row.id,
     name: row.name,
@@ -332,7 +329,7 @@ function toResponse(row: Record<string, any>) {
  *    (`impression_count > 0` 으로 걸렀다), 화면마다 나눗셈을 다시 쓰게 두면
  *    반올림 자리가 갈린다.
  */
-function toStatsResponse(row: Record<string, any>) {
+function toStatsResponse(row: Record<string, any>): AttractionStatsItemDto {
   const impressions = Number(row.impression_count ?? 0);
   const clicks = Number(row.click_count ?? 0);
   return {
@@ -346,9 +343,3 @@ function toStatsResponse(row: Record<string, any>) {
   };
 }
 
-function safeEqual(a: string, b: string): boolean {
-  const left = Buffer.from(a);
-  const right = Buffer.from(b);
-  if (left.length !== right.length) return false;
-  return timingSafeEqual(left, right);
-}
