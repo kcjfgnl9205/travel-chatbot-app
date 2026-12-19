@@ -27,6 +27,8 @@ export interface MessageRow {
   block_name: string | null;
   utterance: string;
   parsed_city: string | null;
+  /** 0002 부터. NULL 은 그 전 행이고, 그때는 검색만 남았다 (= search). */
+  outcome: string | null;
   params: Record<string, unknown>;
   raw_payload: unknown;
   created_at: DbTime;

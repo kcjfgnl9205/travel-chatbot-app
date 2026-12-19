@@ -3,6 +3,24 @@ import { Injectable } from '@nestjs/common';
 import { MysqlService } from '../mysql.service';
 import { BaseRepository } from './base.repository';
 
+/**
+ * 발화에 **무엇으로 답했는가** (0002).
+ *
+ * 관리 화면이 "많이 실패한 발화" 를 뽑는 기준이다. 값을 늘리면
+ * [0002_message_outcome.sql](../../../../db/mysql/0002_message_outcome.sql) 의 설명도 고친다.
+ */
+export const MESSAGE_OUTCOMES = [
+  'search',
+  'fix_dates',
+  'route_problem',
+  'more',
+  'ask_place',
+  'ask_city',
+  'usage_guide',
+  'not_understood',
+] as const;
+export type MessageOutcome = (typeof MESSAGE_OUTCOMES)[number];
+
 export interface LogMessageInput {
   /**
    * 행 id 를 **호출부가 정한다.** 비우면 여기서 만든다.
@@ -17,6 +35,8 @@ export interface LogMessageInput {
   utterance: string;
   blockName?: string | null;
   parsedCity?: string | null;
+  /** 비우면 search — 0002 전에는 검색만 남았으므로 그 뜻을 이어간다. */
+  outcome?: MessageOutcome;
   params?: Record<string, unknown>;
   rawPayload?: unknown;
 }
@@ -39,6 +59,7 @@ export class MessagesRepository extends BaseRepository {
         utterance: input.utterance,
         block_name: input.blockName ?? null,
         parsed_city: input.parsedCity ?? null,
+        outcome: input.outcome ?? 'search',
         params: input.params ?? {},
         raw_payload: input.rawPayload ?? null,
       },

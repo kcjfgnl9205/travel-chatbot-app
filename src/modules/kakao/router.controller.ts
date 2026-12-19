@@ -3,6 +3,7 @@ import { ApiBody, ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/
 
 import { AppConfig, CONFIG } from '../../config/app.config';
 import { SkillTokenGuard } from '../../common/guards/skill-token.guard';
+import { MessageOutcome, MessagesRepository } from '../database/repositories/messages.repository';
 import { UsersRepository } from '../database/repositories/users.repository';
 import { IntentService } from '../intent/intent.service';
 import { TRAVEL_HINT, intentFromKeywords } from '../intent/intent.types';
@@ -79,6 +80,7 @@ export class RouterController {
     private readonly places: PlacesService,
     private readonly search: SearchService,
     private readonly users: UsersRepository,
+    private readonly messages: MessagesRepository,
   ) {}
 
   @Post('router')
@@ -246,10 +248,12 @@ export class RouterController {
       const waitingForCity = this.pending.take(req.userKey);
       if (waitingForCity) {
         this.pending.remember(req.userKey, waitingForCity);
+        this.note(req, 'ask_place', waitingForCity.kind);
         return cards.askPlaceNameOnly(waitingForCity.kind, waitingForCity.country, req.botName);
       }
       // 되묻던 것도 없다 — 아직 아무것도 묻지 않았다. 못 알아들은 게 아니므로
       // 무엇을 할 수 있는지(사용 가이드)를 보여준다.
+      this.note(req, 'usage_guide');
       return cards.usageGuideCard(req.botName);
     }
 
@@ -268,6 +272,7 @@ export class RouterController {
         // "어느 도시 호텔을 찾으세요?" 보다 맥락이 산다.
         const country = waiting?.country ?? null;
         this.pending.remember(req.userKey, { kind, country });
+        this.note(req, 'ask_place', kind);
         // ⚠️ **되묻던 중이었으면 짧게 간다**(`again`). 이 사람은 바로 앞 턴에서 예문까지
         //    달린 안내를 봤고, 거기에 "다른 도시" 라고 답한 것이다. 같은 글을 그대로 또
         //    내보내면 자기 말이 안 들린 줄 안다.
@@ -309,15 +314,22 @@ export class RouterController {
       // ⚠️ **두 번째 되묻기는 짧게 간다**(`again`). 이 사람은 바로 앞 턴에서 예문까지
       //    달린 같은 안내를 이미 봤다. 그대로 또 내보내면 자기 말이 안 들린 줄 안다.
       this.pending.remember(req.userKey, waiting);
+      this.note(req, 'ask_city', waiting.kind, place.slug);
       return cards.askPlaceNameOnly(waiting.kind, place.canonicalName, req.botName, { again: true });
     }
 
     // 3. 1차 필터 — 여행과 무관하면 AI 를 아예 부르지 않는다.
-    if (!TRAVEL_HINT.test(req.utterance)) return cards.notUnderstoodCard(req.botName);
+    if (!TRAVEL_HINT.test(req.utterance)) {
+      this.note(req, 'not_understood');
+      return cards.notUnderstoodCard(req.botName);
+    }
 
     // 4. 의도 + 지역.
     const parsed = await this.intent.extract(req.utterance);
-    if (parsed.intent === 'unknown') return cards.notUnderstoodCard(req.botName);
+    if (parsed.intent === 'unknown') {
+      this.note(req, 'not_understood');
+      return cards.notUnderstoodCard(req.botName);
+    }
     // ⚠️ **되물을 때는 반드시 기다리는 상태를 남긴다.** 안 남기면 사용자가 "제주"
     //    한 마디로 답했을 때 받아줄 데가 없고, "제주" 에는 여행 신호가 없어
     //    1차 필터(TRAVEL_HINT)에서 도움말로 떨어진다 — 되묻어 놓고 그 답을 못
@@ -339,6 +351,7 @@ export class RouterController {
         kind: parsed.intent,
         country: place.canonicalName,
       });
+      this.note(req, 'ask_city', parsed.intent, place.slug);
       return cards.askCityInCountry(
         parsed.intent,
         place.canonicalName,
@@ -360,7 +373,34 @@ export class RouterController {
    */
   private askPlace(kind: SearchKind, req: RouterRequest): t.Json {
     this.pending.remember(req.userKey, { kind, country: null });
+    this.note(req, 'ask_place', kind);
     return cards.askPlaceCard(kind, req.botName);
+  }
+
+  /**
+   * **검색까지 가지 않은 발화**를 남긴다. 기다리지 않는다.
+   *
+   * 검색·더보기는 [SearchService](../search/search.service.ts) 가 노출 기록과 짝을
+   * 맞춰 직접 남긴다 — 여기서 또 남기면 한 발화가 두 줄이 된다. 그래서 이 함수는
+   * `search.serve` / `search.servePage` 로 넘기는 갈래에서는 부르지 않는다.
+   *
+   * 관리 화면의 "실패한 발화" 가 이 줄들이다. 0002 전에는 아무 흔적도 없었다.
+   */
+  private note(
+    req: RouterRequest,
+    outcome: MessageOutcome,
+    kind: SearchKind | null = null,
+    placeSlug: string | null = null,
+  ): void {
+    void this.messages
+      .log({
+        userId: req.userId,
+        domain: kind ?? 'none',
+        utterance: req.utterance,
+        parsedCity: placeSlug,
+        outcome,
+      })
+      .catch((err) => this.logger.warn(`message log failed outcome=${outcome} err=${err}`));
   }
 
   /** 요청 한 건의 맥락. 사용자 등록까지가 여기 책임이고, 메시지 로그는 검색 쪽이 남긴다. */

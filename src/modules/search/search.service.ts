@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { fetchWithTimeout } from '../../common/fetch';
 import { AppConfig, CONFIG } from '../../config/app.config';
 import { AttractionService } from '../attraction/attraction.service';
-import { MessagesRepository } from '../database/repositories/messages.repository';
+import { MessageOutcome, MessagesRepository } from '../database/repositories/messages.repository';
 import { routeProblem } from '../flight/airports';
 import { FlightService } from '../flight/flight.service';
 import { parseTripParams, withoutUsed } from '../flight/trip-params';
@@ -110,7 +110,6 @@ export class SearchService {
       originAssumed: kind === 'flight' ? !parsed.from : false,
     };
     const cacheKey = cacheKeyOf(kind, place, from, parsed.tripType);
-    const message = this.logMessage(req, kind, place.slug);
     const domain = this.domainOf(kind);
 
     // ⚠️ **고칠 수 없는 날짜는 링크를 만들기 전에 되묻는다.** 지난 날짜거나 귀국일이
@@ -131,6 +130,7 @@ export class SearchService {
       this.logger.log(
         `date problem kind=${asked.problem.kind} utterance=${JSON.stringify(req.utterance)}`,
       );
+      this.logMessage(req, kind, place.slug, 'fix_dates');
       return cards.fixDatesCard(meta, asked, req.botName);
     }
     if (kind === 'hotel') {
@@ -139,6 +139,7 @@ export class SearchService {
         this.logger.log(
           `stay date problem kind=${problem.kind} utterance=${JSON.stringify(req.utterance)}`,
         );
+        this.logMessage(req, kind, place.slug, 'fix_dates');
         return cards.fixStayDatesCard(meta, asked!, problem, req.botName);
       }
     }
@@ -149,9 +150,14 @@ export class SearchService {
       const problem = routeProblem(from, place, !parsed.from, this.config.flightDefaultOriginName);
       if (problem) {
         this.logger.log(`route problem kind=${problem.kind} utterance=${JSON.stringify(req.utterance)}`);
+        this.logMessage(req, kind, place.slug, 'route_problem');
         return cards.flightRouteText(problem, req.botName);
       }
     }
+
+    // 되묻고 끊는 경우는 위에서 각자 남겼다. 여기부터는 검색이다 — 노출 기록이
+    // 이 id 를 FK 로 물고 간다.
+    const message = this.logMessage(req, kind, place.slug);
 
     // ⚠️ **즉시 답할 수 있으면 캐시도 선점도 거치지 않는다** (관광지).
     //
@@ -275,9 +281,12 @@ export class SearchService {
       this.logger.log(`more requested but nothing stored key=${cacheKey}`);
       return cards.helpCard(req.botName);
     }
+    // 더보기도 발화로 남긴다 (0002). 이 페이지의 노출·클릭이 이 줄에 매달려야
+    // 관리 화면에서 "더보기를 눌러서 본 것" 을 따로 볼 수 있다.
+    const message = this.logMessage(req, row.meta.kind, row.meta.placeSlug, 'more');
     return this.respond(row.items, row.meta, offset, cacheKey, req, {
       ignored: [],
-      message: NO_MESSAGE,
+      message,
       cacheHit: true,
     });
   }
@@ -670,6 +679,7 @@ export class SearchService {
     req: RouterRequest,
     kind: SearchKind,
     placeSlug: string | null,
+    outcome: MessageOutcome = 'search',
   ): PendingMessage {
     const id = randomUUID();
     const write = this.messages
@@ -680,6 +690,7 @@ export class SearchService {
         utterance: req.utterance,
         blockName: null,
         parsedCity: placeSlug,
+        outcome,
         params: {},
         rawPayload: null,
       })
