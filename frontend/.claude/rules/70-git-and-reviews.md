@@ -10,6 +10,13 @@
 - Claude/에이전트는 보호 브랜치로의 로컬 머지·푸시를 **자동 수행하지 않는다.** 필요한 git 명령을
   코드 블록으로 제시하고 사용자가 직접 실행한다. (push 승인이 있어도 후속 머지는 별도 승인 대상)
 
+### 이 저장소 예외 — `main` 직접 커밋·푸시 (2026-12-19 합의)
+
+- 이 저장소(travel-chatbot-admin)는 1인이 운영하므로, **사용자가 그 대화에서 명시적으로 요청하면**
+  Claude 가 `main` 에 직접 커밋·푸시해도 된다. 요청이 없으면 위 기본 흐름(feature 브랜치 → PR)을 따른다.
+- 직접 커밋해도 품질 게이트는 그대로다: 커밋 전 `lint → type-check → test`, husky 훅 우회(`--no-verify`) 금지,
+  푸시 전 `git pull --ff-only` 로 최신화. force push 는 예외에 포함되지 않는다.
+
 ## 커밋
 
 - Conventional Commits + commitlint 강제(`rules/50`). 한 커밋 = 한 논리 변경.
