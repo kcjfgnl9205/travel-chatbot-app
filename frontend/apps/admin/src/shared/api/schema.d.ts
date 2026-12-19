@@ -4,14 +4,609 @@
  */
 
 export interface paths {
-  '/users': {
+  '/api/v1/kakao/router': {
     parameters: {
       query?: never
       header?: never
       path?: never
       cookie?: never
     }
-    get: operations['listUsers']
+    get?: never
+    put?: never
+    /**
+     * 가자고 라우터 (유일한 진입점)
+     * @description 오픈빌더 **폴백 블록**이 호출한다. 블록이 하나도 없으므로 봇을 멘션한 모든 발화가 여기로 온다.
+     *
+     *     **응답이 한 종류가 아니다.** AI 검색은 7~30초인데 카카오는 5초 안에 응답을 받아야 한다. 그래서 저장된 결과가 있을 때만 카드가 바로 나가고, 없으면 검색을 백그라운드로 돌린 뒤 콜백으로 밀어준다.
+     *
+     *     | 상황 | 응답 |
+     *     |---|---|
+     *     | 저장된 결과 있음 | `listCard` 5건 + 고지 말풍선 + 더보기 버튼 |
+     *     | 더보기 (`clientExtra.cache_key`) | 저장된 행에서 잘라 즉시. **AI 호출 0회** |
+     *     | 미스 + 콜백 켜짐 | `useCallback` → 잠시 뒤 callbackUrl 로 카드 POST |
+     *     | 미스 + 콜백 꺼짐 | "찾고 있어요". 다시 물으면 카드 |
+     *     | 다른 사람이 조회 중 | "먼저 찾고 있어요" |
+     *     | 여행 무관 / 의도 불명 | "이해하지 못했어요" + 도움말(`guide`) 버튼 |
+     *
+     *     ⚠️ **"잘못된 검색입니다" 같은 오류 문구를 쓰지 않는다.** 인사말·잡담까지 오류로 취급하면 단톡방이 딱딱해진다. 탓하지 않고 도움말 버튼으로 다음에 뭘 물을지를 준다.
+     *
+     *     ⚠️ **날짜·인원은 검색에 반영되지 않는다.** 캐시를 지역(항공권은 노선·왕복여부)으로만 가르기 때문이다. 대신 카드 아래 말풍선에 반영하지 않았다는 사실을 반드시 적는다.
+     *
+     *     ⚠️ **스웨거에서 Execute 하면 대개 "찾고 있어요" 가 나온다.** 실패가 아니라 정상이다 — 같은 요청을 한 번 더 보내면 카드가 나온다.
+     */
+    post: operations['RouterController_route']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/attractions': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 한 도시의 관광지를 노출 순서대로
+     * @description 카드에 나가는 것과 **같은 순서**다 (rank → 이름). 관리 화면의 목록이 곧 사용자가 보는 순서라야 순서를 고칠 때 결과를 예측할 수 있다.
+     */
+    get: operations['AttractionAdminController_list']
+    put?: never
+    /**
+     * 관광지 한 곳 등록
+     * @description 도시가 `places` 에 없으면 먼저 등록한다(사전에 있으면 0원, 없으면 모델 1회).
+     *
+     *     ⚠️ **같은 도시에 같은 이름은 두 번 안 들어간다.** DB 유니크 인덱스가 막는다 — 관리 화면에서 두 번 저장해도 카드에 같은 줄이 두 번 나가지 않는다.
+     */
+    post: operations['AttractionAdminController_create']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/attractions/stats': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 많이 눌린 관광지 순서대로
+     * @description **조인이 없다.** 노출·클릭이 `attractions` 행의 카운터라 이 테이블만 읽으면 된다 (0012). 예전에는 노출마다 `recommendation_items` 에 행이 쌓였고, 같은 관광지를 여러 사람이 봐도 같은 값이 계속 늘어나기만 했다.
+     *
+     *     ⚠️ **한 번도 안 나간 곳은 빠진다.** "안 눌리는 곳"(고칠 대상)과 "아직 안 나간 곳"(아닌 것)이 같은 줄로 보이면 안 된다.
+     *
+     *     ⚠️ **누적값이다.** 기간별로는 쪼개지지 않는다.
+     */
+    get: operations['AttractionAdminController_stats']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/attractions/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * 관광지 삭제
+     * @description ⚠️ **노출·클릭 카운터도 같이 사라진다.** 0012 부터 그 값이 이 행의 컬럼이라 행을 지우면 통계에서도 빠진다. 한동안 노출되던 곳이면 지우기 전에 `GET /stats` 로 확인해두는 편이 좋다.
+     *
+     *     지운 뒤 그 관광지의 `/a/{id}` 링크는 404 다 — 단톡방에 남은 옛 카드를 누르면 "없어진 관광지예요" 가 뜬다.
+     */
+    delete: operations['AttractionAdminController_remove']
+    options?: never
+    head?: never
+    /**
+     * 관광지 수정
+     * @description **준 칸만 고친다.** 안 준 칸은 그대로다.
+     *
+     *     ⚠️ `null` 은 "비움" 이라 다르다 — `area: null` 은 위치를 지우고, `area` 를 아예 안 주면 그대로 둔다.
+     */
+    patch: operations['AttractionAdminController_update']
+    trace?: never
+  }
+  '/api/v1/admin/attractions/reorder': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 한 도시의 노출 순서를 다시 매긴다
+     * @description 관리 화면의 드래그 정렬용이다. **배열 위치가 곧 rank 다**(0이 첫째).
+     *
+     *     한 도시의 목록을 통째로 보내는 것을 전제한다 — 일부만 보내면 보낸 것들이 앞으로 당겨지고 나머지 순서가 겹친다.
+     */
+    post: operations['AttractionAdminController_reorder']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/attractions/images': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 한 도시에서 사진이 빈 관광지를 위키미디어로 채운다
+     * @description **비어 있는 칸만 채운다** — 사람이 골라 넣은 사진은 건드리지 않는다.
+     *
+     *     한국어판 → 영어판 → 위키미디어 커먼즈 순으로 찾고, 찾은 문서 주소를 `image_source` 에 같이 남긴다. ⚠️ 위키미디어 사진은 대부분 저작자 표시가 필요한 라이선스라, 그 링크가 출처를 밝힐 유일한 단서다.
+     *
+     *     ⚠️ **전부 채워지지는 않는다.** 위키미디어에 사진이 없는 장소가 있다 — 지하상가·백화점처럼 관광지로 촬영된 적 없는 곳이 특히 그렇다. 카카오 listCard 는 이미지가 없는 줄을 사진 없이 그리므로 카드는 깨지지 않는다.
+     *
+     *     ⚠️ 느리다(빈 곳 하나당 최대 3회 조회). 관리 화면에서 도시 단위로 부른다.
+     */
+    post: operations['AttractionAdminController_fillImages']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/debug/parse': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 발화 해석만 (모델 1회) — 의도·지역·무시된 조건
+     * @description 라우터가 5초 예산 안에서 하는 일까지만 돌린다: 의도·지역 추출 + 지역 정규화.
+     *
+     *     검색은 하지 않으므로 싸고 빠르다. "왜 도움말이 나오지?" 를 가릴 때 먼저 여기를 본다 — `intent` 가 unknown 인지, `place` 를 못 뽑은 건지, 지역이 엉뚱하게 정규화된 건지가 갈린다.
+     */
+    post: operations['DebugController_parse']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/debug/search': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 전체 파이프라인 (동기) — 사용자가 실제로 보는 말풍선 그대로
+     * @description ```
+     *     발화 → 의도·지역 추출 → 지역 정규화 → AI 검색 → 카드 조립
+     *     ```
+     *
+     *     ⚠️ **라우터의 즉시 응답과는 다르다.** 캐시 미스면 거기서는 `useCallback` 만 나가고 이 카드는 잠시 뒤 **콜백으로** 배달된다 — 여기 나오는 건 그 콜백 본문이다.
+     *
+     *     ⚠️ 호출 한 번이 OpenAI 요금이다 (7~30초). 캐시를 읽지도 쓰지도 않는다.
+     *
+     *     `trace` 가 **왜 그 결과인지**를 말해준다 — `provider.searchCalls`(0 이면 모델이 웹 검색을 건너뛴 것), `provider.candidates`(1차가 모은 수), `provider.usableCandidates`(그중 2차에 넘긴 수), `provider.picks`(2차가 고른 수), `kept`(정규화를 통과해 카드까지 간 수), `candidates`(1차 원문). 고치는 곳이 전부 다르다. 예전에는 이게 서버 로그에만 있어서 로그를 못 보면 원인을 짚을 수 없었다.
+     *
+     *     ⚠️ **`candidates` 와 `usableCandidates` 가 크게 벌어지면 1차가 범인이다** — 프롬프트로 "예약 링크는 네 곳 중 하나" 라고 시켜도 아고다·부킹닷컴을 섞어 온다. 그 차이가 크면 2차·정규화를 아무리 봐도 소용없고, 1차 프롬프트나 허용 목록을 봐야 한다.
+     */
+    post: operations['DebugController_search']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/catalog/seed': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 씨앗 도시를 places 에 등록한다 (한 번만)
+     * @description `places` 는 원래 "쓰면서 자라는" 테이블이라 아무도 안 물은 도시는 행이 없다. **관리 화면에서 관광지를 넣으려면 도시 행이 먼저 있어야 해서** 사전에서 씨를 뿌린다.
+     *
+     *     **모델을 부르지 않는다** — 사전에 있는 도시는 표준명이 이미 있다.
+     *
+     *     ⚠️ `stored` 가 0 이면 DB 자격증명 문제다. `seeded` 는 메모리 폴백으로도 올라간다.
+     */
+    post: operations['CatalogController_seed']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/reset': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 무엇이 얼마나 지워지는지 미리 센다 (지우지 않는다)
+     * @description 지울 테이블과 남길 테이블의 **현재 행 수**를 돌려준다. `database` 가 POST 의 `confirm` 에 적어야 하는 값이다.
+     *
+     *     ⚠️ `COUNT(*)` 는 전체 훑기라 로그가 수백만 행이면 몇 초 걸린다.
+     */
+    get: operations['MaintenanceController_preview']
+    put?: never
+    /**
+     * 행동 로그와 캐시를 전부 비운다 — 되돌릴 수 없다
+     * @description `users` · `messages` · `recommendations` · `recommendation_items` · `affiliate_links` · `search_results` · `intent_cache` 를 비우고, 프로세스 안의 캐시도 같이 비운다.
+     *
+     *     **`places` · `place_aliases` · `attractions` 는 건드리지 않는다.** 지역·관광지는 쌓인 게 아니라 만든 것이라 다시 만드는 비용이 전혀 다르다 (관광지는 도시 116곳 × 최대 20곳을 일회성 작업으로 채운 결과다).
+     *
+     *     ⚠️ **이미 단톡방에 나간 카드의 링크가 죽는다.** `/r/{click_id}` 가 "링크가 만료되었어요" 페이지로 간다.
+     *
+     *     ⚠️ 중간에 실패하면 되돌리지 않고 **어디까지 비웠는지**를 500 본문에 담아 올린다. 같은 요청을 다시 보내면 이어서 비운다.
+     */
+    post: operations['MaintenanceController_reset']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/r/{clickId}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 클릭 추적 후 제휴 주소로 이동
+     * @description 카카오 listCard 줄 링크가 가리키는 곳. click_count 를 올리고 302 로 보낸다.
+     *     DB 왕복은 한 번이다 (register_click 함수가 조회·증가·재료 반환을 동시에 한다).
+     *
+     *     ⚠️ **커미션 링크를 여기서 만든다** (0015). 카드를 만들 때 줄마다 미리 변환하던 것을 옮겼다 — 눌리는 줄은 많아야 하나인데 전부 변환했고, 캐시가 빗나가면 카카오 5초 예산에서 2초를 먹었다. 변환이 `ADPICK_CLICK_TIMEOUT_SECONDS` 를 넘기면 원본 주소로 보낸다.
+     */
+    get: operations['RedirectController_redirect']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/a/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 관광지 클릭 추적 후 구글맵으로 이동
+     * @description 관광지 줄 링크가 가리키는 곳. `attractions.click_count` 를 올리고 302 로 보낸다.
+     *
+     *     ⚠️ **주소가 `/r/{clickId}` 와 달리 관광지별로 고정이다.** 호텔·항공권의 clickId 는 애드픽 subid 로 링크에 박혀서 노출마다 달라야 하지만, 관광지는 변환이 없어 그럴 이유가 없다. 그래서 단톡방에 오래 남은 카드의 링크도 안 죽는다.
+     *
+     *     DB 왕복은 한 번이다 (register_attraction_click 이 조회·증가·재료 반환을 동시에 한다).
+     */
+    get: operations['RedirectController_attraction']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/health': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 앱 생존 확인 (liveness)
+     * @description DB 를 건드리지 않는다. DB 가 잠깐 흔들렸다고 컨테이너가 재시작되면 안 되기 때문.
+     */
+    get: operations['HealthController_health']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/health/db': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * MySQL 실제 연결 진단
+     * @description 환경변수가 채워졌는지가 아니라 테이블마다 진짜 쿼리를 날려본다.
+     *     실패하면 원인별로 안내한다 (접속 불가 / 계정 거부 / 스키마 미적용).
+     */
+    get: operations['HealthController_healthDb']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/analytics/overview': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 기간 요약
+     * @description 발화 수·사용자 수·응답 종류별 수, 추천 카드 수와 캐시 적중률, 노출·클릭·CTR.
+     *
+     *     `results.emptyRate` 는 카드를 만들었는데 줄이 0이었던 비율이다. `messages.outcomes.not_understood` 와 함께 보면 "답을 못 준" 비율이 된다.
+     */
+    get: operations['AnalyticsController_overview']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/analytics/daily': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 일별 추이 (서울 날짜)
+     * @description **빈 날도 0 으로 채워서** 준다 — 그래프가 빠진 날을 건너뛰어 잇지 않도록.
+     */
+    get: operations['AnalyticsController_daily']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/analytics/messages': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 발화 목록 — 언제 무슨 말을 했고 무엇으로 답했나
+     * @description 최신순. 검색까지 간 발화는 `result` 에 추천 카드 요약(줄 수·캐시 여부·응답 시간·그 카드에서 나온 클릭 수)이 붙는다. 줄 하나하나는 `/messages/:id`.
+     *
+     *     `result` 가 null 인 search 는 카드가 안 나간 경우다 — 빈손, 남이 먼저 찾는 중, 검색 불가. 콜백으로 늦게 나간 카드는 나간 뒤에 붙는다.
+     */
+    get: operations['AnalyticsController_messages']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/analytics/messages/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 발화 한 건 — 나간 카드의 줄과 줄마다의 클릭
+     * @description `items[].url` 은 원본 주소다 (사용자에게는 /r/{clickId} 를 거쳐 제휴 링크로 간다).
+     */
+    get: operations['AnalyticsController_message']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/analytics/top/items': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 많이 눌린 항목 (호텔·항공권)
+     * @description 도메인·지역·이름으로 묶는다. 클릭 많은 순, 같으면 노출 많은 순.
+     *
+     *     `avgPosition` 이 크면 아래쪽 줄에서 눌린 것이다 — 같은 CTR 이면 더 끌린 항목이다.
+     */
+    get: operations['AnalyticsController_topItems']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/analytics/positions': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 카드 줄 위치별 CTR
+     * @description 0 이 첫 줄. 순서를 바꿀지 판단하는 근거다.
+     */
+    get: operations['AnalyticsController_positions']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/analytics/top/places': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 많이 검색한 지역
+     * @description 검색까지 간 발화만 센다.
+     */
+    get: operations['AnalyticsController_topPlaces']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/analytics/top/utterances': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 자주 나온 문장
+     * @description `outcome=not_understood` 를 걸면 **자주 못 알아들은 말**이다 — 인식 규칙을 고칠 목록이 된다. `ask_place` 는 지역 없이 물은 말이다.
+     */
+    get: operations['AnalyticsController_topUtterances']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/analytics/top/users': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 많이 말한 사용자
+     * @description `userKey` 는 카카오가 채널별로 주는 익명 키다 — 이름·전화번호는 받지도 저장하지도 않는다. `id` 를 `/messages?userId=` 에 넣으면 그 사람의 대화가 나온다.
+     */
+    get: operations['AnalyticsController_topUsers']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/auth/signup': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 가입 — 일반(user) 계정이 만들어진다
+     * @description 관리 API 를 쓰려면 DB 에서 role 을 admin 으로 바꿔야 한다:
+     *
+     *     `update accounts set role = 'admin' where email = '...';`
+     */
+    post: operations['AuthController_signup']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/auth/login': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 로그인 — 관리 API 에 쓸 토큰을 받는다
+     * @description 받은 `accessToken` 을 `Authorization: Bearer …` 로 붙인다. Swagger 에서는 오른쪽 위 **Authorize → access-token** 에 넣는다.
+     *
+     *     **일반(user) 계정도 로그인은 된다.** 관리 API 만 403 이다 — 화면이 "권한 없음" 을 보여줄 수 있게 `account.role` 을 같이 준다.
+     *
+     *     이메일이 없을 때와 비밀번호가 틀렸을 때 **같은 401** 이다. 가입 여부가 새지 않게.
+     */
+    post: operations['AuthController_login']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/auth/me': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 지금 로그인한 계정
+     * @description 화면을 새로 열었을 때 토큰이 아직 살아 있는지, 권한이 무엇인지 확인한다.
+     */
+    get: operations['AuthController_me']
     put?: never
     post?: never
     delete?: never
@@ -24,11 +619,553 @@ export interface paths {
 export type webhooks = Record<string, never>
 export interface components {
   schemas: {
-    User: {
+    AttractionDto: {
+      /** @example 12 */
+      id: number
+      /** @example 오사카성 */
+      name: string
+      /** @example 주오구 */
+      area: string | null
+      imageUrl: string | null
+      /** @description 노출 순서 (0이 첫째) */
+      rank: number
+      /**
+       * @description `ai` 면 모델이 채운 초안이다 — 검수 대상
+       * @enum {string}
+       */
+      source: 'manual' | 'ai'
+    }
+    AttractionListDto: {
+      /**
+       * @description 해석된 도시 이름
+       * @example 오사카
+       */
+      city: string
+      /** @description 카드에 나가는 순서 */
+      items: components['schemas']['AttractionDto'][]
+    }
+    AttractionStatsItemDto: {
       id: number
       name: string
-      /** Format: email */
+      area: string | null
+      /** @description 누적 노출 수 */
+      impressions: number
+      /** @description 누적 클릭 수 */
+      clicks: number
+      /** @description % */
+      ctr: number
+      lastClickedAt: string | null
+    }
+    AttractionStatsDto: {
+      /** @description 안 주면 null (전체) */
+      city: string | null
+      items: components['schemas']['AttractionStatsItemDto'][]
+    }
+    CreateAttractionBody: {
+      /**
+       * @description 관광지 이름. 등록할 때는 필수다
+       * @example 오사카성
+       */
+      name?: string
+      /**
+       * @description 도시 안에서의 위치. 카드 설명 한 줄이 이 값이다. ⚠️ 도시 이름을 다시 쓰지 않는다 — 사용자는 이미 그 도시를 물어봤다
+       * @example 주오구
+       */
+      area?: Record<string, never> | null
+      /**
+       * @description 영문·현지 공식명. **카드에는 안 나간다 — 사진을 찾는 데만 쓴다.** 위키미디어 커먼즈의 파일명은 거의 영문이라, 이 값이 없으면 사진을 거의 못 찾는다 (후쿠오카 실측: 없이 4/14, 있으면 11/14)
+       * @example Osaka Castle
+       */
+      nameEn?: Record<string, never> | null
+      /**
+       * @description 카드 썸네일. **https 여야 한다** — 카카오는 http 이미지를 그리지 않는다. 비워두면 POST /images 가 위키미디어에서 찾아 채운다
+       * @example https://example.com/osaka-castle.jpg
+       */
+      imageUrl?: Record<string, never> | null
+      /**
+       * @description 노출 순서(0이 첫째). 빼면 목록 맨 뒤로 간다
+       * @example 0
+       */
+      rank?: number
+      /**
+       * @description 도시 이름. 사전 표기·별칭·영문 슬러그 아무거나 된다 (오사카 / osaka / 오오사카). 사전에 없는 지명이면 모델이 정규화해 새로 등록한다
+       * @example 오사카
+       */
+      city: string
+    }
+    UpdateAttractionBody: {
+      /**
+       * @description 관광지 이름. 카드 제목에 그대로 나간다. PATCH 에서는 생략 가능
+       * @example 오사카성
+       */
+      name?: string
+      /**
+       * @description 도시 안에서의 위치. 카드 설명 한 줄이 이 값이다. ⚠️ 도시 이름을 다시 쓰지 않는다 — 사용자는 이미 그 도시를 물어봤다
+       * @example 주오구
+       */
+      area?: Record<string, never> | null
+      /**
+       * @description 영문·현지 공식명. **카드에는 안 나간다 — 사진을 찾는 데만 쓴다.** 위키미디어 커먼즈의 파일명은 거의 영문이라, 이 값이 없으면 사진을 거의 못 찾는다 (후쿠오카 실측: 없이 4/14, 있으면 11/14)
+       * @example Osaka Castle
+       */
+      nameEn?: Record<string, never> | null
+      /**
+       * @description 카드 썸네일. **https 여야 한다** — 카카오는 http 이미지를 그리지 않는다. 비워두면 POST /images 가 위키미디어에서 찾아 채운다
+       * @example https://example.com/osaka-castle.jpg
+       */
+      imageUrl?: Record<string, never> | null
+      /**
+       * @description 노출 순서(0이 첫째). 빼면 목록 맨 뒤로 간다
+       * @example 0
+       */
+      rank?: number
+    }
+    DeletedDto: {
+      /** @example 1 */
+      deleted: number
+    }
+    ReorderBody: {
+      /**
+       * @description 관광지 id 를 원하는 순서대로. 배열 위치가 곧 rank 다(0이 첫째). 목록에 없는 id 는 순서가 그대로 남는다
+       * @example [
+       *       12,
+       *       9,
+       *       31
+       *     ]
+       */
+      ids: number[]
+    }
+    MovedDto: {
+      /**
+       * @description 순서를 고친 행 수
+       * @example 12
+       */
+      moved: number
+    }
+    FillImagesDto: {
+      /** @example 오사카 */
+      city: string
+      /** @description 이번에 채운 수 */
+      filled: number
+      /** @description 찾지 못해 비어 있는 수 */
+      missing: number
+    }
+    ResetPreviewDto: {
+      /**
+       * @description POST 의 confirm 에 그대로 적을 값 (MYSQL_DATABASE)
+       * @example travel
+       */
+      database: string
+      /**
+       * @description 비울 테이블의 현재 행 수
+       * @example {
+       *       "messages": 120,
+       *       "users": 30
+       *     }
+       */
+      clears: {
+        [key: string]: number
+      }
+      /**
+       * @description 그대로 둘 테이블의 현재 행 수
+       * @example {
+       *       "places": 112,
+       *       "attractions": 2287
+       *     }
+       */
+      preserves: {
+        [key: string]: number
+      }
+      /** @description clears 의 합 */
+      total: number
+    }
+    ResetBody: {
+      /**
+       * @description `MYSQL_DATABASE` 값을 그대로 적는다. 다르면 **아무것도 지우지 않고** 400 이다. `GET /api/v1/admin/reset` 의 `database` 가 이 값이다
+       * @example travel
+       */
+      confirm: string
+    }
+    ResetResultDto: {
+      /**
+       * @description POST 의 confirm 에 그대로 적을 값 (MYSQL_DATABASE)
+       * @example travel
+       */
+      database: string
+      /**
+       * @description 비울 테이블의 현재 행 수
+       * @example {
+       *       "messages": 120,
+       *       "users": 30
+       *     }
+       */
+      clears: {
+        [key: string]: number
+      }
+      /**
+       * @description 그대로 둘 테이블의 현재 행 수
+       * @example {
+       *       "places": 112,
+       *       "attractions": 2287
+       *     }
+       */
+      preserves: {
+        [key: string]: number
+      }
+      /** @description clears 의 합 */
+      total: number
+      /** @description 실제로 지운 행 수 */
+      cleared: {
+        [key: string]: number
+      }
+      /** @description 프로세스 안의 캐시도 비웠나. 항상 true */
+      memoryCleared: boolean
+      elapsedMs: number
+    }
+    PeriodDto: {
+      /**
+       * @description 서울 날짜 (포함)
+       * @example 2026-12-13
+       */
+      from: string
+      /**
+       * @description 서울 날짜 (포함)
+       * @example 2026-12-19
+       */
+      to: string
+    }
+    OverviewMessagesDto: {
+      /** @description 발화 수 */
+      total: number
+      /** @description 발화한 사람 수 (중복 제거) */
+      users: number
+      /** @description 기간 안에 처음 본 사람 수 */
+      newUsers: number
+      /**
+       * @description 응답 종류별 발화 수. 키: search · fix_dates · route_problem · more · ask_place · ask_city · usage_guide · not_understood (0 인 키는 빠진다)
+       * @example {
+       *       "search": 120,
+       *       "not_understood": 14,
+       *       "ask_place": 9
+       *     }
+       */
+      outcomes: {
+        [key: string]: number
+      }
+      /**
+       * @description 도메인별 발화 수. 키: hotel · flight · attraction · none(검색까지 안 간 발화)
+       * @example {
+       *       "hotel": 80,
+       *       "flight": 30,
+       *       "attraction": 10,
+       *       "none": 23
+       *     }
+       */
+      domains: {
+        [key: string]: number
+      }
+    }
+    OverviewResultsDto: {
+      /** @description 나간 추천 카드 수 */
+      recommendations: number
+      /** @description 줄이 1개 이상인 카드 수 */
+      withItems: number
+      /**
+       * @description 줄이 0개였던 카드 비율 (%)
+       * @example 3.2
+       */
+      emptyRate: number
+      /**
+       * @description 저장된 결과로 바로 나간 비율 (%)
+       * @example 71.5
+       */
+      cacheHitRate: number
+      /** @description 평균 응답 시간 (ms). 카드가 없으면 null */
+      avgLatencyMs: number | null
+    }
+    OverviewClicksDto: {
+      /** @description 노출된 줄 수 (호텔·항공권) */
+      impressions: number
+      /** @description 클릭 수 (같은 줄을 여러 번 누르면 여러 번) */
+      clicks: number
+      /** @description 한 번 이상 눌린 줄 수 */
+      clickedItems: number
+      /**
+       * @description clicks / impressions (%)
+       * @example 4.8
+       */
+      ctr: number
+    }
+    OverviewDto: {
+      period: components['schemas']['PeriodDto']
+      messages: components['schemas']['OverviewMessagesDto']
+      results: components['schemas']['OverviewResultsDto']
+      clicks: components['schemas']['OverviewClicksDto']
+    }
+    DailyRowDto: {
+      /**
+       * @description 서울 날짜
+       * @example 2026-12-19
+       */
+      day: string
+      messages: number
+      /** @description 발화한 사람 수 */
+      users: number
+      /** @description 그날 처음 본 사람 수 */
+      newUsers: number
+      /** @description 못 알아들은 발화 수 */
+      notUnderstood: number
+      /** @description 나간 추천 카드 수 (관광지 포함) */
+      recommendations: number
+      /** @description 노출된 줄 수 (호텔·항공권) */
+      impressions: number
+      /** @description 그날 노출된 줄에서 나온 클릭 수 */
+      clicks: number
+      /** @description % */
+      ctr: number
+    }
+    DailyDto: {
+      period: components['schemas']['PeriodDto']
+      /** @description 기간의 모든 날. 빈 날도 0 으로 들어 있다 */
+      days: components['schemas']['DailyRowDto'][]
+    }
+    MessageResultDto: {
+      recommendationId: string
+      /** @description 결과를 만든 쪽 (openai · link · db …) */
+      provider: string | null
+      /** @description 카드의 줄 수 */
+      itemCount: number
+      /** @description 저장된 결과로 바로 나갔나 */
+      cacheHit: boolean
+      latencyMs: number | null
+      /** @description 이 카드에서 나온 클릭 수 */
+      clicks: number
+    }
+    MessageDto: {
+      id: string
+      /** @description users.id. `/messages?userId=` 에 넣는 값 */
+      userId: string | null
+      /** @example 2026-12-19T03:21:07.120Z */
+      createdAt: string
+      /** @description 발화 원문. 멘션만 온 경우 빈 문자열 */
+      utterance: string
+      /** @enum {string} */
+      domain: 'hotel' | 'flight' | 'attraction' | 'none'
+      /** @enum {string} */
+      outcome:
+        | 'search'
+        | 'fix_dates'
+        | 'route_problem'
+        | 'more'
+        | 'ask_place'
+        | 'ask_city'
+        | 'usage_guide'
+        | 'not_understood'
+      /**
+       * @description 알아들은 지역의 slug
+       * @example osaka
+       */
+      place: string | null
+      /** @description 나간 추천 카드 요약. 검색이 아니거나, 검색인데 카드가 안 나갔으면(빈손·남이 찾는 중) null */
+      result: components['schemas']['MessageResultDto'] | null
+    }
+    MessageListDto: {
+      period: components['schemas']['PeriodDto']
+      /** @description 필터에 맞는 전체 수 (페이지와 무관) */
+      total: number
+      limit: number
+      offset: number
+      /** @description 최신순 */
+      items: components['schemas']['MessageDto'][]
+    }
+    MessageItemDto: {
+      /** @description 0 이 첫 줄 */
+      position: number
+      name: string
+      /** @description 호텔 1박가 / 항공권 총액 (원) */
+      price: number | null
+      /** @example agoda */
+      merchant: string | null
+      /** @description 원본 주소. 사용자는 /r/{clickId} → 제휴 링크로 갔다 */
+      url: string
+      clicks: number
+      firstClickedAt: string | null
+      lastClickedAt: string | null
+    }
+    MessageRecommendationDto: {
+      id: string
+      domain: string
+      place: string | null
+      provider: string
+      itemCount: number
+      cacheHit: boolean
+      latencyMs: number | null
+      createdAt: string
+      /** @description 관광지는 줄을 남기지 않아 빈 배열이다 */
+      items: components['schemas']['MessageItemDto'][]
+    }
+    MessageDetailDto: {
+      id: string
+      /** @description users.id. `/messages?userId=` 에 넣는 값 */
+      userId: string | null
+      /** @example 2026-12-19T03:21:07.120Z */
+      createdAt: string
+      /** @description 발화 원문. 멘션만 온 경우 빈 문자열 */
+      utterance: string
+      /** @enum {string} */
+      domain: 'hotel' | 'flight' | 'attraction' | 'none'
+      /** @enum {string} */
+      outcome:
+        | 'search'
+        | 'fix_dates'
+        | 'route_problem'
+        | 'more'
+        | 'ask_place'
+        | 'ask_city'
+        | 'usage_guide'
+        | 'not_understood'
+      /**
+       * @description 알아들은 지역의 slug
+       * @example osaka
+       */
+      place: string | null
+      /** @description 나간 추천 카드 요약. 검색이 아니거나, 검색인데 카드가 안 나갔으면(빈손·남이 찾는 중) null */
+      result: components['schemas']['MessageResultDto'] | null
+      /** @description 카카오 채널별 익명 키 */
+      userKey: string | null
+      recommendations: components['schemas']['MessageRecommendationDto'][]
+    }
+    TopItemDto: {
+      /** @enum {string|null} */
+      domain: 'hotel' | 'flight' | null
+      /** @description 지역 slug */
+      place: string | null
+      name: string
+      merchant: string | null
+      impressions: number
+      clicks: number
+      /** @description % */
+      ctr: number
+      /**
+       * @description 노출된 평균 줄 위치 (0 이 첫 줄)
+       * @example 1.4
+       */
+      avgPosition: number
+      lastClickedAt: string | null
+    }
+    TopItemsDto: {
+      period: components['schemas']['PeriodDto']
+      items: components['schemas']['TopItemDto'][]
+    }
+    PositionDto: {
+      /** @description 0 이 첫 줄 */
+      position: number
+      impressions: number
+      clicks: number
+      /** @description % */
+      ctr: number
+    }
+    PositionsDto: {
+      period: components['schemas']['PeriodDto']
+      items: components['schemas']['PositionDto'][]
+    }
+    TopPlaceDto: {
+      /** @enum {string} */
+      domain: 'hotel' | 'flight' | 'attraction'
+      /** @example osaka */
+      slug: string
+      /**
+       * @description 이름. 사전에 없으면 slug 그대로
+       * @example 오사카
+       */
+      name: string
+      searches: number
+      users: number
+    }
+    TopPlacesDto: {
+      period: components['schemas']['PeriodDto']
+      items: components['schemas']['TopPlaceDto'][]
+    }
+    TopUtteranceDto: {
+      utterance: string
+      /** @enum {string} */
+      outcome:
+        | 'search'
+        | 'fix_dates'
+        | 'route_problem'
+        | 'more'
+        | 'ask_place'
+        | 'ask_city'
+        | 'usage_guide'
+        | 'not_understood'
+      count: number
+      users: number
+      lastAt: string
+    }
+    TopUtterancesDto: {
+      period: components['schemas']['PeriodDto']
+      items: components['schemas']['TopUtteranceDto'][]
+    }
+    TopUserDto: {
+      /** @description users.id */
+      id: string
+      /** @description 카카오 채널별 익명 키 */
+      userKey: string | null
+      messages: number
+      firstSeenAt: string | null
+      lastAt: string
+    }
+    TopUsersDto: {
+      period: components['schemas']['PeriodDto']
+      items: components['schemas']['TopUserDto'][]
+    }
+    SignupBody: {
+      /**
+       * @description 소문자로 바꿔 저장한다
+       * @example admin@example.com
+       */
       email: string
+      /**
+       * @description 8~200자
+       * @example correct horse battery
+       */
+      password: string
+    }
+    AccountDto: {
+      id: string
+      email: string
+      /**
+       * @description 관리 API 는 admin 만 쓴다. 가입하면 user 이고, admin 으로 올리는 건 DB 에서 한다
+       * @enum {string}
+       */
+      role: 'user' | 'admin'
+      createdAt: string
+      lastLoginAt: string | null
+    }
+    LoginBody: {
+      /**
+       * @description 소문자로 바꿔 저장한다
+       * @example admin@example.com
+       */
+      email: string
+      /**
+       * @description 8~200자
+       * @example correct horse battery
+       */
+      password: string
+    }
+    LoginDto: {
+      /** @description `Authorization: Bearer <이 값>` 으로 관리 API 를 부른다 */
+      accessToken: string
+      /** @example Bearer */
+      tokenType: string
+      /**
+       * @description 남은 수명 (초)
+       * @example 43200
+       */
+      expiresIn: number
+      /** @description role 이 user 면 관리 API 는 403 이다 */
+      account: components['schemas']['AccountDto']
     }
   }
   responses: never
@@ -39,7 +1176,261 @@ export interface components {
 }
 export type $defs = Record<string, never>
 export interface operations {
-  listUsers: {
+  RouterController_route: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description KAKAO_SKILL_TOKEN 을 설정한 경우에만 검증한다. 로컬(.env 비어 있음)에서는 비워두면 된다. */
+        'X-Skill-Token'?: string
+      }
+      path?: never
+      cookie?: never
+    }
+    /** @description 오픈빌더 스킬 페이로드 */
+    requestBody: {
+      content: {
+        'application/json': string
+      }
+    }
+    responses: {
+      /** @description 상황에 따라 다섯 중 하나 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+    }
+  }
+  AttractionAdminController_list: {
+    parameters: {
+      query: {
+        /** @description 도시 이름·별칭·슬러그 */
+        city: string
+        /** @description `ai` 만 넘기면 **모델이 채운 것만** 본다. 검수 화면이 쓰는 필터다 — 모델은 폐관한 곳을 그럴듯하게 섞으므로 가끔 훑어야 한다 */
+        source?: 'manual' | 'ai'
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AttractionListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AttractionAdminController_create: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateAttractionBody']
+      }
+    }
+    responses: {
+      /** @description 등록된 관광지 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AttractionDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AttractionAdminController_stats: {
+    parameters: {
+      query?: {
+        /** @description 도시 이름·별칭·슬러그. 안 주면 전체에서 뽑는다 */
+        city?: string
+        /** @description 기본 20, 최대 100 */
+        limit?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AttractionStatsDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AttractionAdminController_remove: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DeletedDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AttractionAdminController_update: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateAttractionBody']
+      }
+    }
+    responses: {
+      /** @description 고친 뒤의 관광지 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AttractionDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AttractionAdminController_reorder: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReorderBody']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MovedDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AttractionAdminController_fillImages: {
     parameters: {
       query?: never
       header?: never
@@ -48,14 +1439,837 @@ export interface operations {
     }
     requestBody?: never
     responses: {
-      /** @description List of users */
+      /** @description 채운 수와 못 채운 수 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FillImagesDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  DebugController_parse: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description DEBUG_TOKEN 을 설정한 경우 필수. 비어 있으면 이 경로는 404 다. */
+        'X-Debug-Token'?: string
+        'x-debug-token': string
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          utterance?: string
+        }
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  DebugController_search: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description DEBUG_TOKEN 을 설정한 경우 필수. 비어 있으면 이 경로는 404 다. */
+        'X-Debug-Token'?: string
+        'x-debug-token': string
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          utterance?: string
+        }
+      }
+    }
+    responses: {
+      /** @description 검색 결과 + 실제 카드 JSON */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  CatalogController_seed: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description DEBUG_TOKEN 을 설정한 경우 필수. 비어 있으면 이 경로는 404 다. */
+        'X-Debug-Token'?: string
+        'x-debug-token': string
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 등록을 시도한 수와 DB 에 실제로 있는 도시 수 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  MaintenanceController_preview: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 테이블별 현재 행 수 */
       200: {
         headers: {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['User'][]
+          'application/json': components['schemas']['ResetPreviewDto']
         }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  MaintenanceController_reset: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ResetBody']
+      }
+    }
+    responses: {
+      /** @description 지운 행 수와 그대로 둔 테이블의 행 수 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResetResultDto']
+        }
+      }
+      /** @description confirm 이 DB 이름과 다르다 — 아무것도 지우지 않았다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 에 접속할 수 없다 — 아무것도 지우지 않았다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  RedirectController_redirect: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 추천 응답 시 호텔마다 발급된 12자 키 */
+        clickId: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 애드픽 커미션 링크로 이동 */
+      302: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없거나 만료된 clickId */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  RedirectController_attraction: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description attractions.id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 구글맵 검색 주소로 이동 */
+      302: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없거나 지워진 관광지 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  HealthController_health: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  HealthController_healthDb: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 전 테이블 정상 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 미설정 · 키 거부 · 테이블 없음 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AnalyticsController_overview: {
+    parameters: {
+      query?: {
+        /** @description 서울 날짜 (포함). 기본: to 의 6일 전 */
+        from?: string
+        /** @description 서울 날짜 (포함). 기본: 오늘 */
+        to?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OverviewDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 (0 으로 그리지 말 것) */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AnalyticsController_daily: {
+    parameters: {
+      query?: {
+        /** @description 서울 날짜 (포함). 기본: to 의 6일 전 */
+        from?: string
+        /** @description 서울 날짜 (포함). 기본: 오늘 */
+        to?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DailyDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 (0 으로 그리지 말 것) */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AnalyticsController_messages: {
+    parameters: {
+      query?: {
+        /** @description 서울 날짜 (포함). 기본: to 의 6일 전 */
+        from?: string
+        /** @description 서울 날짜 (포함). 기본: 오늘 */
+        to?: string
+        outcome?:
+          | 'search'
+          | 'fix_dates'
+          | 'route_problem'
+          | 'more'
+          | 'ask_place'
+          | 'ask_city'
+          | 'usage_guide'
+          | 'not_understood'
+        domain?: 'hotel' | 'flight' | 'attraction' | 'none'
+        /** @description 발화에 들어간 글자 */
+        q?: string
+        /** @description 한 사람의 발화만 (users.id) */
+        userId?: string
+        /** @description 기본 50, 최대 200 */
+        limit?: string
+        /** @description 기본 0 */
+        offset?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MessageListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 (0 으로 그리지 말 것) */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AnalyticsController_message: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description messages.id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MessageDetailDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 발화 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 (0 으로 그리지 말 것) */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AnalyticsController_topItems: {
+    parameters: {
+      query?: {
+        /** @description 서울 날짜 (포함). 기본: to 의 6일 전 */
+        from?: string
+        /** @description 서울 날짜 (포함). 기본: 오늘 */
+        to?: string
+        domain?: 'hotel' | 'flight'
+        /** @description 기본 20, 최대 100 */
+        limit?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TopItemsDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 (0 으로 그리지 말 것) */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AnalyticsController_positions: {
+    parameters: {
+      query?: {
+        /** @description 서울 날짜 (포함). 기본: to 의 6일 전 */
+        from?: string
+        /** @description 서울 날짜 (포함). 기본: 오늘 */
+        to?: string
+        domain?: 'hotel' | 'flight'
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PositionsDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 (0 으로 그리지 말 것) */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AnalyticsController_topPlaces: {
+    parameters: {
+      query?: {
+        /** @description 서울 날짜 (포함). 기본: to 의 6일 전 */
+        from?: string
+        /** @description 서울 날짜 (포함). 기본: 오늘 */
+        to?: string
+        domain?: 'hotel' | 'flight' | 'attraction'
+        /** @description 기본 20, 최대 100 */
+        limit?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TopPlacesDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 (0 으로 그리지 말 것) */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AnalyticsController_topUtterances: {
+    parameters: {
+      query?: {
+        /** @description 서울 날짜 (포함). 기본: to 의 6일 전 */
+        from?: string
+        /** @description 서울 날짜 (포함). 기본: 오늘 */
+        to?: string
+        outcome?:
+          | 'search'
+          | 'fix_dates'
+          | 'route_problem'
+          | 'more'
+          | 'ask_place'
+          | 'ask_city'
+          | 'usage_guide'
+          | 'not_understood'
+        /** @description 기본 30, 최대 200 */
+        limit?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TopUtterancesDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 (0 으로 그리지 말 것) */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AnalyticsController_topUsers: {
+    parameters: {
+      query?: {
+        /** @description 서울 날짜 (포함). 기본: to 의 6일 전 */
+        from?: string
+        /** @description 서울 날짜 (포함). 기본: 오늘 */
+        to?: string
+        /** @description 기본 20, 최대 100 */
+        limit?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TopUsersDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 (0 으로 그리지 말 것) */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AuthController_signup: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SignupBody']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AccountDto']
+        }
+      }
+      /** @description 이미 가입한 이메일 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 같은 곳에서 가입을 너무 많이 시도했다 */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AuthController_login: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LoginBody']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['LoginDto']
+        }
+      }
+      /** @description 이메일이나 비밀번호가 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 실패가 너무 많다. 잠시 뒤에 다시 한다 */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AuthController_me: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AccountDto']
+        }
+      }
+      /** @description 토큰이 없거나 틀렸거나 만료됐다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
     }
   }

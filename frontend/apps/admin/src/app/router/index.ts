@@ -1,8 +1,12 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
+import { attractionsRoute } from '@/pages/attractions'
+import { clickPositionsRoute } from '@/pages/click-positions'
 import { dashboardHomeRoute } from '@/pages/dashboard-home'
 import { loginRoute } from '@/pages/login'
-import { usersRoute } from '@/pages/user-management'
+import { messageDetailRoute } from '@/pages/message-detail'
+import { messageLogRoute } from '@/pages/message-log'
+import { rankingsRoute } from '@/pages/rankings'
 import { AppRoute, AppRouteName } from '@/shared/config/routes'
 import { useAuthStore } from '@/shared/stores'
 import { AdminLayout } from '@/widgets/admin-layout'
@@ -20,7 +24,14 @@ const routes: RouteRecordRaw[] = [
     component: AdminLayout,
     // `title` 은 첫 크럼이다. 자식과 경로(`/`)가 같으면 접힌다.
     meta: { requiresAuth: true, title: '홈' },
-    children: [dashboardHomeRoute, usersRoute],
+    children: [
+      dashboardHomeRoute,
+      messageLogRoute,
+      messageDetailRoute,
+      rankingsRoute,
+      clickPositionsRoute,
+      attractionsRoute,
+    ],
   },
 ]
 

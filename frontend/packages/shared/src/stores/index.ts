@@ -1,1 +1,1 @@
-export { useAuthStore, type AuthUser } from './useAuthStore'
+export { useAuthStore, type AuthSession, type AuthUser } from './useAuthStore'

@@ -14,6 +14,10 @@ export { Accordion, AccordionItem } from './components/Accordion'
 export { Pagination } from './components/Pagination'
 export { Tabs, type TabItem } from './components/Tabs'
 export { Toaster } from './components/Toast'
+export { Card } from './components/Card'
+export { DataTable, type DataTableColumn } from './components/DataTable'
+export { AsyncContent } from './components/AsyncContent'
+export { BarList, type BarListItem } from './components/BarList'
 
 // 컴포저블 (앱 공용 — 공통 컴포저블은 여기 한 곳에 모은다)
 export { useToggle, type UseToggleReturn } from './composables/useToggle'

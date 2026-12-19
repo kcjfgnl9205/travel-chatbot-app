@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
 
+import ChartBarIcon from '@/shared/assets/icons/chart-bar.svg?component'
+import ChatIcon from '@/shared/assets/icons/chat.svg?component'
 import HomeIcon from '@/shared/assets/icons/home.svg?component'
-import UsersIcon from '@/shared/assets/icons/users.svg?component'
+import MapPinIcon from '@/shared/assets/icons/map-pin.svg?component'
+import QueueListIcon from '@/shared/assets/icons/queue-list.svg?component'
 import { AppRoute } from '@/shared/config/routes'
 import { Accordion, AccordionItem } from '@/shared/ui'
 
@@ -30,8 +33,11 @@ interface NavItem {
 // 메뉴는 여기에 추가한다. 자식이 없으면 그냥 링크로, 자식이 있으면 펼쳐서
 // 하위 페이지를 고르는 아코디언으로 렌더된다.
 const navItems: NavItem[] = [
-  { label: '홈', to: AppRoute.Dashboard, icon: HomeIcon },
-  { label: '유저 관리', to: AppRoute.Users, icon: UsersIcon },
+  { label: '대시보드', to: AppRoute.Dashboard, icon: HomeIcon },
+  { label: '대화 로그', to: AppRoute.Messages, icon: ChatIcon },
+  { label: '인기 순위', to: AppRoute.Rankings, icon: ChartBarIcon },
+  { label: '줄 위치별 CTR', to: AppRoute.Positions, icon: QueueListIcon },
+  { label: '관광지', to: AppRoute.Attractions, icon: MapPinIcon },
   // 부모 항목 예시 — 하위 페이지가 생기면 주석을 풀고 위에 아이콘도 임포트한다:
   // {
   //   label: '설정',
@@ -47,14 +53,14 @@ const emit = defineEmits<{ navigate: [] }>()
 
 // 아이콘이 `currentColor` 를 상속하므로 아래 활성 색이 아이콘 색까지 바꾼다.
 const linkClass =
-  'relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:outline-none'
+  'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-500 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:outline-none'
 const linkActiveClass =
-  "bg-emerald-50 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-700 before:absolute before:inset-y-1.5 before:left-0 before:w-1 before:rounded-full before:bg-emerald-600 before:content-['']"
+  'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/10 ring-inset hover:bg-emerald-50 hover:text-emerald-700'
 </script>
 
 <template>
   <nav class="flex flex-col gap-1" aria-label="주요 메뉴">
-    <p class="px-3 pb-1 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">메뉴</p>
+    <p class="px-3 pb-2 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">메뉴</p>
 
     <template v-for="item in navItems" :key="item.label">
       <!-- 리프: 자식 없음 → 바로 링크 -->
@@ -62,6 +68,7 @@ const linkActiveClass =
         v-if="!item.children"
         :to="item.to!"
         :class="linkClass"
+        :active-class="item.to === AppRoute.Dashboard ? '' : linkActiveClass"
         :exact-active-class="linkActiveClass"
         @click="emit('navigate')"
       >
