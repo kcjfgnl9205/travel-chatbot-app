@@ -190,7 +190,7 @@ suite('관리 통계 (MySQL 통합)', () => {
 
   it('발화 한 건 — 줄과 줄마다의 클릭', async () => {
     const res = await controller.message('m1');
-    expect(res.userKey).toBe('key-1');
+    expect(res.userKey).toBe('key-1…'); // 앞 6글자만 (짧은 테스트 키라 전부)
     expect(res.recommendations).toHaveLength(1);
     expect(res.recommendations[0].items.map((i) => [i.position, i.name, i.clicks])).toEqual([
       [0, '호텔A', 3],

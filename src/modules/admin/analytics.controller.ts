@@ -22,6 +22,7 @@ import {
 
 import { AdminTokenGuard } from '../../common/guards/admin-token.guard';
 import { Paginated, pageOf, paginationOf } from '../../common/pagination';
+import { maskUserKey } from '../../common/user-key';
 import { Period, need, oneOf, rangeOf, ratio } from '../../common/admin-query';
 import {
   AnalyticsRepository,
@@ -212,7 +213,7 @@ export class AnalyticsController {
     const { message, recs, items } = need(data);
     return {
       ...toMessage(message),
-      userKey: message.user_key,
+      userKey: maskUserKey(message.user_key),
       recommendations: recs.map((r) => ({
         id: r.id,
         domain: r.domain,
@@ -374,7 +375,7 @@ export class AnalyticsController {
   @ApiOperation({
     summary: '많이 말한 사용자',
     description:
-      '`userKey` 는 카카오가 채널별로 주는 익명 키다 — 이름·전화번호는 받지도 저장하지도 않는다. ' +
+      '`userKey` 는 카카오가 채널별로 주는 익명 키의 **앞 6글자**다 — 이름·전화번호는 받지도 저장하지도 않는다. ' +
       '`id` 를 `/messages?userId=` 에 넣으면 그 사람의 대화가 나온다.',
   })
   @Paginated()
@@ -392,7 +393,7 @@ export class AnalyticsController {
       pagination: paginationOf(slice, data.total),
       items: data.rows.map((r) => ({
         id: r.user_id,
-        userKey: r.user_key,
+        userKey: maskUserKey(r.user_key),
         messages: r.messages,
         firstSeenAt: r.first_seen_at,
         lastAt: r.last_at,

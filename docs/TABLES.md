@@ -72,7 +72,8 @@ erDiagram
 | `id` | UUID. 다른 테이블이 이 값으로 사람을 가리킨다 |
 | `kakao_user_key` | 카카오 `botUserKey`. 유일하다 |
 | `first_seen_at` | 처음 본 시각 |
-| `last_seen_at` · `message_count` | ⚠️ **지금 코드가 갱신하지 않는다.** 항상 처음 값(가입 시각·0)이다. 사람별 발화 수는 `messages`를 세어야 한다 |
+| `last_seen_at` | 마지막으로 말을 건 시각. 메시지가 기록될 때마다 갱신한다 |
+| `message_count` | 보낸 메시지 수 = 그 사람의 `messages` 줄 수. 메시지가 기록될 때마다 1 오른다. 0007 이전 값은 그때 남아 있던 `messages`로 다시 셌다 — 그 전에 비운 발화는 빠져 있다 |
 
 ### `messages` — 사용자가 한 말
 
@@ -272,3 +273,4 @@ update accounts set role = 'admin' where email = 'someone@example.com';
 | `0004_accounts.sql` | `accounts` (관리 화면 로그인) |
 | `0005_attraction_daily.sql` | `attraction_daily` (관광지 기간 통계) |
 | `0006_places_country_backfill.sql` | 도시 사전 기준으로 `places.country_code`의 빈 칸 채우기 |
+| `0007_users_activity_backfill.sql` | `users.last_seen_at` · `message_count`를 `messages`로 다시 세어 채우기 |

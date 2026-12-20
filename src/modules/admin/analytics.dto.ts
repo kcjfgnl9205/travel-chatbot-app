@@ -192,7 +192,7 @@ export class MessageRecommendationDto {
 }
 
 export class MessageDetailDto extends MessageDto {
-  @ApiProperty({ description: '카카오 채널별 익명 키', nullable: true, type: String })
+  @ApiProperty({ description: '카카오 채널별 익명 키의 앞 6글자 + … (전체 키는 내보내지 않는다)', nullable: true, type: String, example: 'a1B2c3…' })
   userKey!: string | null;
 
   @ApiProperty({ type: [MessageRecommendationDto] })
@@ -260,7 +260,7 @@ export class TopUtterancesDto {
 
 export class TopUserDto {
   @ApiProperty({ description: 'users.id' }) id!: string;
-  @ApiProperty({ description: '카카오 채널별 익명 키', nullable: true, type: String }) userKey!: string | null;
+  @ApiProperty({ description: '카카오 채널별 익명 키의 앞 6글자 + … (전체 키는 내보내지 않는다)', nullable: true, type: String, example: 'a1B2c3…' }) userKey!: string | null;
   @ApiProperty() messages!: number;
   @ApiProperty({ nullable: true, type: String }) firstSeenAt!: string | null;
   @ApiProperty() lastAt!: string;

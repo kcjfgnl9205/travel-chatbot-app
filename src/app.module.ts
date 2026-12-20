@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { AnalyticsModule } from './modules/admin/analytics.module';
 import { PlacesAdminModule } from './modules/admin/places-admin.module';
+import { UsersAdminModule } from './modules/admin/users-admin.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { AppConfigModule } from './config/config.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
@@ -30,6 +31,7 @@ import { RedirectModule } from './modules/redirect/redirect.module';
     HealthModule,
     AnalyticsModule,
     PlacesAdminModule,
+    UsersAdminModule,
     AuthModule,
   ],
 })

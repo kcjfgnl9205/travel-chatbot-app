@@ -188,6 +188,120 @@ suite('MySQL 레포지토리 (통합)', () => {
     expect(Math.abs(at - before)).toBeLessThan(5_000);
   });
 
+  it('메시지가 기록될 때마다 그 사람의 last_seen_at · message_count 가 오른다', async () => {
+    users.clearMemory();
+    const user = await users.getOrCreate('active-user');
+    expect(user?.message_count).toBe(0);
+
+    const before = Date.now();
+    await messages.log({ userId: user!.id, domain: 'none', utterance: '안녕', outcome: 'usage_guide' });
+    await messages.log({ userId: user!.id, domain: 'hotel', utterance: '오사카 호텔' });
+    // 사용자 없는 메시지는 아무도 올리지 않는다.
+    await messages.log({ userId: null, domain: 'none', utterance: '익명' });
+
+    const [rows]: any = await db
+      .getPool()!
+      .query('SELECT first_seen_at, last_seen_at, message_count FROM users WHERE id = ?', [user!.id]);
+    expect(rows[0].message_count).toBe(2);
+    expect(Math.abs(new Date(rows[0].last_seen_at).getTime() - before)).toBeLessThan(5_000);
+    expect(new Date(rows[0].last_seen_at).getTime()).toBeGreaterThanOrEqual(
+      new Date(rows[0].first_seen_at).getTime(),
+    );
+  });
+
+  /**
+   * 0007 — 갱신이 없던 시절의 행(가입 시각·0)을 messages 로 다시 센다.
+   * 두 번 돌려도 같아야 한다(배포가 중간에 끊겨 다시 돌 수 있다).
+   */
+  it('0007: message_count · last_seen_at 을 messages 로 다시 세고, 메시지 없는 사람은 그대로 둔다', async () => {
+    const pool = db.getPool()!;
+    await pool.query(
+      `INSERT INTO users (id, kakao_user_key, first_seen_at, last_seen_at, message_count) VALUES
+        ('00000000-0000-0000-0000-000000000701', 'old-talker', '2026-10-01 00:00:00', '2026-10-01 00:00:00', 0),
+        ('00000000-0000-0000-0000-000000000702', 'old-silent', '2026-10-02 00:00:00', '2026-10-02 00:00:00', 0)`,
+    );
+    await pool.query(
+      `INSERT INTO messages (id, user_id, domain, utterance, created_at) VALUES
+        (UUID(), '00000000-0000-0000-0000-000000000701', 'hotel', 'a', '2026-10-01 01:00:00'),
+        (UUID(), '00000000-0000-0000-0000-000000000701', 'hotel', 'b', '2026-11-05 09:30:00'),
+        (UUID(), '00000000-0000-0000-0000-000000000701', 'none',  'c', '2026-10-20 00:00:00')`,
+    );
+
+    const sql = readFileSync(join(__dirname, '../db/mysql/0007_users_activity_backfill.sql'), 'utf8');
+    for (let round = 0; round < 2; round++) {
+      for (const statement of splitStatements(sql)) await pool.query(statement);
+    }
+
+    const [rows]: any = await pool.query(
+      `SELECT kakao_user_key, message_count,
+              DATE_FORMAT(last_seen_at, '%Y-%m-%d %H:%i:%s') AS last_seen
+         FROM users WHERE kakao_user_key IN ('old-talker', 'old-silent') ORDER BY kakao_user_key`,
+    );
+    expect(rows.map((r: any) => [r.kakao_user_key, r.message_count, r.last_seen])).toEqual([
+      ['old-silent', 0, '2026-10-02 00:00:00'],
+      ['old-talker', 3, '2026-11-05 09:30:00'],
+    ]);
+  });
+
+  it('관리 화면 사용자 목록·상세 — 키 앞부분 검색, 정렬, 활동 요약', async () => {
+    const pool = db.getPool()!;
+    await pool.query(
+      `INSERT INTO users (id, kakao_user_key, first_seen_at, last_seen_at, message_count) VALUES
+        ('00000000-0000-0000-0000-000000000801', 'adm%Key-1', '2026-12-01 00:00:00', '2026-12-10 00:00:00', 3),
+        ('00000000-0000-0000-0000-000000000802', 'admXKey-2', '2026-12-05 00:00:00', '2026-12-18 00:00:00', 1),
+        ('00000000-0000-0000-0000-000000000803', 'adm%Key-3', '2026-12-07 00:00:00', '2026-12-08 00:00:00', 9)`,
+    );
+    const ids = (r: any) => r?.rows.map((u: any) => u.id.slice(-3));
+    const slice = { limit: 10, offset: 0 };
+
+    // % 는 글자 그대로 찾는다 (LIKE 와일드카드로 새지 않는다). 대소문자를 가린다.
+    expect(ids(await users.adminList({ q: 'adm%', sort: 'lastSeen' }, slice))).toEqual(['801', '803']);
+    expect(ids(await users.adminList({ q: 'ADM', sort: 'lastSeen' }, slice))).toEqual([]);
+    expect(ids(await users.adminList({ q: 'adm', sort: 'lastSeen' }, slice))).toEqual(['802', '801', '803']);
+    expect(ids(await users.adminList({ q: 'adm', sort: 'messages' }, slice))).toEqual(['803', '801', '802']);
+    expect(ids(await users.adminList({ q: 'adm', sort: 'firstSeen' }, slice))).toEqual(['803', '802', '801']);
+    // users.id 그대로도 찾는다.
+    const byId = await users.adminList({ q: '00000000-0000-0000-0000-000000000802', sort: 'lastSeen' }, slice);
+    expect([byId?.total, ids(byId)]).toEqual([1, ['802']]);
+
+    const id = '00000000-0000-0000-0000-000000000801';
+    await messages.log({ id: '00000000-0000-0000-0000-0000000008a1', userId: id, domain: 'hotel', utterance: '오사카 호텔' });
+    await messages.log({ id: '00000000-0000-0000-0000-0000000008a2', userId: id, domain: 'none', utterance: '안녕' });
+    await pool.query("UPDATE messages SET created_at = '2026-12-01 00:00:00' WHERE id LIKE '%8a1'");
+    const rec = await recs.create({
+      userId: id,
+      messageId: '00000000-0000-0000-0000-0000000008a1',
+      domain: 'hotel',
+      citySlug: 'osaka',
+      provider: 'ai',
+      itemCount: 2,
+      cacheHit: false,
+    });
+    await pool.query(
+      `INSERT INTO recommendation_items (recommendation_id, domain, position, click_id, item_name, target_url, click_count) VALUES
+        (?, 'hotel', 0, 'adm-c1', 'A', 'https://x/a', 3), (?, 'hotel', 1, 'adm-c2', 'B', 'https://x/b', 1)`,
+      [rec!.id, rec!.id],
+    );
+
+    const detail = await users.adminFind(id);
+    expect(detail?.user.message_count).toBe(5); // 3 + 메시지 두 번
+    expect(detail?.domains).toEqual([
+      { domain: 'hotel', n: 1 },
+      { domain: 'none', n: 1 },
+    ]);
+    expect([detail?.recommendations, detail?.clicks]).toEqual([1, 4]);
+    expect(detail?.lastUtterance?.utterance).toBe('안녕');
+
+    const quietUser = await users.adminFind('00000000-0000-0000-0000-000000000803');
+    expect([quietUser?.domains, quietUser?.recommendations, quietUser?.clicks, quietUser?.lastUtterance]).toEqual([
+      [],
+      0,
+      0,
+      null,
+    ]);
+    expect(await users.adminFind('nope')).toBeUndefined();
+  });
+
   // ------------------------------------------------------------ 노출·클릭
   it('메시지 → 노출 → 줄을 남기고, 클릭이 카운터를 올리며 목적지를 돌려준다', async () => {
     const user = await users.getOrCreate('clicker');

@@ -64,6 +64,28 @@ export class MessagesRepository extends BaseRepository {
         raw_payload: input.rawPayload ?? null,
       },
     ]);
-    return (await this.execute(sql, params, 'insert message')) ? { id } : null;
+    if (!(await this.execute(sql, params, 'insert message'))) return null;
+    if (input.userId) await this.touchUser(input.userId);
+    return { id };
+  }
+
+  /**
+   * 그 사람의 `last_seen_at` · `message_count` 를 올린다. **메시지가 들어간 뒤에만** 부른다.
+   *
+   * 메시지 한 줄 = 한 번 올림이라, `message_count` 는 그 사람의 `messages` 줄 수와 같다
+   * (기존 값은 [0007](../../../../db/mysql/0007_users_activity_backfill.sql) 이 맞춰 놓았다).
+   *
+   * ⚠️ 실패해도 메시지 기록은 성공으로 둔다. 활동 칸은 통계용 덧붙임이고, 메시지 id 는
+   *    노출 기록(recommendations)이 FK 로 기다리고 있다.
+   * ⚠️ 응답을 늦추지 않는다 — 이 함수의 호출부(`log`)는 응답 뒤에 돈다.
+   */
+  private async touchUser(userId: string): Promise<void> {
+    await this.execute(
+      `UPDATE users
+          SET last_seen_at = UTC_TIMESTAMP(3), message_count = message_count + 1
+        WHERE id = ?`,
+      [userId],
+      'touch user',
+    );
   }
 }
