@@ -16,7 +16,7 @@ export const DOMAIN_LABELS: Record<MessageDomain, string> = {
   hotel: '호텔',
   flight: '항공권',
   attraction: '관광지',
-  none: '검색 전',
+  none: '해당없음',
 }
 
 type BadgeTone = 'neutral' | 'primary' | 'success' | 'warning' | 'danger'
