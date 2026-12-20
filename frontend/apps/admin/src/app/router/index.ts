@@ -6,6 +6,7 @@ import { dashboardHomeRoute } from '@/pages/dashboard-home'
 import { loginRoute } from '@/pages/login'
 import { messageDetailRoute } from '@/pages/message-detail'
 import { messageLogRoute } from '@/pages/message-log'
+import { placesRoute } from '@/pages/places'
 import { rankingsRoute } from '@/pages/rankings'
 import { AppRoute, AppRouteName } from '@/shared/config/routes'
 import { useAuthStore } from '@/shared/stores'
@@ -31,6 +32,7 @@ const routes: RouteRecordRaw[] = [
       rankingsRoute,
       clickPositionsRoute,
       attractionsRoute,
+      placesRoute,
     ],
   },
 ]

@@ -3,6 +3,7 @@ import { RouterLink } from 'vue-router'
 
 import ChartBarIcon from '@/shared/assets/icons/chart-bar.svg?component'
 import ChatIcon from '@/shared/assets/icons/chat.svg?component'
+import GlobeIcon from '@/shared/assets/icons/globe.svg?component'
 import HomeIcon from '@/shared/assets/icons/home.svg?component'
 import MapPinIcon from '@/shared/assets/icons/map-pin.svg?component'
 import QueueListIcon from '@/shared/assets/icons/queue-list.svg?component'
@@ -38,6 +39,7 @@ const navItems: NavItem[] = [
   { label: '인기 순위', to: AppRoute.Rankings, icon: ChartBarIcon },
   { label: '줄 위치별 CTR', to: AppRoute.Positions, icon: QueueListIcon },
   { label: '관광지', to: AppRoute.Attractions, icon: MapPinIcon },
+  { label: '도시 관리', to: AppRoute.Places, icon: GlobeIcon },
   // 부모 항목 예시 — 하위 페이지가 생기면 주석을 풀고 위에 아이콘도 임포트한다:
   // {
   //   label: '설정',

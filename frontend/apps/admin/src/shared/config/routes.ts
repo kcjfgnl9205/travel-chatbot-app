@@ -18,6 +18,7 @@ export enum AppRoute {
   Rankings = '/rankings',
   Positions = '/positions',
   Attractions = '/attractions',
+  Places = '/places',
 }
 
 export enum AppRouteName {
@@ -28,6 +29,7 @@ export enum AppRouteName {
   Rankings = 'rankings',
   Positions = 'positions',
   Attractions = 'attractions',
+  Places = 'places',
 }
 
 /**
