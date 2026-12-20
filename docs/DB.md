@@ -1,5 +1,8 @@
 # DB 구조 — 무엇을 어떻게 저장하는가
 
+> **지금 있는 테이블과 칸의 정리는 [TABLES.md](TABLES.md)가 기준이다.** 이 문서는 노출·클릭 추적의
+> 설계 이유를 설명하며, Supabase 시절에 쓰여 경로·함수 이름이 지금과 다른 곳이 있다.
+
 정의 원본은 [`supabase/migrations/0001_init.sql`](../supabase/migrations/0001_init.sql) 하나뿐이다.
 이 문서는 **어떤 데이터가 어느 시점에 어떤 행으로 남는지**를 설명한다.
 
