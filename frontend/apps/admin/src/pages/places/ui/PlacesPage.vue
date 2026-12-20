@@ -48,8 +48,8 @@ const editCountry = (place: Place) => modal.open(PlaceCountryModal, { place })
 
 const columns: DataTableColumn[] = [
   { key: 'name', label: '이름' },
-  { key: 'kind', label: '종류', class: 'whitespace-nowrap' },
   { key: 'country', label: '나라', class: 'whitespace-nowrap' },
+  { key: 'kind', label: '종류', class: 'whitespace-nowrap' },
   { key: 'parentName', label: '상위 도시' },
   { key: 'iata', label: '공항' },
   { key: 'inDictionary', label: '도시 사전', class: 'whitespace-nowrap' },

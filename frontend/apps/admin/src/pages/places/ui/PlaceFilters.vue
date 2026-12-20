@@ -4,11 +4,11 @@ import { computed, ref, useId } from 'vue'
 import { UNKNOWN_COUNTRY, useAttractionCountriesQuery } from '@/entities/attraction'
 import { PLACE_KIND_LABELS, type PlaceKind, type PlacesQuery } from '@/entities/place'
 
-export type PlaceFilterValue = Pick<PlacesQuery, 'q' | 'country' | 'kind' | 'dictionary'>
+export type PlaceFilterValue = Pick<PlacesQuery, 'q' | 'country' | 'kind'>
 
 const filters = defineModel<PlaceFilterValue>({ required: true })
 
-const ids = { q: useId(), country: useId(), kind: useId(), dictionary: useId() }
+const ids = { q: useId(), country: useId(), kind: useId() }
 const draft = ref(filters.value.q ?? '')
 
 // 나라 목록 API 는 관광지 쪽에만 있다 — 관광지가 없는 나라는 여기 안 나오지만 검색으로 찾을 수 있다.
@@ -33,16 +33,6 @@ const labelClass = 'text-xs font-medium text-slate-500'
     role="search"
     @submit.prevent="set('q', draft.trim())"
   >
-    <div class="flex min-w-48 flex-1 flex-col gap-1">
-      <label :for="ids.q" :class="labelClass">이름 검색</label>
-      <input
-        :id="ids.q"
-        v-model="draft"
-        type="search"
-        placeholder="이름·슬러그"
-        :class="fieldClass"
-      />
-    </div>
     <div class="flex flex-col gap-1">
       <label :for="ids.country" :class="labelClass">나라</label>
       <select
@@ -70,18 +60,15 @@ const labelClass = 'text-xs font-medium text-slate-500'
         <option v-for="[value, label] in kinds" :key="value" :value="value">{{ label }}</option>
       </select>
     </div>
-    <div class="flex flex-col gap-1">
-      <label :for="ids.dictionary" :class="labelClass">도시 사전</label>
-      <select
-        :id="ids.dictionary"
-        :value="filters.dictionary ?? ''"
+    <div class="flex min-w-48 flex-1 flex-col gap-1">
+      <label :for="ids.q" :class="labelClass">이름 검색</label>
+      <input
+        :id="ids.q"
+        v-model="draft"
+        type="search"
+        placeholder="이름·슬러그"
         :class="fieldClass"
-        @change="set('dictionary', ($event.target as HTMLSelectElement).value)"
-      >
-        <option value="">전체</option>
-        <option value="true">사전에 있음</option>
-        <option value="false">모델이 등록 (검수 대상)</option>
-      </select>
+      />
     </div>
     <button
       type="submit"
