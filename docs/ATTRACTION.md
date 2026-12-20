@@ -312,6 +312,21 @@ attractions
 미국(US), 홍콩·마카오·싱가포르는 제 코드(HK·MO·SG)다. 사전 밖의 도시는 모델이 준 값이라 비어 있을 수
 있고, 그런 도시는 `country=none`(나라 미상)으로 모인다.
 
+**나라 이름**은 나라 사전 → 짧은 이름(홍콩·마카오) → Node 내장 `Intl.DisplayNames` 순으로 붙인다
+(`src/modules/places/country-names.ts`). 나라가 새로 생겨도 코드를 고칠 일이 없다.
+
+**도시 관리** (`/api/v1/admin/places`) — DB 가 정본이고 **사람이 고친 값이 이긴다.**
+
+| | |
+|---|---|
+| `GET /api/v1/admin/places` | 지역 목록 (페이지). `q`·`country`(`none`=나라 미상)·`kind`·`dictionary`(`false`=사전 밖, 모델이 등록한 곳) |
+| `GET /api/v1/admin/places/:id` | 지역 하나 |
+| `PATCH /api/v1/admin/places/:id` | **나라만** 고친다 `{ "countryCode": "VN" }` (이름도 됨, `null` 은 나라 미상) |
+
+- 고친 나라는 같은 도시가 다시 등록돼도 남는다 — `places` upsert 가 `country_code` 를 **빈 칸일 때만** 채운다.
+- 도시 사전(`city-table.ts`)은 그대로 코드에 둔다. 카톡 발화에서 도시를 0ms 로 알아보는 지름길이자 첫 등록의 씨앗이다.
+- 삭제·이름 변경은 없다. 검색 기록·관광지·별칭이 그 행과 이름에 물려 있다. 이상한 지역의 관광지는 관광지 삭제로 지운다.
+
 기간은 **서울 날짜, 양끝 포함**, 기본 최근 7일, 최대 366일 — 통계 API 와 같은 규칙이다.
 
 ```bash

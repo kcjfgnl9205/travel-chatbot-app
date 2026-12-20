@@ -2,8 +2,33 @@ import { Injectable } from '@nestjs/common';
 
 import { Place, PlaceDraft, PlaceKind } from '../../places/places.types';
 import { MysqlService } from '../mysql.service';
-import { PlaceRow } from '../rows.types';
-import { BaseRepository } from './base.repository';
+import { DbTime, PlaceRow } from '../rows.types';
+import { escapeLike } from './analytics.repository';
+import { BaseRepository, Param } from './base.repository';
+
+/** 관리 화면 "도시 관리" 한 줄. */
+export interface AdminPlaceRow {
+  id: number;
+  canonical_name: string;
+  slug: string;
+  kind: PlaceRow['kind'];
+  country_code: string | null;
+  iata: string | null;
+  parent_id: number | null;
+  parent_name: string | null;
+  attractions: number;
+  created_at: DbTime;
+}
+
+export interface AdminPlaceFilter {
+  /** 이름·슬러그에 들어간 글자 */
+  q?: string;
+  /** undefined 면 안 거르고, null 이면 나라를 모르는 곳만 */
+  countryCode?: string | null;
+  kind?: PlaceRow['kind'];
+  /** 도시 사전에 있는가. 사전 슬러그 목록은 코드에 있어서 밖에서 받는다. */
+  dictionary?: { slugs: string[]; inside: boolean };
+}
 
 /**
  * 지역 마스터.
@@ -91,6 +116,80 @@ export class PlacesRepository extends BaseRepository {
     return row ? Number(row.n) : null;
   }
 
+  // ------------------------------------------------------------ 관리 화면
+  /** 지역 목록 (관리 화면 "도시 관리"). 이름 → id 순. 관광지 수와 부모 이름이 붙는다. */
+  async adminList(
+    filter: AdminPlaceFilter,
+    slice: { limit: number; offset: number },
+  ): Promise<{ total: number; rows: AdminPlaceRow[] } | null> {
+    const where: string[] = [];
+    const params: Param[] = [];
+    if (filter.q) {
+      const like = `%${escapeLike(filter.q)}%`;
+      where.push('(p.canonical_name LIKE ? OR p.slug LIKE ?)');
+      params.push(like, like);
+    }
+    if (filter.countryCode === null) where.push('p.country_code IS NULL');
+    else if (filter.countryCode !== undefined) {
+      where.push('p.country_code = ?');
+      params.push(filter.countryCode);
+    }
+    if (filter.kind) {
+      where.push('p.kind = ?');
+      params.push(filter.kind);
+    }
+    if (filter.dictionary) {
+      // 사전은 도시만 담는다. "사전 밖" 은 사전 슬러그가 아니거나 도시가 아닌 곳이다.
+      const slugs = filter.dictionary.slugs.length ? filter.dictionary.slugs : [''];
+      where.push(
+        filter.dictionary.inside
+          ? "(p.kind = 'city' AND p.slug IN (?))"
+          : "NOT (p.kind = 'city' AND p.slug IN (?))",
+      );
+      params.push(slugs);
+    }
+    const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const [total, rows] = await Promise.all([
+      this.selectOne<{ n: number }>(`SELECT COUNT(*) AS n FROM places p ${clause}`, params, 'admin places count'),
+      this.select<AdminPlaceRow>(
+        `SELECT p.id, p.canonical_name, p.slug, p.kind, p.country_code, p.iata, p.parent_id,
+                pp.canonical_name AS parent_name, p.created_at,
+                (SELECT COUNT(*) FROM attractions a WHERE a.city_id = p.id) AS attractions
+           FROM places p LEFT JOIN places pp ON pp.id = p.parent_id
+           ${clause}
+          ORDER BY p.canonical_name, p.id
+          LIMIT ? OFFSET ?`,
+        [...params, slice.limit, slice.offset],
+        'admin places',
+      ),
+    ]);
+    if (!total || !rows) return null;
+    return { total: total.n, rows };
+  }
+
+  async adminFind(id: number): Promise<AdminPlaceRow | undefined | null> {
+    const rows = await this.select<AdminPlaceRow>(
+      `SELECT p.id, p.canonical_name, p.slug, p.kind, p.country_code, p.iata, p.parent_id,
+              pp.canonical_name AS parent_name, p.created_at,
+              (SELECT COUNT(*) FROM attractions a WHERE a.city_id = p.id) AS attractions
+         FROM places p LEFT JOIN places pp ON pp.id = p.parent_id
+        WHERE p.id = ?`,
+      [id],
+      'admin place',
+    );
+    return rows === null ? null : rows[0];
+  }
+
+  /** 나라만 고친다. 고친 행 수(0 이면 없는 id), DB 실패면 null. */
+  async setCountry(id: number, countryCode: string | null): Promise<number | null> {
+    const result = await this.execute(
+      'UPDATE places SET country_code = ? WHERE id = ?',
+      [countryCode, id],
+      'set place country',
+    );
+    return result ? result.affectedRows : null;
+  }
+
   /** (slug, kind) 가 같으면 같은 지역으로 본다. 있으면 그 행을, 없으면 새 행을 준다. */
   async upsert(draft: PlaceDraft): Promise<Place | null> {
     const { sql, params } = this.insertSql(
@@ -104,7 +203,9 @@ export class PlacesRepository extends BaseRepository {
           parent_id: draft.parentId,
         },
       ],
-      { update: ['canonical_name', 'country_code', 'iata', 'parent_id'] },
+      // ⚠️ 나라는 비어 있을 때만 채운다. 관리 화면에서 고친 나라가 같은 도시를 다시
+      //    등록하는 순간(사전·모델 경로) 지워지면 안 된다 — 사람이 고친 값이 이긴다.
+      { update: ['canonical_name', 'iata', 'parent_id'], fill: ['country_code'] },
     );
     if (!(await this.execute(sql, params, 'upsert place'))) return null;
 

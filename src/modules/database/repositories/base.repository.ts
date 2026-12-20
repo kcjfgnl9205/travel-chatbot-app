@@ -24,7 +24,11 @@ export interface Tx {
  *              안 된다. 대신 `on duplicate key update <pk> = <pk>` 로 중복만 무시한다.
  * - `{ update }` : 주어진 칸을 새 값으로 덮어쓴다 (PostgREST upsert 와 같다).
  */
-export type OnDuplicate = 'error' | 'ignore' | { update: string[] };
+/**
+ * 겹칠 때 할 일. `update` 는 새 값으로 덮고, `fill` 은 **비어 있을 때만** 채운다
+ * (사람이 고친 값이 다음 등록에 지워지지 않게).
+ */
+export type OnDuplicate = 'error' | 'ignore' | { update: string[]; fill?: string[] };
 
 /**
  * 테이블 하나에 대한 얇은 래퍼.
@@ -134,9 +138,14 @@ export abstract class BaseRepository {
       const key = columns[0];
       sql += ` ON DUPLICATE KEY UPDATE ${q(key)} = ${q(key)}`;
     } else if (onDuplicate !== 'error') {
-      sql += ` AS new ON DUPLICATE KEY UPDATE ${onDuplicate.update
-        .map((col) => `${q(col)} = new.${q(col)}`)
-        .join(', ')}`;
+      const sets = [
+        ...onDuplicate.update.map((col) => `${q(col)} = new.${q(col)}`),
+        // 기존 값은 테이블 이름으로 짚는다 — 그냥 쓰면 `new` 별칭과 겹쳐 ambiguous 오류다.
+        ...(onDuplicate.fill ?? []).map(
+          (col) => `${q(col)} = COALESCE(${q(table)}.${q(col)}, new.${q(col)})`,
+        ),
+      ];
+      sql += ` AS new ON DUPLICATE KEY UPDATE ${sets.join(', ')}`;
     }
     return { sql, params };
   }

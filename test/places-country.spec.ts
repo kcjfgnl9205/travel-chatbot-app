@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { countryName } from '../src/modules/attraction/attraction-admin.controller';
+import { countryName } from '../src/modules/places/country-names';
 import { CITY_TABLE } from '../src/modules/places/city-table';
 
 /**

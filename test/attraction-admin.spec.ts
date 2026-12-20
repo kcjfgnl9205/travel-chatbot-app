@@ -5,10 +5,8 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 
-import {
-  AttractionAdminController,
-  countryFilter,
-} from '../src/modules/attraction/attraction-admin.controller';
+import { AttractionAdminController } from '../src/modules/attraction/attraction-admin.controller';
+import { countryFilter, countryName } from '../src/modules/places/country-names';
 import { sniffImage } from '../src/common/storage/image-type';
 import { Place } from '../src/modules/places/places.types';
 
@@ -569,6 +567,15 @@ describe('나라 → 도시', () => {
     // 사전에 없어도 두 글자 코드면 그대로 쓴다 — 모델이 판정한 나라가 있다.
     expect(countryFilter('zz')).toBe('ZZ');
     expect(() => countryFilter('어딘가')).toThrow(BadRequestException);
+  });
+
+  /** 사전 밖 도시는 모델이 코드만 붙인다. 화면에 KP·SS 가 그대로 보이면 안 된다. */
+  it('사전에 없는 나라도 한국어 이름으로 보이고, 그 이름으로 다시 찾힌다', () => {
+    expect(['KP', 'PK', 'UA', 'SS'].map(countryName)).toEqual(['북한', '파키스탄', '우크라이나', '남수단']);
+    // 사전 이름이 먼저, Intl 의 긴 이름은 짧게.
+    expect([countryName('JP'), countryName('HK'), countryName('MO')]).toEqual(['일본', '홍콩', '마카오']);
+    expect([countryName('XX'), countryName('ZZ'), countryName(null)]).toEqual(['XX', 'ZZ', '나라 미상']);
+    expect([countryFilter('북한'), countryFilter('남수단'), countryFilter('홍콩')]).toEqual(['KP', 'SS', 'HK']);
   });
 
   it('나라 목록 — 이름을 붙이고, 나라 모름은 code null 한 줄', async () => {

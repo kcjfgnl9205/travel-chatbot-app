@@ -109,6 +109,7 @@ async list(
 | `GET /api/v1/admin/analytics/top/users` | 발화 수 → (user_id) |
 | `GET /api/v1/admin/attractions` | 도시 이름 → rank → 이름 → (id) |
 | `GET /api/v1/admin/attractions/cities` | 도시 이름 → (id) |
+| `GET /api/v1/admin/places` | 이름 → (id) |
 | `GET /api/v1/admin/attractions/stats` | 기간 클릭 → 기간 노출 → (id) |
 
 ### 페이지를 안 다는 곳 (이유)
@@ -145,3 +146,4 @@ async list(
 - `GET /attractions/stats` 는 누적이 아니라 **기간**(`from`·`to`)이다. 응답에 `from`·`to` 가 붙는다.
 - 나라 → 도시로 좁히는 `country` 필터를 `GET /attractions` · `/cities` · `/stats` 에 붙였다.
   나라 목록은 `GET /attractions/countries` (페이지 없음).
+- 도시 관리 `GET /api/v1/admin/places` (페이지) 를 더했다.

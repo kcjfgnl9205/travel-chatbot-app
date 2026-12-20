@@ -289,6 +289,22 @@ suite('관광지 관리 (MySQL·HTTP 통합)', () => {
     expect(stored.length).toBe(before);
   });
 
+  it('도시 관리 — 나라를 고치면 관광지의 나라 목록이 바로 따라온다', async () => {
+    const places = await http().get('/api/v1/admin/places?q=오사카').set(auth);
+    expect(places.status).toBe(200);
+    const osaka = places.body.items.find((p: any) => p.slug === 'osaka');
+    expect(osaka).toMatchObject({ country: '일본', inDictionary: true, attractions: 7 });
+
+    const patched = await http().patch(`/api/v1/admin/places/${osaka.id}`).set(auth).send({ countryCode: '베트남' });
+    expect(patched.status).toBe(200);
+    expect(patched.body).toMatchObject({ countryCode: 'VN', country: '베트남' });
+    expect((await get('/countries')).body.items.map((c: any) => c.code)).toEqual(['VN']);
+
+    expect((await http().patch(`/api/v1/admin/places/${osaka.id}`).set(auth).send({ countryCode: 'XX' })).status).toBe(400);
+    // 되돌려 둔다 — 나머지 테스트는 일본 기준이다.
+    await http().patch(`/api/v1/admin/places/${osaka.id}`).set(auth).send({ countryCode: 'JP' });
+  });
+
   it('삭제하면 하루 단위 기록도 따라 지워진다', async () => {
     const castle = ids['오사카성'];
     expect((await http().delete(`${BASE}/${castle}`).set(auth)).status).toBe(200);

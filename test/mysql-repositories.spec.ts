@@ -140,6 +140,34 @@ suite('MySQL 레포지토리 (통합)', () => {
     ]);
   });
 
+  /**
+   * 사람이 고친 나라는 같은 도시가 다시 등록돼도 남는다 — upsert 가 나라를 빈 칸일 때만 채운다.
+   * 다른 칸(이름·공항)은 지금처럼 새 값으로 덮는다.
+   */
+  it('지역 upsert: 나라는 비었을 때만 채우고, 관리 화면에서 고친 나라는 지켜진다', async () => {
+    const draftOf = (countryCode: string | null, iata: string | null) =>
+      draft({ canonicalName: '호이안', slug: 'hoi-an-upsert', countryCode, iata });
+
+    const first = await places.upsert(draftOf(null, null));
+    expect(first?.countryCode).toBeNull();
+    expect((await places.upsert(draftOf('VN', 'DAD')))?.countryCode).toBe('VN'); // 빈 칸은 채운다
+
+    expect(await places.setCountry(first!.id, 'KH')).toBe(1); // 사람이 고침
+    const again = await places.upsert(draftOf('VN', 'XXX'));
+    expect(again).toMatchObject({ countryCode: 'KH', iata: 'XXX' }); // 나라는 지키고 공항은 덮는다
+
+    const listed = await places.adminList({ q: 'hoi-an-upsert' }, { limit: 10, offset: 0 });
+    expect(listed?.rows.map((r) => [r.canonical_name, r.country_code, Number(r.attractions)])).toEqual([
+      ['호이안', 'KH', 0],
+    ]);
+    expect((await places.adminList({ q: 'hoi-an-upsert', countryCode: 'VN' }, { limit: 10, offset: 0 }))?.total).toBe(0);
+    expect(
+      (await places.adminList({ q: 'hoi-an-upsert', dictionary: { slugs: ['osaka'], inside: false } }, { limit: 10, offset: 0 }))
+        ?.total,
+    ).toBe(1);
+    expect(await places.adminFind(999_999)).toBeUndefined();
+  });
+
   // ------------------------------------------------------------ 사용자
   it('같은 사람은 같은 행, 대소문자가 다르면 다른 사람이다', async () => {
     const a = await users.getOrCreate('UserKey');

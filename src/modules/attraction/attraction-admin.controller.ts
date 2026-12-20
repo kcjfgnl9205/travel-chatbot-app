@@ -52,7 +52,7 @@ import {
   AttractionsRepository,
 } from '../database/repositories/attractions.repository';
 import { PAGE_SIZE } from '../kakao/paging';
-import { COUNTRY_TABLE, lookupCountry } from '../places/country-table';
+import { countryFilter, countryName } from '../places/country-names';
 import { Place } from '../places/places.types';
 import { AttractionImageService } from './attraction-image.service';
 import { AttractionService } from './attraction.service';
@@ -685,54 +685,6 @@ export class AttractionAdminController {
     return checked;
   }
 
-}
-
-/**
- * `?country=` → 저장소 조건. 비면 undefined(안 거름), `none` 이면 null(나라 모름).
- *
- * 코드(`JP`)·한국어(`일본`)·영문(`japan`)을 다 받는다 — 나라 사전과 같은 표기 규칙이다.
- * 사전에 없는 나라라도 두 글자 코드면 그대로 쓴다(모델이 판정한 나라).
- * ⚠️ 알아볼 수 없는 값은 400 이다. 조용히 빈 목록을 주면 "그 나라엔 없다" 로 읽힌다.
- */
-export function countryFilter(raw: string | undefined): string | null | undefined {
-  const value = text(raw);
-  if (!value) return undefined;
-  if (value.toLowerCase() === 'none') return null;
-  if (/^[a-z]{2}$/i.test(value)) return value.toUpperCase();
-  const entry = lookupCountry(value);
-  if (!entry) throw new BadRequestException(`나라를 알아볼 수 없다: ${raw} (JP·일본·japan·none)`);
-  return entry.code;
-}
-
-/**
- * 도시 사전에는 나오는데 나라 사전에는 없는 나라. **관리 화면 이름표로만 쓴다.**
- *
- * ⚠️ 나라 사전에 넣으면 안 된다. 거기 있으면 카톡 검색이 그 말을 **나라**로 읽는다 —
- *    홍콩·싱가포르·룩셈부르크·몰타·몰디브는 도시 사전에 도시로 있어서, 나라로 잡히는
- *    순간 그 도시 행이 죽는다([country-table.ts](../places/country-table.ts) 주석).
- *    나머지도 검색 동작이 바뀌는 일이라 이름표와 섞지 않는다.
- */
-const ADMIN_ONLY_NAMES: Record<string, string> = {
-  HK: '홍콩',
-  MO: '마카오',
-  SG: '싱가포르',
-  LU: '룩셈부르크',
-  MT: '몰타',
-  MV: '몰디브',
-  MM: '미얀마',
-  IE: '아일랜드',
-  EE: '에스토니아',
-  RU: '러시아',
-  AR: '아르헨티나',
-  CL: '칠레',
-  QA: '카타르',
-  IL: '이스라엘',
-};
-
-/** 나라 코드 → 한국어 이름. 사전에 없으면 코드 그대로, 모르면 '나라 미상'. */
-export function countryName(code: string | null | undefined): string {
-  if (!code) return '나라 미상';
-  return COUNTRY_TABLE.find((c) => c.code === code)?.nameKo ?? ADMIN_ONLY_NAMES[code] ?? code;
 }
 
 /** DB 행 → 관리 화면이 받는 모양. snake_case 를 밖으로 내보내지 않는다. */
