@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
-import { apiClient, toApiError } from '@/shared/api'
+import { apiClient, skipErrorToast, toApiError } from '@/shared/api'
 
 import { analyticsQueryKey } from './useSummaryQueries'
 
@@ -28,6 +28,7 @@ export function useTopItemsQuery(query: MaybeRefOrGetter<TopItemsQuery>) {
     queryFn: async () => {
       const { data, error, response } = await apiClient.GET('/api/v1/admin/analytics/top/items', {
         params: { query: toValue(query) },
+        headers: skipErrorToast,
       })
       if (!data) throw toApiError(error, response.status)
       return data
@@ -42,6 +43,7 @@ export function useTopPlacesQuery(query: MaybeRefOrGetter<TopPlacesQuery>) {
     queryFn: async () => {
       const { data, error, response } = await apiClient.GET('/api/v1/admin/analytics/top/places', {
         params: { query: toValue(query) },
+        headers: skipErrorToast,
       })
       if (!data) throw toApiError(error, response.status)
       return data
@@ -56,7 +58,7 @@ export function useTopUtterancesQuery(query: MaybeRefOrGetter<TopUtterancesQuery
     queryFn: async () => {
       const { data, error, response } = await apiClient.GET(
         '/api/v1/admin/analytics/top/utterances',
-        { params: { query: toValue(query) } },
+        { params: { query: toValue(query) }, headers: skipErrorToast },
       )
       if (!data) throw toApiError(error, response.status)
       return data
@@ -71,6 +73,7 @@ export function useTopUsersQuery(query: MaybeRefOrGetter<TopUsersQuery>) {
     queryFn: async () => {
       const { data, error, response } = await apiClient.GET('/api/v1/admin/analytics/top/users', {
         params: { query: toValue(query) },
+        headers: skipErrorToast,
       })
       if (!data) throw toApiError(error, response.status)
       return data

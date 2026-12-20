@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
-import { apiClient, toApiError } from '@/shared/api'
+import { apiClient, skipErrorToast, toApiError } from '@/shared/api'
 
 import { analyticsQueryKey } from './useSummaryQueries'
 
@@ -11,13 +11,14 @@ export const messagesQueryKey = (query: MessagesQuery) =>
   [...analyticsQueryKey, 'messages', query] as const
 export const messageQueryKey = (id: string) => [...analyticsQueryKey, 'message', id] as const
 
-/** 발화 목록 — 최신순, limit/offset 페이지 */
+/** 발화 목록 — 최신순, page(1부터)/pageSize 페이지 */
 export function useMessagesQuery(query: MaybeRefOrGetter<MessagesQuery>) {
   return useQuery({
     queryKey: computed(() => messagesQueryKey(toValue(query))),
     queryFn: async () => {
       const { data, error, response } = await apiClient.GET('/api/v1/admin/analytics/messages', {
         params: { query: toValue(query) },
+        headers: skipErrorToast,
       })
       if (!data) throw toApiError(error, response.status)
       return data
@@ -34,7 +35,7 @@ export function useMessageQuery(id: MaybeRefOrGetter<string>) {
     queryFn: async () => {
       const { data, error, response } = await apiClient.GET(
         '/api/v1/admin/analytics/messages/{id}',
-        { params: { path: { id: toValue(id) } } },
+        { params: { path: { id: toValue(id) } }, headers: skipErrorToast },
       )
       if (!data) throw toApiError(error, response.status)
       return data

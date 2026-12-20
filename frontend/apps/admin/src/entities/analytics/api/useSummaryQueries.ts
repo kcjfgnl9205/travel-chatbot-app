@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
-import { apiClient, toApiError } from '@/shared/api'
+import { apiClient, skipErrorToast, toApiError } from '@/shared/api'
 
 import type { PeriodQuery, PositionsQuery } from '../model/types'
 
@@ -21,6 +21,7 @@ export function useOverviewQuery(query: MaybeRefOrGetter<PeriodQuery>) {
     queryFn: async () => {
       const { data, error, response } = await apiClient.GET('/api/v1/admin/analytics/overview', {
         params: { query: toValue(query) },
+        headers: skipErrorToast,
       })
       if (!data) throw toApiError(error, response.status)
       return data
@@ -35,6 +36,7 @@ export function useDailyQuery(query: MaybeRefOrGetter<PeriodQuery>) {
     queryFn: async () => {
       const { data, error, response } = await apiClient.GET('/api/v1/admin/analytics/daily', {
         params: { query: toValue(query) },
+        headers: skipErrorToast,
       })
       if (!data) throw toApiError(error, response.status)
       return data
@@ -49,6 +51,7 @@ export function usePositionsQuery(query: MaybeRefOrGetter<PositionsQuery>) {
     queryFn: async () => {
       const { data, error, response } = await apiClient.GET('/api/v1/admin/analytics/positions', {
         params: { query: toValue(query) },
+        headers: skipErrorToast,
       })
       if (!data) throw toApiError(error, response.status)
       return data
