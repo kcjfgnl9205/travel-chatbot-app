@@ -209,10 +209,11 @@ export class AnalyticsRepository extends BaseRepository {
 
   /** 발화 한 건과 그 응답의 줄들. 없으면 undefined, DB 실패면 null. */
   async message(id: string) {
-    const message = await this.select<MessageListRow & { user_key: string | null }>(
-      `SELECT m.id, m.user_id, u.kakao_user_key AS user_key, m.created_at, m.utterance,
+    // 카카오 사용자 키는 읽지 않는다 — 관리 화면은 사람을 users.id 로만 가리킨다.
+    const message = await this.select<MessageListRow>(
+      `SELECT m.id, m.user_id, m.created_at, m.utterance,
               m.domain, ${OUTCOME} AS outcome, m.parsed_city
-         FROM messages m LEFT JOIN users u ON u.id = m.user_id
+         FROM messages m
         WHERE m.id = ?`,
       [id],
       'message detail',
@@ -318,15 +319,15 @@ export class AnalyticsRepository extends BaseRepository {
     );
   }
 
-  /** 기간 안에 많이 말한 사람. 카카오 키는 채널별 익명 키라 개인을 특정하지 못한다. */
+  /** 기간 안에 많이 말한 사람. 카카오 사용자 키는 읽지 않는다 — 사람은 users.id 로만 가리킨다. */
   async topUsers(range: Range, slice: Slice) {
-    return this.paged<{ user_id: string; user_key: string | null; messages: number; first_seen_at: DbTime | null; last_at: DbTime }>(
+    return this.paged<{ user_id: string; messages: number; first_seen_at: DbTime | null; last_at: DbTime }>(
       'top users',
-      `SELECT m.user_id, u.kakao_user_key AS user_key, COUNT(*) AS messages,
+      `SELECT m.user_id, COUNT(*) AS messages,
               MIN(u.first_seen_at) AS first_seen_at, MAX(m.created_at) AS last_at
          FROM messages m LEFT JOIN users u ON u.id = m.user_id
         WHERE m.created_at >= ? AND m.created_at < ? AND m.user_id IS NOT NULL
-        GROUP BY m.user_id, u.kakao_user_key`,
+        GROUP BY m.user_id`,
       'messages DESC, user_id',
       [range.from, range.to],
       slice,

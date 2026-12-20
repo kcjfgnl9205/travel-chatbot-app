@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 import { MysqlService } from '../mysql.service';
-import { DbTime, UserRow } from '../rows.types';
+import { UserRow } from '../rows.types';
 import { escapeLike } from './analytics.repository';
 import { BaseRepository, Param } from './base.repository';
 
@@ -16,18 +16,20 @@ const ORDER_BY: Record<UserSort, string> = {
 };
 
 export interface AdminUserFilter {
-  /** 카카오 키의 **앞부분**(화면에 보이는 6글자) 또는 users.id 그대로. */
+  /** users.id 의 앞부분 (전체를 넣으면 그 사람만). */
   q?: string;
   sort: UserSort;
 }
 
+/** 관리 화면에 보이는 사용자 칸. 카카오 키는 읽지 않는다 — 관리 화면에 쓸 데가 없다. */
+export type AdminUserRow = Omit<UserRow, 'kakao_user_key'>;
+
 /** 사용자 한 명의 활동 요약. 관리 화면 상세. */
 export interface AdminUserDetail {
-  user: UserRow;
+  user: AdminUserRow;
   domains: { domain: string; n: number }[];
   recommendations: number;
   clicks: number;
-  lastUtterance: { utterance: string; created_at: DbTime } | null;
 }
 
 /**
@@ -83,23 +85,23 @@ export class UsersRepository extends BaseRepository {
   }
 
   // ------------------------------------------------------------ 관리 화면
-  /** 사용자 목록 한 페이지 + 전체 수. 키는 그대로 돌려준다 — 가리는 건 컨트롤러 몫이다. */
+  /** 사용자 목록 한 페이지 + 전체 수. */
   async adminList(
     filter: AdminUserFilter,
     slice: { limit: number; offset: number },
-  ): Promise<{ total: number; rows: UserRow[] } | null> {
+  ): Promise<{ total: number; rows: AdminUserRow[] } | null> {
     const where: string[] = [];
     const params: Param[] = [];
     if (filter.q) {
-      // 앞부분 일치라 유일 인덱스를 탄다. 키는 대소문자를 가린다(utf8mb4_0900_bin).
-      where.push('(kakao_user_key LIKE ? OR id = ?)');
-      params.push(`${escapeLike(filter.q)}%`, filter.q);
+      // 앞부분 일치라 기본 키 인덱스를 탄다.
+      where.push('id LIKE ?');
+      params.push(`${escapeLike(filter.q)}%`);
     }
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const [total, rows] = await Promise.all([
       this.selectOne<{ n: number }>(`SELECT COUNT(*) AS n FROM users ${clause}`, params, 'admin users count'),
-      this.select<UserRow>(
-        `SELECT id, kakao_user_key, first_seen_at, last_seen_at, message_count
+      this.select<AdminUserRow>(
+        `SELECT id, first_seen_at, last_seen_at, message_count
            FROM users ${clause}
           ORDER BY ${ORDER_BY[filter.sort]}
           LIMIT ? OFFSET ?`,
@@ -113,8 +115,8 @@ export class UsersRepository extends BaseRepository {
 
   /** 한 사람의 활동 요약. 없으면 undefined, DB 실패면 null. */
   async adminFind(id: string): Promise<AdminUserDetail | undefined | null> {
-    const users = await this.select<UserRow>(
-      'SELECT id, kakao_user_key, first_seen_at, last_seen_at, message_count FROM users WHERE id = ?',
+    const users = await this.select<AdminUserRow>(
+      'SELECT id, first_seen_at, last_seen_at, message_count FROM users WHERE id = ?',
       [id],
       'admin user',
     );
@@ -122,7 +124,7 @@ export class UsersRepository extends BaseRepository {
     const user = users[0];
     if (!user) return undefined;
 
-    const [domains, recs, last] = await Promise.all([
+    const [domains, recs] = await Promise.all([
       this.select<{ domain: string; n: number }>(
         'SELECT domain, COUNT(*) AS n FROM messages WHERE user_id = ? GROUP BY domain ORDER BY n DESC, domain',
         [id],
@@ -136,19 +138,13 @@ export class UsersRepository extends BaseRepository {
         [id],
         'admin user recommendations',
       ),
-      this.select<{ utterance: string; created_at: DbTime }>(
-        'SELECT utterance, created_at FROM messages WHERE user_id = ? ORDER BY created_at DESC, id LIMIT 1',
-        [id],
-        'admin user last utterance',
-      ),
     ]);
-    if (!domains || !recs || !last) return null;
+    if (!domains || !recs) return null;
     return {
       user,
       domains,
       recommendations: Number(recs.recommendations),
       clicks: Number(recs.clicks ?? 0),
-      lastUtterance: last[0] ?? null,
     };
   }
 

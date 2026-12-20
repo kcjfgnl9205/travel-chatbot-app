@@ -243,34 +243,33 @@ suite('MySQL 레포지토리 (통합)', () => {
     ]);
   });
 
-  it('관리 화면 사용자 목록·상세 — 키 앞부분 검색, 정렬, 활동 요약', async () => {
+  it('관리 화면 사용자 목록·상세 — id 앞부분 검색, 정렬, 활동 요약', async () => {
     const pool = db.getPool()!;
     await pool.query(
       `INSERT INTO users (id, kakao_user_key, first_seen_at, last_seen_at, message_count) VALUES
-        ('00000000-0000-0000-0000-000000000801', 'adm%Key-1', '2026-12-01 00:00:00', '2026-12-10 00:00:00', 3),
-        ('00000000-0000-0000-0000-000000000802', 'admXKey-2', '2026-12-05 00:00:00', '2026-12-18 00:00:00', 1),
-        ('00000000-0000-0000-0000-000000000803', 'adm%Key-3', '2026-12-07 00:00:00', '2026-12-08 00:00:00', 9)`,
+        ('adm%0000-0000-0000-0000-000000000801', 'adm-key-1', '2026-12-01 00:00:00', '2026-12-10 00:00:00', 3),
+        ('admX0000-0000-0000-0000-000000000802', 'adm-key-2', '2026-12-05 00:00:00', '2026-12-18 00:00:00', 1),
+        ('adm%0000-0000-0000-0000-000000000803', 'adm-key-3', '2026-12-07 00:00:00', '2026-12-08 00:00:00', 9)`,
     );
     const ids = (r: any) => r?.rows.map((u: any) => u.id.slice(-3));
     const slice = { limit: 10, offset: 0 };
 
-    // % 는 글자 그대로 찾는다 (LIKE 와일드카드로 새지 않는다). 대소문자를 가린다.
+    // % 는 글자 그대로 찾는다 (LIKE 와일드카드로 새지 않는다).
     expect(ids(await users.adminList({ q: 'adm%', sort: 'lastSeen' }, slice))).toEqual(['801', '803']);
-    expect(ids(await users.adminList({ q: 'ADM', sort: 'lastSeen' }, slice))).toEqual([]);
     expect(ids(await users.adminList({ q: 'adm', sort: 'lastSeen' }, slice))).toEqual(['802', '801', '803']);
     expect(ids(await users.adminList({ q: 'adm', sort: 'messages' }, slice))).toEqual(['803', '801', '802']);
     expect(ids(await users.adminList({ q: 'adm', sort: 'firstSeen' }, slice))).toEqual(['803', '802', '801']);
-    // users.id 그대로도 찾는다.
-    const byId = await users.adminList({ q: '00000000-0000-0000-0000-000000000802', sort: 'lastSeen' }, slice);
-    expect([byId?.total, ids(byId)]).toEqual([1, ['802']]);
+    const one = await users.adminList({ q: 'admX0000-0000-0000-0000-000000000802', sort: 'lastSeen' }, slice);
+    expect([one?.total, ids(one)]).toEqual([1, ['802']]);
+    // 카카오 키는 읽지도 않는다.
+    expect(Object.keys(one!.rows[0]).sort()).toEqual(['first_seen_at', 'id', 'last_seen_at', 'message_count']);
 
-    const id = '00000000-0000-0000-0000-000000000801';
-    await messages.log({ id: '00000000-0000-0000-0000-0000000008a1', userId: id, domain: 'hotel', utterance: '오사카 호텔' });
-    await messages.log({ id: '00000000-0000-0000-0000-0000000008a2', userId: id, domain: 'none', utterance: '안녕' });
-    await pool.query("UPDATE messages SET created_at = '2026-12-01 00:00:00' WHERE id LIKE '%8a1'");
+    const id = 'adm%0000-0000-0000-0000-000000000801';
+    await messages.log({ userId: id, domain: 'hotel', utterance: '오사카 호텔' });
+    await messages.log({ userId: id, domain: 'none', utterance: '안녕' });
     const rec = await recs.create({
       userId: id,
-      messageId: '00000000-0000-0000-0000-0000000008a1',
+      messageId: null,
       domain: 'hotel',
       citySlug: 'osaka',
       provider: 'ai',
@@ -290,15 +289,10 @@ suite('MySQL 레포지토리 (통합)', () => {
       { domain: 'none', n: 1 },
     ]);
     expect([detail?.recommendations, detail?.clicks]).toEqual([1, 4]);
-    expect(detail?.lastUtterance?.utterance).toBe('안녕');
+    expect(detail?.user).not.toHaveProperty('kakao_user_key');
 
-    const quietUser = await users.adminFind('00000000-0000-0000-0000-000000000803');
-    expect([quietUser?.domains, quietUser?.recommendations, quietUser?.clicks, quietUser?.lastUtterance]).toEqual([
-      [],
-      0,
-      0,
-      null,
-    ]);
+    const quietUser = await users.adminFind('adm%0000-0000-0000-0000-000000000803');
+    expect([quietUser?.domains, quietUser?.recommendations, quietUser?.clicks]).toEqual([[], 0, 0]);
     expect(await users.adminFind('nope')).toBeUndefined();
   });
 

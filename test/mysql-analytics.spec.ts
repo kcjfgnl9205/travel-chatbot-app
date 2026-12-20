@@ -190,7 +190,9 @@ suite('관리 통계 (MySQL 통합)', () => {
 
   it('발화 한 건 — 줄과 줄마다의 클릭', async () => {
     const res = await controller.message('m1');
-    expect(res.userKey).toBe('key-1…'); // 앞 6글자만 (짧은 테스트 키라 전부)
+    // 카카오 사용자 키는 관리 화면에 내보내지 않는다 — 사람은 userId 로만.
+    expect(res.userId).toBe('u1');
+    expect(JSON.stringify(res)).not.toContain('key-1');
     expect(res.recommendations).toHaveLength(1);
     expect(res.recommendations[0].items.map((i) => [i.position, i.name, i.clicks])).toEqual([
       [0, '호텔A', 3],
@@ -228,5 +230,6 @@ suite('관리 통계 (MySQL 통합)', () => {
     expect(users.items.map((u) => [u.id, u.messages])).toEqual(
       expect.arrayContaining([['u1', 2], ['u2', 2]]),
     );
+    expect(JSON.stringify(users)).not.toMatch(/key-\d/);
   });
 });
