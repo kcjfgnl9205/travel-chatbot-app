@@ -1,7 +1,7 @@
 import DataTable from './DataTable.vue'
 
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
-import type { Component } from 'vue'
+import { ref, type Component } from 'vue'
 
 // 제네릭 컴포넌트라 `Meta<typeof DataTable>` 로는 args 타입이 추론되지 않는다 — 템플릿으로 그린다.
 const columns = [
@@ -28,3 +28,18 @@ const meta: Meta = {
 export default meta
 
 export const Default: StoryObj = {}
+
+/** 줄 전체를 눌러 상세로 들어가는 목록. Tab 으로 줄을 고르고 Enter 로도 연다. */
+export const ClickableRows: StoryObj = {
+  render: () => ({
+    components: { DataTable: DataTable as Component },
+    setup() {
+      const opened = ref('—')
+      return { columns, rows, opened }
+    },
+    template: `
+      <DataTable :columns="columns" :rows="rows" row-key="id" caption="인기 관광지"
+        clickable-rows @row-click="(row) => (opened = row.name)" />
+      <p class="mt-3 text-sm text-slate-500">열린 줄: {{ opened }}</p>`,
+  }),
+}

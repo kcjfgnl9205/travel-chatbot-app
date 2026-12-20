@@ -45,4 +45,42 @@ describe('DataTable', () => {
     expect(classes).toContain('rounded-none')
     expect(classes).not.toContain('rounded-xl')
   })
+
+  describe('clickableRows', () => {
+    const mountClickable = () =>
+      mount(DataTable, {
+        props: { columns, rows, clickableRows: true },
+        slots: {
+          clicks: `<template #clicks="{ row }"><a href="#">{{ row.clicks }}</a></template>`,
+        },
+      })
+
+    it('줄을 누르거나 Enter 를 치면 그 줄을 알린다', async () => {
+      const wrapper = mountClickable()
+      const trs = wrapper.findAll('tbody tr')
+      await trs[1]!.find('td').trigger('click')
+      await trs[0]!.trigger('keydown', { key: 'Enter' })
+      expect(wrapper.emitted('rowClick')).toEqual([
+        [rows[1], 1],
+        [rows[0], 0],
+      ])
+    })
+
+    it('키보드로 줄에 갈 수 있다', () => {
+      expect(mountClickable().find('tbody tr').attributes('tabindex')).toBe('0')
+    })
+
+    it('줄 안의 링크를 누르면 줄 이동은 일어나지 않는다', async () => {
+      const wrapper = mountClickable()
+      await wrapper.find('tbody a').trigger('click')
+      expect(wrapper.emitted('rowClick')).toBeUndefined()
+    })
+
+    it('끄면(기본) 눌러도 알리지 않고 포커스도 받지 않는다', async () => {
+      const wrapper = mount(DataTable, { props: { columns, rows } })
+      await wrapper.find('tbody tr').trigger('click')
+      expect(wrapper.emitted('rowClick')).toBeUndefined()
+      expect(wrapper.find('tbody tr').attributes('tabindex')).toBeUndefined()
+    })
+  })
 })

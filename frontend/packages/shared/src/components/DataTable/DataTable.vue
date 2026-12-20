@@ -12,14 +12,19 @@ interface Props {
   rowKey?: keyof T
   /** 스크린리더용 표 제목 */
   caption?: string
+  /** 줄 전체를 눌러(Enter 포함) `rowClick` 을 받는다. 상세로 들어가는 목록에 쓴다. */
+  clickableRows?: boolean
   class?: HTMLAttributes['class']
 }
 
 const props = withDefaults(defineProps<Props>(), {
   rowKey: undefined,
   caption: '',
+  clickableRows: false,
   class: '',
 })
+
+const emit = defineEmits<{ rowClick: [row: T, index: number] }>()
 
 defineSlots<Record<string, (scope: { row: T; index: number }) => unknown>>()
 
@@ -31,6 +36,15 @@ function cellValue(row: T, key: string): unknown {
 
 function keyOf(row: T, index: number): PropertyKey {
   return props.rowKey ? (row[props.rowKey] as PropertyKey) : index
+}
+
+// 줄 안의 링크·버튼·입력은 자기 동작을 하게 둔다 — 줄 이동까지 겹쳐 일어나지 않게.
+const INTERACTIVE = 'a, button, input, select, textarea, label'
+
+function onRowActivate(event: Event, row: T, index: number) {
+  if (!props.clickableRows) return
+  if (event.target instanceof Element && event.target.closest(INTERACTIVE)) return
+  emit('rowClick', row, index)
 }
 </script>
 
@@ -58,7 +72,16 @@ function keyOf(row: T, index: number): PropertyKey {
         <tr
           v-for="(row, index) in rows"
           :key="keyOf(row, index)"
-          class="transition-colors duration-150 hover:bg-slate-50/70"
+          :class="
+            cn(
+              'transition-colors duration-150 hover:bg-slate-50/70',
+              clickableRows &&
+                'cursor-pointer focus-visible:bg-emerald-50/60 focus-visible:outline-none',
+            )
+          "
+          :tabindex="clickableRows ? 0 : undefined"
+          @click="onRowActivate($event, row, index)"
+          @keydown.enter="onRowActivate($event, row, index)"
         >
           <td
             v-for="col in columns"
