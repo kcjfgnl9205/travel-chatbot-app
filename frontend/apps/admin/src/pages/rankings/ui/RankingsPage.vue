@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 
 import { PeriodFilter, usePeriodStore } from '@/features/period-filter'
 import { Card, Tabs } from '@/shared/ui'
@@ -41,6 +42,9 @@ const tabs = [
 ]
 
 const active = ref('items')
+// 표마다 전체 개수가 달라 앞 표의 쪽 번호·개수를 이어 쓰면 엉뚱한 쪽이 열린다.
+const router = useRouter()
+watch(active, () => void router.replace({ query: {} }))
 const current = computed(() => tabs.find((tab) => tab.value === active.value) ?? tabs[0]!)
 </script>
 

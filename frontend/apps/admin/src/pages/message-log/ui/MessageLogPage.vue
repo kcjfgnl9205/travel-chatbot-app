@@ -7,7 +7,7 @@ import { useMessagesQuery } from '@/entities/analytics'
 import type { MessagesQuery } from '@/entities/analytics'
 import { PeriodFilter, usePeriodStore } from '@/features/period-filter'
 import { formatNumber } from '@/shared/lib'
-import { AsyncContent, Card, Pagination, usePaginationQuery } from '@/shared/ui'
+import { AsyncContent, Card, PaginationBar, usePaginationQuery } from '@/shared/ui'
 
 import MessageFilters from './MessageFilters.vue'
 import MessageTable from './MessageTable.vue'
@@ -23,7 +23,7 @@ const userId = computed(() =>
 )
 
 const total = ref(0)
-const { page, pageSize, offset, totalPages, setPage } = usePaginationQuery({
+const { page, pageSize, pageSizeOptions, totalPages, setPage, setPageSize } = usePaginationQuery({
   total,
   defaultPageSize: 20,
   pageSizeOptions: [20, 50, 100],
@@ -33,15 +33,17 @@ const messages = useMessagesQuery(() => ({
   ...period.value,
   ...filters.value,
   userId: userId.value,
-  limit: String(pageSize.value),
-  offset: String(offset.value),
+  page: String(page.value),
+  pageSize: String(pageSize.value),
 }))
 
+// 상세에서 뒤로 오면 캐시된 응답이 그대로라 값이 '바뀌지' 않는다 — 처음 값부터 받는다.
 watch(
-  () => messages.data.value?.total,
+  () => messages.data.value?.pagination.total,
   (value) => {
     if (value !== undefined) total.value = value
   },
+  { immediate: true },
 )
 
 // 조건이 바뀌면 보던 쪽 번호는 다른 결과를 가리키므로 첫 쪽으로 돌린다.
@@ -97,13 +99,14 @@ function clearUser() {
           <MessageTable v-if="messages.data.value" :messages="messages.data.value.items" />
         </AsyncContent>
 
-        <Pagination
-          v-if="totalPages > 1"
+        <PaginationBar
           :page="page"
           :total-pages="totalPages"
-          size="sm"
-          class="justify-center"
+          :page-size="pageSize"
+          :page-size-options="pageSizeOptions"
+          :total="total"
           @update:page="setPage"
+          @update:page-size="setPageSize"
         />
       </div>
     </Card>

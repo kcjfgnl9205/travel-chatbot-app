@@ -49,8 +49,10 @@ export interface paths {
       cookie?: never
     }
     /**
-     * 한 도시의 관광지를 노출 순서대로
-     * @description 카드에 나가는 것과 **같은 순서**다 (rank → 이름). 관리 화면의 목록이 곧 사용자가 보는 순서라야 순서를 고칠 때 결과를 예측할 수 있다.
+     * 등록된 관광지 전부 (페이지)
+     * @description 도시 이름 → 노출 순서(rank) → 이름 순. 필터는 전부 선택이다 — 아무것도 안 주면 모든 도시의 관광지를 본다. 나라(`country`) → 도시(`cityId`) 순으로 좁히면 된다.
+     *
+     *     카드에 **실제로 나가는 순서**(최대 개수·사진 여부까지)는 `GET /order` 가 답한다.
      */
     get: operations['AttractionAdminController_list']
     put?: never
@@ -67,6 +69,79 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/admin/attractions/countries': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 관광지가 등록된 나라
+     * @description 나라 → 도시 고르기의 첫 단계다. 관광지가 많은 나라부터. 고른 `code` 를 `GET /cities?country=` · `GET /?country=` · `GET /stats?country=` 에 넘긴다.
+     *
+     *     나라를 모르는 도시들은 `code: null` 한 줄로 묶여 나온다 — 그 줄을 고르면 `country=none` 이다.
+     *
+     *     ⚠️ **페이지가 없다.** 드롭다운용이고, 나라는 많아야 수십이다.
+     */
+    get: operations['AttractionAdminController_countries']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/attractions/cities': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 관광지가 등록된 도시 (페이지)
+     * @description 도시 고르기용이다. 이름순, 도시마다 등록 수와 그중 모델이 채운 수. `country` 로 나라 안의 도시만 볼 수 있다 (나라 → 도시).
+     */
+    get: operations['AttractionAdminController_cities']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/attractions/order': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 한 도시의 관광지가 카드에 나가는 순서
+     * @description 사용자가 "오사카 관광지" 를 물었을 때 **실제로 나가는 목록**을 그대로 계산한다 — 검색 경로와 같은 코드를 탄다. 거기에 등록됐지만 안 나가는 것까지 끝에 붙여 "왜 안 보이지" 를 화면에서 바로 알 수 있게 한다.
+     *
+     *     - `position` 카드에서 몇 번째 (1부터)
+     *     - `cardPage` 몇 번째 카드 (한 장에 `pageSize` 줄, 다음 장은 "더 보기")
+     *     - `shown=false` 최대 개수(`cardLimit`)를 넘었다
+     *     - `imageShown=false` 사진이 비었거나 http 라 사진 없이 나간다
+     *
+     *     순서를 바꾸려면 `POST /reorder` 에 이 목록의 id 를 원하는 순서로 보낸다.
+     *
+     *     ⚠️ **페이지가 없다.** 순서를 끌어다 바꾸는 화면이라 한 도시를 통째로 받아야 하고, 한 도시는 많아야 수십 곳이다.
+     */
+    get: operations['AttractionAdminController_order']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/admin/attractions/stats': {
     parameters: {
       query?: never
@@ -75,14 +150,36 @@ export interface paths {
       cookie?: never
     }
     /**
-     * 많이 눌린 관광지 순서대로
-     * @description **조인이 없다.** 노출·클릭이 `attractions` 행의 카운터라 이 테이블만 읽으면 된다 (0012). 예전에는 노출마다 `recommendation_items` 에 행이 쌓였고, 같은 관광지를 여러 사람이 봐도 같은 값이 계속 늘어나기만 했다.
+     * 기간 동안 많이 눌린 관광지
+     * @description 많이 눌린 순 → 노출 순. 기간은 서울 날짜로 고르고 기본은 최근 7일이다 (통계 API 와 같은 규칙).
      *
-     *     ⚠️ **한 번도 안 나간 곳은 빠진다.** "안 눌리는 곳"(고칠 대상)과 "아직 안 나간 곳"(아닌 것)이 같은 줄로 보이면 안 된다.
+     *     ⚠️ **하루 단위 기록은 0005 마이그레이션을 적용한 날부터 쌓인다.** 그 전 기간을 고르면 비어 있다. 등록 이후 누적값은 `GET /:id` 의 impressions·clicks 에 있다.
      *
-     *     ⚠️ **누적값이다.** 기간별로는 쪼개지지 않는다.
+     *     ⚠️ **클릭은 누른 날로 센다.** 월요일에 본 카드를 화요일에 누르면 화요일 클릭이다.
+     *
+     *     ⚠️ **기간 안에 한 번도 안 나간 곳은 빠진다.** "안 눌리는 곳"(고칠 대상)과 "아직 안 나간 곳"(아닌 것)이 같은 줄로 보이면 안 된다.
      */
     get: operations['AttractionAdminController_stats']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/attractions/{id}/daily': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 관광지 한 곳의 날짜별 노출·클릭
+     * @description 기간의 **모든 날**을 돌려준다 — 기록이 없는 날은 0 이다. 그래프를 그대로 그리면 된다.
+     */
+    get: operations['AttractionAdminController_daily']
     put?: never
     post?: never
     delete?: never
@@ -98,12 +195,13 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    get?: never
+    /** 관광지 한 곳 (수정 화면) */
+    get: operations['AttractionAdminController_detail']
     put?: never
     post?: never
     /**
      * 관광지 삭제
-     * @description ⚠️ **노출·클릭 카운터도 같이 사라진다.** 0012 부터 그 값이 이 행의 컬럼이라 행을 지우면 통계에서도 빠진다. 한동안 노출되던 곳이면 지우기 전에 `GET /stats` 로 확인해두는 편이 좋다.
+     * @description ⚠️ **노출·클릭 기록도 같이 사라진다.** 누적 카운터는 이 행의 컬럼이고, 하루 단위 기록(attraction_daily)도 이 행을 따라 지워진다 — 기간 통계에서도 빠진다. 한동안 노출되던 곳이면 지우기 전에 `GET /:id/daily` 로 확인해두는 편이 좋다.
      *
      *     지운 뒤 그 관광지의 `/a/{id}` 링크는 404 다 — 단톡방에 남은 옛 카드를 누르면 "없어진 관광지예요" 가 뜬다.
      */
@@ -113,6 +211,8 @@ export interface paths {
     /**
      * 관광지 수정
      * @description **준 칸만 고친다.** 안 준 칸은 그대로다.
+     *
+     *     사진(`imageUrl`)을 다른 주소로 바꾸면 출처(`imageSource`)는 비워진다 — 예전 사진의 위키미디어 문서가 새 사진의 출처로 남지 않게.
      *
      *     ⚠️ `null` 은 "비움" 이라 다르다 — `area: null` 은 위치를 지우고, `area` 를 아예 안 주면 그대로 둔다.
      */
@@ -135,6 +235,32 @@ export interface paths {
      *     한 도시의 목록을 통째로 보내는 것을 전제한다 — 일부만 보내면 보낸 것들이 앞으로 당겨지고 나머지 순서가 겹친다.
      */
     post: operations['AttractionAdminController_reorder']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/attractions/{id}/image': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 관광지 사진을 파일로 올려 바꾼다 (Cloudflare R2)
+     * @description `multipart/form-data` 의 `file` 칸 하나. 올린 파일을 R2 에 넣고 그 공개 주소를 `imageUrl` 로 바로 저장한다 — 따로 PATCH 할 필요가 없다. 출처(`imageSource`)는 비워진다.
+     *
+     *     - **JPEG·PNG·WebP 만** 받는다. 파일 이름·Content-Type 이 아니라 **내용**으로 판정한다
+     *     - **5MB 까지.** 넘으면 413
+     *     - R2 가 설정되지 않은 서버면 503, R2 가 거절하면 502
+     *
+     *     ⚠️ **예전 사진 파일은 지우지 않는다.** 이미 단톡방에 나간 카드가 그 주소로 사진을 그리고 있어서, 지우면 옛 카드의 사진이 깨진다.
+     */
+    post: operations['AttractionAdminController_uploadImage']
     delete?: never
     options?: never
     head?: never
@@ -549,6 +675,57 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/admin/places': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 지역 목록 (페이지)
+     * @description 이름순. 지역마다 나라·부모 도시·관광지 수, 그리고 도시 사전에 있는지(`inDictionary`).
+     *
+     *     검수할 때는 `dictionary=false`(모델이 등록한 곳)나 `country=none`(나라 미상)으로 좁힌다.
+     */
+    get: operations['PlacesAdminController_list']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/places/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 지역 하나 */
+    get: operations['PlacesAdminController_detail']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /**
+     * 지역의 나라를 고친다
+     * @description **나라만 고친다.** 실제로 있는 나라 코드·이름만 받고, `null` 이면 나라 미상으로 되돌린다.
+     *
+     *     고친 값은 같은 도시가 다시 등록돼도 남는다. 바로 반영되도록 지역 해석 메모리도 비운다.
+     *
+     *     ⚠️ 나라 행(`kind=country`)은 고치지 않는다 — 나라의 코드가 곧 그 나라다.
+     *
+     *     ⚠️ 세부 지역(도톤보리 등)은 따라 바뀌지 않는다. 필요하면 하나씩 고친다.
+     *
+     *     카톡 검색에서 나라가 쓰이는 곳은 "국내인가"(`KR`) 판정 하나다. 도시 사전에 있는 국내 도시는 사전 값이 먼저라, 여기서 고쳐도 국내 판정은 바뀌지 않는다.
+     */
+    patch: operations['PlacesAdminController_update']
+    trace?: never
+  }
   '/api/v1/auth/signup': {
     parameters: {
       query?: never
@@ -624,9 +801,16 @@ export interface components {
       id: number
       /** @example 오사카성 */
       name: string
+      /**
+       * @description 사진 찾기에만 쓴다
+       * @example Osaka Castle
+       */
+      nameEn: string | null
       /** @example 주오구 */
       area: string | null
       imageUrl: string | null
+      /** @description 사진을 찾은 위키미디어 문서 (저작자 표시 단서) */
+      imageSource: string | null
       /** @description 노출 순서 (0이 첫째) */
       rank: number
       /**
@@ -634,32 +818,209 @@ export interface components {
        * @enum {string}
        */
       source: 'manual' | 'ai'
-    }
-    AttractionListDto: {
-      /**
-       * @description 해석된 도시 이름
-       * @example 오사카
-       */
+      /** @example 3 */
+      cityId: number
+      /** @example 오사카 */
       city: string
-      /** @description 카드에 나가는 순서 */
-      items: components['schemas']['AttractionDto'][]
+      /** @example JP */
+      countryCode: string | null
+      /**
+       * @description 나라를 모르면 "나라 미상"
+       * @example 일본
+       */
+      country: string
+      /** @description 누적 노출 수 (등록 이후 전부) */
+      impressions: number
+      /** @description 누적 클릭 수 (등록 이후 전부) */
+      clicks: number
+      lastClickedAt: string | null
+      createdAt: string
+      updatedAt: string
     }
-    AttractionStatsItemDto: {
+    PaginationDto: {
+      /**
+       * @description 지금 페이지 (1부터)
+       * @example 1
+       */
+      page: number
+      /**
+       * @description 페이지 크기
+       * @example 20
+       */
+      pageSize: number
+      /**
+       * @description 조건에 맞는 전체 수 (모든 페이지 합)
+       * @example 137
+       */
+      total: number
+      /**
+       * @description 전체 페이지 수. total 이 0 이면 0
+       * @example 7
+       */
+      totalPages: number
+      /**
+       * @description 다음 페이지가 있나
+       * @example true
+       */
+      hasNext: boolean
+    }
+    AttractionPageDto: {
+      /** @description 도시 이름 → 노출 순서 → 이름 */
+      items: components['schemas']['AttractionDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    AttractionCountryDto: {
+      /**
+       * @description `?country=` 에 넘길 값. null 은 나라를 모르는 도시 묶음 — 그때는 `none` 을 넘긴다
+       * @example JP
+       */
+      code: string | null
+      /** @example 일본 */
+      name: string
+      /** @description 관광지가 있는 도시 수 */
+      cities: number
+      /** @description 등록된 관광지 수 */
+      total: number
+      /** @description 그중 모델이 채운 수 */
+      ai: number
+    }
+    AttractionCountryListDto: {
+      /** @description 관광지가 많은 나라부터 */
+      items: components['schemas']['AttractionCountryDto'][]
+    }
+    AttractionCityDto: {
+      /** @example 3 */
+      id: number
+      /** @example 오사카 */
+      name: string
+      /** @example osaka */
+      slug: string
+      /** @example JP */
+      countryCode: string | null
+      /** @description 등록된 관광지 수 */
+      total: number
+      /** @description 그중 모델이 채운 수 (검수 대상) */
+      ai: number
+    }
+    AttractionCityPageDto: {
+      items: components['schemas']['AttractionCityDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    OrderCityDto: {
+      /** @example 3 */
+      id: number
+      /** @example 오사카 */
+      name: string
+      /** @example osaka */
+      slug: string
+    }
+    AttractionOrderItemDto: {
       id: number
       name: string
       area: string | null
-      /** @description 누적 노출 수 */
+      imageUrl: string | null
+      /** @description 노출 순서 값 (0이 첫째). 같은 값이면 이름순 */
+      rank: number
+      /** @enum {string} */
+      source: 'manual' | 'ai'
+      /** @description 카드에 나가는가. 최대 개수(cardLimit)를 넘으면 false */
+      shown: boolean
+      /** @description 카드에서 몇 번째인가 (1부터). 안 나가면 null */
+      position: number | null
+      /** @description 몇 번째 카드에 들어가는가 (1부터). 첫 카드 다음은 "더 보기" 를 눌러야 보인다 */
+      cardPage: number | null
+      /** @description 사진이 실제로 그려지는가. http 주소·빈 값이면 false (카카오가 http 를 안 그린다) */
+      imageShown: boolean
+    }
+    AttractionOrderDto: {
+      city: components['schemas']['OrderCityDto']
+      /**
+       * @description 한 번 검색에 나가는 최대 개수 (RESULT_MAX_ITEMS)
+       * @example 20
+       */
+      cardLimit: number
+      /**
+       * @description 카드 한 장에 들어가는 줄 수
+       * @example 5
+       */
+      pageSize: number
+      /** @description 등록된 수 */
+      total: number
+      /** @description 그중 실제로 나가는 수 */
+      shownCount: number
+      /** @description 등록된 것 **전부**를 노출 순서대로. 안 나가는 것도 끝에 shown=false 로 붙는다 */
+      items: components['schemas']['AttractionOrderItemDto'][]
+    }
+    AttractionPeriodItemDto: {
+      id: number
+      name: string
+      area: string | null
+      cityId: number
+      city: string
+      /** @example JP */
+      countryCode: string | null
+      /** @example 일본 */
+      country: string
+      /** @description 기간 안의 노출 수 */
       impressions: number
-      /** @description 누적 클릭 수 */
+      /** @description 기간 안의 클릭 수 (누른 날 기준) */
       clicks: number
       /** @description % */
       ctr: number
+      /** @description 마지막 클릭 (기간과 무관한 누적값) */
       lastClickedAt: string | null
     }
-    AttractionStatsDto: {
+    AttractionPeriodDto: {
+      /**
+       * @description 서울 날짜 (포함)
+       * @example 2026-12-13
+       */
+      from: string
+      /**
+       * @description 서울 날짜 (포함)
+       * @example 2026-12-19
+       */
+      to: string
+      /**
+       * @description 거른 나라 코드. 안 주면 null (전체), 나라 모름이면 "none"
+       * @example JP
+       */
+      country: string | null
       /** @description 안 주면 null (전체) */
       city: string | null
-      items: components['schemas']['AttractionStatsItemDto'][]
+      /** @description 많이 눌린 순 → 노출 순 */
+      items: components['schemas']['AttractionPeriodItemDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    AttractionTotalsDto: {
+      impressions: number
+      clicks: number
+      /** @description % */
+      ctr: number
+    }
+    AttractionDayDto: {
+      /**
+       * @description 서울 날짜
+       * @example 2026-12-19
+       */
+      day: string
+      impressions: number
+      clicks: number
+      /** @description % */
+      ctr: number
+    }
+    AttractionDailyDto: {
+      id: number
+      name: string
+      city: string
+      /** @example 2026-12-13 */
+      from: string
+      /** @example 2026-12-19 */
+      to: string
+      /** @description 기간 합계 */
+      totals: components['schemas']['AttractionTotalsDto']
+      /** @description 기간의 모든 날. 기록이 없는 날은 0 */
+      days: components['schemas']['AttractionDayDto'][]
     }
     CreateAttractionBody: {
       /**
@@ -671,17 +1032,17 @@ export interface components {
        * @description 도시 안에서의 위치. 카드 설명 한 줄이 이 값이다. ⚠️ 도시 이름을 다시 쓰지 않는다 — 사용자는 이미 그 도시를 물어봤다
        * @example 주오구
        */
-      area?: Record<string, never> | null
+      area?: string | null
       /**
        * @description 영문·현지 공식명. **카드에는 안 나간다 — 사진을 찾는 데만 쓴다.** 위키미디어 커먼즈의 파일명은 거의 영문이라, 이 값이 없으면 사진을 거의 못 찾는다 (후쿠오카 실측: 없이 4/14, 있으면 11/14)
        * @example Osaka Castle
        */
-      nameEn?: Record<string, never> | null
+      nameEn?: string | null
       /**
        * @description 카드 썸네일. **https 여야 한다** — 카카오는 http 이미지를 그리지 않는다. 비워두면 POST /images 가 위키미디어에서 찾아 채운다
        * @example https://example.com/osaka-castle.jpg
        */
-      imageUrl?: Record<string, never> | null
+      imageUrl?: string | null
       /**
        * @description 노출 순서(0이 첫째). 빼면 목록 맨 뒤로 간다
        * @example 0
@@ -703,17 +1064,17 @@ export interface components {
        * @description 도시 안에서의 위치. 카드 설명 한 줄이 이 값이다. ⚠️ 도시 이름을 다시 쓰지 않는다 — 사용자는 이미 그 도시를 물어봤다
        * @example 주오구
        */
-      area?: Record<string, never> | null
+      area?: string | null
       /**
        * @description 영문·현지 공식명. **카드에는 안 나간다 — 사진을 찾는 데만 쓴다.** 위키미디어 커먼즈의 파일명은 거의 영문이라, 이 값이 없으면 사진을 거의 못 찾는다 (후쿠오카 실측: 없이 4/14, 있으면 11/14)
        * @example Osaka Castle
        */
-      nameEn?: Record<string, never> | null
+      nameEn?: string | null
       /**
        * @description 카드 썸네일. **https 여야 한다** — 카카오는 http 이미지를 그리지 않는다. 비워두면 POST /images 가 위키미디어에서 찾아 채운다
        * @example https://example.com/osaka-castle.jpg
        */
-      imageUrl?: Record<string, never> | null
+      imageUrl?: string | null
       /**
        * @description 노출 순서(0이 첫째). 빼면 목록 맨 뒤로 간다
        * @example 0
@@ -741,6 +1102,13 @@ export interface components {
        * @example 12
        */
       moved: number
+    }
+    FillImagesBody: {
+      /**
+       * @description 사진이 빈 관광지를 채울 도시. 이름·별칭·슬러그 아무거나 (오사카 / osaka)
+       * @example 오사카
+       */
+      city: string
     }
     FillImagesDto: {
       /** @example 오사카 */
@@ -971,12 +1339,9 @@ export interface components {
     }
     MessageListDto: {
       period: components['schemas']['PeriodDto']
-      /** @description 필터에 맞는 전체 수 (페이지와 무관) */
-      total: number
-      limit: number
-      offset: number
       /** @description 최신순 */
       items: components['schemas']['MessageDto'][]
+      pagination: components['schemas']['PaginationDto']
     }
     MessageItemDto: {
       /** @description 0 이 첫 줄 */
@@ -1056,6 +1421,7 @@ export interface components {
     TopItemsDto: {
       period: components['schemas']['PeriodDto']
       items: components['schemas']['TopItemDto'][]
+      pagination: components['schemas']['PaginationDto']
     }
     PositionDto: {
       /** @description 0 이 첫 줄 */
@@ -1085,6 +1451,7 @@ export interface components {
     TopPlacesDto: {
       period: components['schemas']['PeriodDto']
       items: components['schemas']['TopPlaceDto'][]
+      pagination: components['schemas']['PaginationDto']
     }
     TopUtteranceDto: {
       utterance: string
@@ -1105,6 +1472,7 @@ export interface components {
     TopUtterancesDto: {
       period: components['schemas']['PeriodDto']
       items: components['schemas']['TopUtteranceDto'][]
+      pagination: components['schemas']['PaginationDto']
     }
     TopUserDto: {
       /** @description users.id */
@@ -1118,6 +1486,51 @@ export interface components {
     TopUsersDto: {
       period: components['schemas']['PeriodDto']
       items: components['schemas']['TopUserDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    AdminPlaceDto: {
+      /** @example 3 */
+      id: number
+      /** @example 오사카 */
+      name: string
+      /** @example osaka */
+      slug: string
+      /**
+       * @description area 는 세부 지역(도톤보리 → 오사카)
+       * @enum {string}
+       */
+      kind: 'country' | 'city' | 'area' | 'landmark'
+      /** @example JP */
+      countryCode: string | null
+      /**
+       * @description 나라를 모르면 "나라 미상"
+       * @example 일본
+       */
+      country: string
+      /** @example KIX */
+      iata: string | null
+      parentId: number | null
+      /**
+       * @description 세부 지역의 부모 도시
+       * @example 오사카
+       */
+      parentName: string | null
+      /** @description 도시 사전(city-table.ts)에 있는 도시인가. false 면 모델이 등록한 곳이다 — 나라·이름이 틀렸을 수 있어 검수 대상이다 */
+      inDictionary: boolean
+      /** @description 이 지역에 등록된 관광지 수 */
+      attractions: number
+      createdAt: string
+    }
+    AdminPlacePageDto: {
+      items: components['schemas']['AdminPlaceDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    UpdatePlaceBody: {
+      /**
+       * @description 나라. 코드(VN)·한국어(베트남)·영문(vietnam). `null` 이면 나라 미상으로 되돌린다
+       * @example VN
+       */
+      countryCode: string | null
     }
     SignupBody: {
       /**
@@ -1206,11 +1619,21 @@ export interface operations {
   }
   AttractionAdminController_list: {
     parameters: {
-      query: {
-        /** @description 도시 이름·별칭·슬러그 */
-        city: string
+      query?: {
+        /** @description `GET /cities` 의 id */
+        cityId?: number
+        /** @description 도시 이름·별칭·슬러그. cityId 가 있으면 무시한다 */
+        city?: string
+        /** @description 이름(한글·영문)에 들어간 글자 */
+        q?: string
         /** @description `ai` 만 넘기면 **모델이 채운 것만** 본다. 검수 화면이 쓰는 필터다 — 모델은 폐관한 곳을 그럴듯하게 섞으므로 가끔 훑어야 한다 */
         source?: 'manual' | 'ai'
+        /** @description 1부터. 기본 1 */
+        page?: string
+        /** @description 한 페이지에 몇 개씩 (n개씩 보기). 기본 20, 최대 100. 넘기면 400 */
+        pageSize?: string
+        /** @description 나라. 코드(`JP`)·한국어 이름(`일본`)·영문(`japan`) 아무거나. `none` 이면 나라를 모르는 도시만. `GET /countries` 의 code 를 넘기면 된다 */
+        country?: string
       }
       header?: never
       path?: never
@@ -1223,7 +1646,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['AttractionListDto']
+          'application/json': components['schemas']['AttractionPageDto']
         }
       }
       /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
@@ -1280,13 +1703,50 @@ export interface operations {
       }
     }
   }
-  AttractionAdminController_stats: {
+  AttractionAdminController_countries: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AttractionCountryListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AttractionAdminController_cities: {
     parameters: {
       query?: {
-        /** @description 도시 이름·별칭·슬러그. 안 주면 전체에서 뽑는다 */
-        city?: string
-        /** @description 기본 20, 최대 100 */
-        limit?: string
+        /** @description 도시 이름·슬러그에 들어간 글자 */
+        q?: string
+        /** @description 1부터. 기본 1 */
+        page?: string
+        /** @description 한 페이지에 몇 개씩 (n개씩 보기). 기본 20, 최대 100. 넘기면 400 */
+        pageSize?: string
+        /** @description 나라. 코드(`JP`)·한국어 이름(`일본`)·영문(`japan`) 아무거나. `none` 이면 나라를 모르는 도시만. `GET /countries` 의 code 를 넘기면 된다 */
+        country?: string
       }
       header?: never
       path?: never
@@ -1299,7 +1759,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['AttractionStatsDto']
+          'application/json': components['schemas']['AttractionCityPageDto']
         }
       }
       /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
@@ -1311,6 +1771,188 @@ export interface operations {
       }
       /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
       403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AttractionAdminController_order: {
+    parameters: {
+      query?: {
+        /** @description `GET /cities` 의 id */
+        cityId?: number
+        /** @description 도시 이름·별칭·슬러그 */
+        city?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AttractionOrderDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 그 도시를 모른다 (여기서는 새로 등록하지 않는다) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AttractionAdminController_stats: {
+    parameters: {
+      query?: {
+        /** @description 서울 날짜 (포함). 기본: to 의 6일 전 */
+        from?: string
+        /** @description 서울 날짜 (포함). 기본: 오늘 */
+        to?: string
+        /** @description `GET /cities` 의 id */
+        cityId?: number
+        /** @description 도시 이름·별칭·슬러그. 나라·도시를 다 안 주면 전체에서 뽑는다 */
+        city?: string
+        /** @description 1부터. 기본 1 */
+        page?: string
+        /** @description 한 페이지에 몇 개씩 (n개씩 보기). 기본 20, 최대 100. 넘기면 400 */
+        pageSize?: string
+        /** @description 나라. 코드(`JP`)·한국어 이름(`일본`)·영문(`japan`) 아무거나. `none` 이면 나라를 모르는 도시만. `GET /countries` 의 code 를 넘기면 된다 */
+        country?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AttractionPeriodDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AttractionAdminController_daily: {
+    parameters: {
+      query?: {
+        /** @description 서울 날짜 (포함). 기본: to 의 6일 전 */
+        from?: string
+        /** @description 서울 날짜 (포함). 기본: 오늘 */
+        to?: string
+      }
+      header?: never
+      path: {
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AttractionDailyDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 그 관광지가 없다 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  AttractionAdminController_detail: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AttractionDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 그 관광지가 없다 */
+      404: {
         headers: {
           [name: string]: unknown
         }
@@ -1430,6 +2072,66 @@ export interface operations {
       }
     }
   }
+  AttractionAdminController_uploadImage: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'multipart/form-data': {
+          /**
+           * Format: binary
+           * @description JPEG·PNG·WebP, 5MB 까지
+           */
+          file: string
+        }
+      }
+    }
+    responses: {
+      /** @description 사진이 바뀐 뒤의 관광지 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AttractionDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 그 관광지가 없다 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 5MB 를 넘는다 */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
   AttractionAdminController_fillImages: {
     parameters: {
       query?: never
@@ -1437,7 +2139,11 @@ export interface operations {
       path?: never
       cookie?: never
     }
-    requestBody?: never
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FillImagesBody']
+      }
+    }
     responses: {
       /** @description 채운 수와 못 채운 수 */
       201: {
@@ -1836,10 +2542,10 @@ export interface operations {
         q?: string
         /** @description 한 사람의 발화만 (users.id) */
         userId?: string
-        /** @description 기본 50, 최대 200 */
-        limit?: string
-        /** @description 기본 0 */
-        offset?: string
+        /** @description 1부터. 기본 1 */
+        page?: string
+        /** @description 한 페이지에 몇 개씩 (n개씩 보기). 기본 20, 최대 100. 넘기면 400 */
+        pageSize?: string
       }
       header?: never
       path?: never
@@ -1936,8 +2642,10 @@ export interface operations {
         /** @description 서울 날짜 (포함). 기본: 오늘 */
         to?: string
         domain?: 'hotel' | 'flight'
-        /** @description 기본 20, 최대 100 */
-        limit?: string
+        /** @description 1부터. 기본 1 */
+        page?: string
+        /** @description 한 페이지에 몇 개씩 (n개씩 보기). 기본 20, 최대 100. 넘기면 400 */
+        pageSize?: string
       }
       header?: never
       path?: never
@@ -2030,8 +2738,10 @@ export interface operations {
         /** @description 서울 날짜 (포함). 기본: 오늘 */
         to?: string
         domain?: 'hotel' | 'flight' | 'attraction'
-        /** @description 기본 20, 최대 100 */
-        limit?: string
+        /** @description 1부터. 기본 1 */
+        page?: string
+        /** @description 한 페이지에 몇 개씩 (n개씩 보기). 기본 20, 최대 100. 넘기면 400 */
+        pageSize?: string
       }
       header?: never
       path?: never
@@ -2086,8 +2796,10 @@ export interface operations {
           | 'ask_city'
           | 'usage_guide'
           | 'not_understood'
-        /** @description 기본 30, 최대 200 */
-        limit?: string
+        /** @description 1부터. 기본 1 */
+        page?: string
+        /** @description 한 페이지에 몇 개씩 (n개씩 보기). 기본 20, 최대 100. 넘기면 400 */
+        pageSize?: string
       }
       header?: never
       path?: never
@@ -2133,8 +2845,10 @@ export interface operations {
         from?: string
         /** @description 서울 날짜 (포함). 기본: 오늘 */
         to?: string
-        /** @description 기본 20, 최대 100 */
-        limit?: string
+        /** @description 1부터. 기본 1 */
+        page?: string
+        /** @description 한 페이지에 몇 개씩 (n개씩 보기). 기본 20, 최대 100. 넘기면 400 */
+        pageSize?: string
       }
       header?: never
       path?: never
@@ -2166,6 +2880,140 @@ export interface operations {
       }
       /** @description DB 를 쓸 수 없다 (0 으로 그리지 말 것) */
       503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  PlacesAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 이름·슬러그에 들어간 글자 */
+        q?: string
+        /** @description 나라. 코드(`JP`)·한국어(`일본`)·영문. `none` 이면 나라 미상만 */
+        country?: string
+        kind?: 'country' | 'city' | 'area' | 'landmark'
+        /** @description `true` 사전에 있는 도시만, `false` 사전 밖(모델이 등록한 곳)만 */
+        dictionary?: 'true' | 'false'
+        /** @description 1부터. 기본 1 */
+        page?: string
+        /** @description 한 페이지에 몇 개씩 (n개씩 보기). 기본 20, 최대 100. 넘기면 400 */
+        pageSize?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AdminPlacePageDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  PlacesAdminController_detail: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AdminPlaceDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 그 지역이 없다 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  PlacesAdminController_update: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdatePlaceBody']
+      }
+    }
+    responses: {
+      /** @description 고친 뒤의 지역 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AdminPlaceDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 그 지역이 없다 */
+      404: {
         headers: {
           [name: string]: unknown
         }
