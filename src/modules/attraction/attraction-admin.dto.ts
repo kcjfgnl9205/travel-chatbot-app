@@ -22,6 +22,9 @@ export class AttractionBody {
       '⚠️ 도시 이름을 다시 쓰지 않는다 — 사용자는 이미 그 도시를 물어봤다',
     example: '주오구',
     nullable: true,
+    // ⚠️ `string | null` 은 TS 메타데이터에 Object 로 남는다. 타입을 적지 않으면 명세에
+    //    `object` 로 나가 관리 화면 타입 생성이 깨진다 (admin-spec 이 잡는다).
+    type: String,
   })
   area?: string | null;
 
@@ -32,6 +35,7 @@ export class AttractionBody {
       '(후쿠오카 실측: 없이 4/14, 있으면 11/14)',
     example: 'Osaka Castle',
     nullable: true,
+    type: String,
   })
   nameEn?: string | null;
 
@@ -41,6 +45,7 @@ export class AttractionBody {
       '비워두면 POST /images 가 위키미디어에서 찾아 채운다',
     example: 'https://example.com/osaka-castle.jpg',
     nullable: true,
+    type: String,
   })
   imageUrl?: string | null;
 
@@ -66,6 +71,14 @@ export class CreateAttractionBody extends AttractionBody {
 
 /** PATCH 는 준 칸만 고친다. 안 준 칸은 그대로다 — null 은 "비움" 이라 다르다. */
 export class UpdateAttractionBody extends AttractionBody {}
+
+export class FillImagesBody {
+  @ApiProperty({
+    description: '사진이 빈 관광지를 채울 도시. 이름·별칭·슬러그 아무거나 (오사카 / osaka)',
+    example: '오사카',
+  })
+  city!: string;
+}
 
 export class ReorderBody {
   @ApiProperty({

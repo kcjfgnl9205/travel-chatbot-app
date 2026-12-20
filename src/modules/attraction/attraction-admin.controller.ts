@@ -69,6 +69,7 @@ import {
   AttractionPeriodItemDto,
   CreateAttractionBody,
   DeletedDto,
+  FillImagesBody,
   FillImagesDto,
   MovedDto,
   ReorderBody,
@@ -612,7 +613,7 @@ export class AttractionAdminController {
   })
   @ApiCreatedResponse({ type: FillImagesDto, description: '채운 수와 못 채운 수' })
   async fillImages(
-    @Body() body: { city?: string },
+    @Body() body: FillImagesBody,
   ): Promise<FillImagesDto> {
     const place = await this.resolveCity(body?.city ?? '');
     // 영어판·커먼즈 검색어에 쓸 도시명. 슬러그가 이미 영문이다 (ho-chi-minh → ho chi minh).

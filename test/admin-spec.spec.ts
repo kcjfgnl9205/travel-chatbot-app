@@ -91,6 +91,43 @@ describe('관리 API 명세', () => {
     'GET /api/v1/admin/analytics/positions': '줄 위치 수만큼뿐이다',
   };
 
+  /**
+   * 관리 화면은 명세로 요청·응답 타입을 만든다. `string | null` 칸에 `type: String` 을 빠뜨리면
+   * 그 칸이 `object` 로 나가고, 화면은 임시 타입 우회를 둬야 한다 (실제로 관광지 수정 body 의
+   * area·nameEn·imageUrl 이 그랬다). 요청 body 를 인라인 타입으로 받으면 명세에 body 가 아예 없다.
+   */
+  it('요청·응답의 칸이 정체 모를 object 로 나가지 않고, 쓰기 요청에는 body 스키마가 있다', () => {
+    const resolve = (schema: any): any =>
+      schema?.$ref ? doc.components?.schemas?.[schema.$ref.split('/').pop()] : schema;
+    const loose: string[] = [];
+    const seen = new Set<any>();
+    const check = (where: string, raw: any) => {
+      const schema = resolve(raw);
+      if (!schema || seen.has(schema)) return;
+      seen.add(schema);
+      for (const [name, prop] of Object.entries<any>(schema.properties ?? {})) {
+        const p = prop.type === 'array' ? prop.items : prop;
+        // allOf + nullable 은 "null 일 수 있는 $ref" 의 표준 표기다 — 정체가 있다.
+        const known = p.$ref || p.allOf || p.properties || p.additionalProperties || p.type !== 'object';
+        if (!known) loose.push(`${where}.${name}`);
+        if (p.$ref) check(`${where}.${name}`, p);
+        for (const part of p.allOf ?? []) check(`${where}.${name}`, part);
+      }
+    };
+
+    for (const { path, method, op } of [...operations(), ...operations('/api/v1/auth/')]) {
+      const where = `${method.toUpperCase()} ${path}`;
+      const content = op.requestBody?.content ?? {};
+      const body = content['application/json']?.schema ?? content['multipart/form-data']?.schema;
+      if (['post', 'patch', 'put'].includes(method)) {
+        expect({ where, body: Boolean(body && (body.$ref || body.properties)) }).toEqual({ where, body: true });
+      }
+      check(`${where} body`, body);
+      for (const res of Object.values<any>(op.responses ?? {})) check(`${where} res`, res.content?.['application/json']?.schema);
+    }
+    expect(loose).toEqual([]);
+  });
+
   it('목록 응답에는 pagination 이 있다 (예외는 이유와 함께 UNPAGED 에)', () => {
     const resolve = (schema: any): any =>
       schema?.$ref ? doc.components?.schemas?.[schema.$ref.split('/').pop()] : schema;
