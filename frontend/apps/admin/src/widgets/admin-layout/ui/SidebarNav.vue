@@ -7,6 +7,7 @@ import GlobeIcon from '@/shared/assets/icons/globe.svg?component'
 import HomeIcon from '@/shared/assets/icons/home.svg?component'
 import MapPinIcon from '@/shared/assets/icons/map-pin.svg?component'
 import QueueListIcon from '@/shared/assets/icons/queue-list.svg?component'
+import UsersIcon from '@/shared/assets/icons/users.svg?component'
 import { AppRoute } from '@/shared/config/routes'
 import { Accordion, AccordionItem } from '@/shared/ui'
 
@@ -35,6 +36,7 @@ interface NavItem {
 // 하위 페이지를 고르는 아코디언으로 렌더된다.
 const navItems: NavItem[] = [
   { label: '대시보드', to: AppRoute.Dashboard, icon: HomeIcon },
+  { label: '사용자', to: AppRoute.Users, icon: UsersIcon },
   { label: '대화 로그', to: AppRoute.Messages, icon: ChatIcon },
   { label: '인기 순위', to: AppRoute.Rankings, icon: ChartBarIcon },
   { label: '줄 위치별 CTR', to: AppRoute.Positions, icon: QueueListIcon },

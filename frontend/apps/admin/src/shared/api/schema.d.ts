@@ -664,7 +664,7 @@ export interface paths {
     }
     /**
      * 많이 말한 사용자
-     * @description `userKey` 는 카카오가 채널별로 주는 익명 키다 — 이름·전화번호는 받지도 저장하지도 않는다. `id` 를 `/messages?userId=` 에 넣으면 그 사람의 대화가 나온다.
+     * @description 사람은 우리 DB 의 id(users.id)로만 가리킨다 — 카카오 사용자 키·이름·전화번호는 내보내지 않는다. `id` 를 `/messages?userId=` 에 넣으면 그 사람의 대화가 나온다.
      */
     get: operations['AnalyticsController_topUsers']
     put?: never
@@ -724,6 +724,50 @@ export interface paths {
      *     카톡 검색에서 나라가 쓰이는 곳은 "국내인가"(`KR`) 판정 하나다. 도시 사전에 있는 국내 도시는 사전 값이 먼저라, 여기서 고쳐도 국내 판정은 바뀌지 않는다.
      */
     patch: operations['PlacesAdminController_update']
+    trace?: never
+  }
+  '/api/v1/admin/users': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 사용자 목록 (페이지)
+     * @description 사용자 id · 메시지 수 · 처음 대화 · 마지막 대화.
+     *
+     *     기본은 최근에 대화한 순서(`sort=lastSeen`). 많이 말한 순(`messages`), 새로 온 순(`firstSeen`)도 된다.
+     */
+    get: operations['UsersAdminController_list']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/users/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 사용자 한 명 — 무엇을 물었고 얼마나 눌렀나
+     * @description 목록의 칸에 더해 종류별 메시지 수(`domains`)·받은 카드 수·클릭 수.
+     *
+     *     대화 내용은 `/analytics/messages?userId={id}`.
+     */
+    get: operations['UsersAdminController_detail']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
     trace?: never
   }
   '/api/v1/auth/signup': {
@@ -1396,8 +1440,6 @@ export interface components {
       place: string | null
       /** @description 나간 추천 카드 요약. 검색이 아니거나, 검색인데 카드가 안 나갔으면(빈손·남이 찾는 중) null */
       result: components['schemas']['MessageResultDto'] | null
-      /** @description 카카오 채널별 익명 키 */
-      userKey: string | null
       recommendations: components['schemas']['MessageRecommendationDto'][]
     }
     TopItemDto: {
@@ -1477,8 +1519,6 @@ export interface components {
     TopUserDto: {
       /** @description users.id */
       id: string
-      /** @description 카카오 채널별 익명 키 */
-      userKey: string | null
       messages: number
       firstSeenAt: string | null
       lastAt: string
@@ -1531,6 +1571,61 @@ export interface components {
        * @example VN
        */
       countryCode: string | null
+    }
+    AdminUserDto: {
+      /**
+       * @description 사용자 id (users.id). `/analytics/messages?userId=` 에 넣으면 이 사람의 대화가 나온다
+       * @example 3f2a9c1e-8b7d-4e6f-9a01-2c3d4e5f6a7b
+       */
+      id: string
+      /**
+       * @description 보낸 메시지 수 (= 이 사람의 messages 줄 수)
+       * @example 21
+       */
+      messageCount: number
+      /** @description 처음 대화한 시각 (UTC) */
+      firstSeenAt: string
+      /** @description 마지막으로 대화한 시각 (UTC) */
+      lastSeenAt: string
+    }
+    AdminUserPageDto: {
+      items: components['schemas']['AdminUserDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    AdminUserDetailDto: {
+      /**
+       * @description 사용자 id (users.id). `/analytics/messages?userId=` 에 넣으면 이 사람의 대화가 나온다
+       * @example 3f2a9c1e-8b7d-4e6f-9a01-2c3d4e5f6a7b
+       */
+      id: string
+      /**
+       * @description 보낸 메시지 수 (= 이 사람의 messages 줄 수)
+       * @example 21
+       */
+      messageCount: number
+      /** @description 처음 대화한 시각 (UTC) */
+      firstSeenAt: string
+      /** @description 마지막으로 대화한 시각 (UTC) */
+      lastSeenAt: string
+      /**
+       * @description 무엇을 물었나 — 메시지 수를 종류별로. 합은 보통 messageCount 와 같다.
+       *
+       *     · `hotel` · `flight` · `attraction`: 그 검색을 하려던 말 (되묻기에 답한 말 포함)
+       *     · `none`: 검색과 상관없는 말 — 여행과 무관하거나 알아듣지 못한 말, 멘션만 보낸 빈 말(사용 안내)
+       * @example {
+       *       "hotel": 12,
+       *       "attraction": 4,
+       *       "flight": 2,
+       *       "none": 3
+       *     }
+       */
+      domains: {
+        [key: string]: number
+      }
+      /** @description 받은 검색 결과 카드 수 (호텔·항공권·관광지 목록. "더 보기" 도 한 장씩) */
+      recommendations: number
+      /** @description 그 카드에서 누른 횟수 (호텔·항공권 줄 클릭 합. 관광지 클릭은 사람별로 남지 않아 빠진다) */
+      clicks: number
     }
     SignupBody: {
       /**
@@ -3014,6 +3109,105 @@ export interface operations {
       }
       /** @description 그 지역이 없다 */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  UsersAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 사용자 id 의 앞부분 (전체를 넣으면 그 사람만) */
+        q?: string
+        /** @description 기본 lastSeen. 모두 내림차순 */
+        sort?: 'lastSeen' | 'messages' | 'firstSeen'
+        /** @description 1부터. 기본 1 */
+        page?: string
+        /** @description 한 페이지에 몇 개씩 (n개씩 보기). 기본 20, 최대 100. 넘기면 400 */
+        pageSize?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AdminUserPageDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 (0 으로 그리지 말 것) */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  UsersAdminController_detail: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description users.id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AdminUserDetailDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 사용자 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 (0 으로 그리지 말 것) */
+      503: {
         headers: {
           [name: string]: unknown
         }

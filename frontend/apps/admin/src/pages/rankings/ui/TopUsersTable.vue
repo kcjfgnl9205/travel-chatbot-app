@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 
 import { useTopUsersQuery } from '@/entities/analytics'
 import type { PeriodQuery } from '@/entities/analytics'
+import { shortUserId } from '@/entities/user'
 import { AppRoute } from '@/shared/config/routes'
 import { formatDateTime, formatNumber } from '@/shared/lib'
 import { AsyncContent, DataTable, PaginationBar, type DataTableColumn } from '@/shared/ui'
@@ -21,10 +22,6 @@ const { query, bar, rankOf, syncTotal, setPage, setPageSize } = useRankingPagina
 )
 const { data, isPending, error, refetch } = useTopUsersQuery(query)
 watch(() => data.value?.pagination.total, syncTotal, { immediate: true })
-
-function shortKey(value: string): string {
-  return value.length > 12 ? `${value.slice(0, 12)}…` : value
-}
 
 const columns: DataTableColumn[] = [
   { key: 'rank', label: '#', align: 'right', class: 'w-10' },
@@ -55,13 +52,13 @@ const columns: DataTableColumn[] = [
           <span class="text-slate-400 tabular-nums">{{ rankOf(index) }}</span>
         </template>
         <template #id="{ row }">
-          <!-- 카카오 키는 길고 의미가 없어 앞부분만 보여 주고, 눌러서 그 사람의 대화로 간다. -->
+          <!-- id 는 길어 앞부분만 보여 주고, 눌러서 그 사람의 대화로 간다. -->
           <RouterLink
             :to="{ path: AppRoute.Messages, query: { userId: row.id } }"
             class="font-mono text-xs font-medium text-emerald-700 hover:underline"
-            :title="row.userKey ?? row.id"
+            :title="row.id"
           >
-            {{ shortKey(row.userKey ?? row.id) }}
+            {{ shortUserId(row.id) }}
           </RouterLink>
         </template>
         <template #messages="{ row }">

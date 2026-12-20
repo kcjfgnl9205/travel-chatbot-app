@@ -8,6 +8,8 @@ import { messageDetailRoute } from '@/pages/message-detail'
 import { messageLogRoute } from '@/pages/message-log'
 import { placesRoute } from '@/pages/places'
 import { rankingsRoute } from '@/pages/rankings'
+import { userDetailRoute } from '@/pages/user-detail'
+import { usersRoute } from '@/pages/users'
 import { AppRoute, AppRouteName } from '@/shared/config/routes'
 import { useAuthStore } from '@/shared/stores'
 import { AdminLayout } from '@/widgets/admin-layout'
@@ -33,6 +35,8 @@ const routes: RouteRecordRaw[] = [
       clickPositionsRoute,
       attractionsRoute,
       placesRoute,
+      usersRoute,
+      userDetailRoute,
     ],
   },
 ]

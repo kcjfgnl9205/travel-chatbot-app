@@ -27,7 +27,6 @@ const facts = computed(() => {
     { label: '시각', value: formatDateTime(m.createdAt) },
     { label: '도메인', value: labelOf(DOMAIN_LABELS, m.domain) },
     { label: '지역', value: m.place ?? '—' },
-    { label: '카카오 키', value: m.userKey ?? '—' },
   ]
 })
 </script>
@@ -53,7 +52,7 @@ const facts = computed(() => {
             </Badge>
           </div>
 
-          <dl class="mt-5 grid grid-cols-2 gap-4 border-t border-slate-100 pt-5 lg:grid-cols-5">
+          <dl class="mt-5 grid grid-cols-2 gap-4 border-t border-slate-100 pt-5 lg:grid-cols-4">
             <div v-for="fact in facts" :key="fact.label" class="min-w-0">
               <dt class="text-xs font-medium text-slate-400">{{ fact.label }}</dt>
               <dd class="mt-1 truncate text-sm text-slate-800">{{ fact.value }}</dd>
