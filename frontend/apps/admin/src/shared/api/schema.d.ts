@@ -770,6 +770,76 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/admin/messages': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 봇 문구 전체
+     * @description 고칠 수 있는 문구 전부(25개 안팎이라 페이지를 나누지 않는다). `group` 으로 묶어 보여준다.
+     *
+     *     편집 화면에는 `caution`(고칠 때 지킬 것)과 `placeholders`(쓸 수 있는 빈칸)를 꼭 같이 보여준다.
+     */
+    get: operations['BotMessagesAdminController_list']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/messages/{key}/preview': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 저장하지 않고 미리보기
+     * @description 저장할 때와 같은 검사를 한다. 통과하면 예시 값으로 채운 모양을 준다.
+     */
+    post: operations['BotMessagesAdminController_preview']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/messages/{key}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * 기본 문구로 되돌리기
+     * @description 고친 적 없는 문구도 그대로 성공한다.
+     */
+    delete: operations['BotMessagesAdminController_reset']
+    options?: never
+    head?: never
+    /**
+     * 문구 고치기
+     * @description 저장하면 바로 봇에 반영된다.
+     *
+     *     거부하는 경우(400): 비었다 · 그 문구에 없는 빈칸을 썼다 · 꼭 있어야 할 빈칸이 빠졌다 · 예시 값으로 채웠을 때 카카오 글자 수를 넘는다.
+     *
+     *     기본 문구와 똑같이 저장하면 "고친 것" 으로 남지 않고 기본 문구로 돌아간다.
+     */
+    patch: operations['BotMessagesAdminController_update']
+    trace?: never
+  }
   '/api/v1/auth/signup': {
     parameters: {
       query?: never
@@ -1626,6 +1696,94 @@ export interface components {
       recommendations: number
       /** @description 그 카드에서 누른 횟수 (호텔·항공권 줄 클릭 합. 관광지 클릭은 사람별로 남지 않아 빠진다) */
       clicks: number
+    }
+    BotMessagePlaceholderDto: {
+      /**
+       * @description 문구에 `{대상}` 처럼 쓴다
+       * @example 대상
+       */
+      name: string
+      /** @example 찾는 것. 예: '오사카 호텔', '서울→오사카 항공권' */
+      description: string
+      /**
+       * @description 미리보기에 채우는 예시 값
+       * @example 서울→오사카 항공권
+       */
+      sample: string
+    }
+    BotMessageDto: {
+      /**
+       * @description 고칠 때 주소에 쓰는 키
+       * @example search.started
+       */
+      key: string
+      /**
+       * @description 화면에서 묶어 보여줄 이름
+       * @example 검색 상황
+       */
+      group: string
+      /** @example 검색 시작 */
+      label: string
+      /**
+       * @description 언제 나가나
+       * @example 처음 묻는 검색이라 결과를 만드는 중일 때
+       */
+      when: string
+      /** @description 고칠 때 지켜야 할 것 — 예전에 이 문구가 문제를 일으켰던 이유. 편집 화면에 꼭 보여준다 */
+      caution: string | null
+      /**
+       * @description 문구가 들어가는 자리
+       * @example 말풍선
+       */
+      format: string
+      /**
+       * @description 예시 값으로 채웠을 때의 최대 글자 수
+       * @example 1000
+       */
+      maxLength: number
+      /** @description 쓸 수 있는 빈칸. 비어 있으면 빈칸 없는 문구다 */
+      placeholders: components['schemas']['BotMessagePlaceholderDto'][]
+      /**
+       * @description 꼭 들어가야 하는 빈칸. 안쪽 목록마다 그중 하나는 있어야 한다
+       * @example [
+       *       [
+       *         "대상",
+       *         "대상을"
+       *       ]
+       *     ]
+       */
+      required: string[][]
+      /** @description 지금 쓰는 문구 (빈칸 그대로) */
+      text: string
+      /** @description 기본 문구. 되돌리면 이 문구가 된다 */
+      defaultText: string
+      /** @description 관리 화면에서 고친 문구를 쓰는 중인가 */
+      customized: boolean
+      /** @description 지금 문구를 예시 값으로 채운 모양 */
+      preview: string
+      /** @description 마지막으로 고친 사람 (계정 이메일 또는 X-Debug-Token) */
+      updatedBy: string | null
+      /** @description 마지막으로 고친 시각 (UTC) */
+      updatedAt: string | null
+    }
+    BotMessageListDto: {
+      items: components['schemas']['BotMessageDto'][]
+    }
+    BotMessageBody: {
+      /**
+       * @description 새 문구. 줄바꿈은 \n. 빈칸은 `{이름}`
+       * @example {대상을} 찾고 있어요.
+       *     정리가 끝나면 바로 보여드릴게요.
+       */
+      text: string
+    }
+    BotMessagePreviewDto: {
+      /** @description 예시 값으로 채운 모양 */
+      preview: string
+      /** @description 예시 값으로 채웠을 때의 글자 수 */
+      length: number
+      /** @example 1000 */
+      maxLength: number
     }
     SignupBody: {
       /**
@@ -3207,6 +3365,217 @@ export interface operations {
         content?: never
       }
       /** @description DB 를 쓸 수 없다 (0 으로 그리지 말 것) */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  BotMessagesAdminController_list: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['BotMessageListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  BotMessagesAdminController_preview: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        key: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BotMessageBody']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['BotMessagePreviewDto']
+        }
+      }
+      /** @description 저장할 수 없는 문구 — message 에 이유가 줄마다 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 문구 키 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  BotMessagesAdminController_reset: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        key: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 되돌린 뒤의 문구 (= 기본 문구) */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['BotMessageDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 문구 키 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  BotMessagesAdminController_update: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        key: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BotMessageBody']
+      }
+    }
+    responses: {
+      /** @description 고친 뒤의 문구 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['BotMessageDto']
+        }
+      }
+      /** @description 저장할 수 없는 문구 — message 에 이유가 줄마다 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 문구 키 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
       503: {
         headers: {
           [name: string]: unknown

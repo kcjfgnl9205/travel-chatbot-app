@@ -3,6 +3,11 @@
 /* Scan the shared design-system package so its Tailwind classes are not purged. */
 @source '../../../../../packages/shared/src';
 
+/* 봇 문구 미리보기를 카카오톡 채팅방처럼 보이게 하는 배경색 — bg-kakao-room */
+@theme {
+  --color-kakao-room: #b2c7d9;
+}
+
 /* 모션 토큰 — 시간·곡선·각본은 여기 한 곳에서만 정의한다 (`rules/36-motion-and-interaction`).
    컴포넌트는 이름(유틸)만 쓰고 `<style>` 블록에 키프레임을 두지 않는다. */
 @theme {

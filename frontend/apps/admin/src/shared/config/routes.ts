@@ -21,6 +21,7 @@ export enum AppRoute {
   Places = '/places',
   Users = '/users',
   UserDetail = '/users/:id',
+  BotMessages = '/bot-messages',
 }
 
 export enum AppRouteName {
@@ -34,6 +35,7 @@ export enum AppRouteName {
   Places = 'places',
   Users = 'users',
   UserDetail = 'user-detail',
+  BotMessages = 'bot-messages',
 }
 
 /**

@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 import { attractionsRoute } from '@/pages/attractions'
+import { botMessagesRoute } from '@/pages/bot-messages'
 import { clickPositionsRoute } from '@/pages/click-positions'
 import { dashboardHomeRoute } from '@/pages/dashboard-home'
 import { loginRoute } from '@/pages/login'
@@ -37,6 +38,7 @@ const routes: RouteRecordRaw[] = [
       placesRoute,
       usersRoute,
       userDetailRoute,
+      botMessagesRoute,
     ],
   },
 ]
