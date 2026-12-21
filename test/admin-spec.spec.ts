@@ -89,6 +89,8 @@ describe('관리 API 명세', () => {
     'GET /api/v1/admin/attractions/countries': '나라 수만큼뿐이다 (드롭다운)',
     // 카드 줄 수만큼(최대 20)이다.
     'GET /api/v1/admin/analytics/positions': '줄 위치 수만큼뿐이다',
+    // 고칠 수 있는 문구 목록. 코드에 정해진 25개 안팎이다.
+    'GET /api/v1/admin/messages': '문구 수가 코드로 정해져 있다 (25개 안팎)',
   };
 
   /**

@@ -56,13 +56,28 @@ export class AdminTokenGuard implements CanActivate {
       // 지워진 계정은 403 이 아니라 401 이다 — 그 토큰은 이제 누구도 가리키지 않는다.
       if (!account) throw new UnauthorizedException('없는 계정이다. 다시 로그인한다');
       if (account.role !== 'admin') throw new ForbiddenException('관리자 권한이 없다');
+      (req as AdminRequest).adminActor = account.email;
       return true;
     }
 
     const got = req.header('x-debug-token');
-    if (debugToken && got && safeEqual(got, debugToken)) return true;
+    if (debugToken && got && safeEqual(got, debugToken)) {
+      (req as AdminRequest).adminActor = DEBUG_ACTOR;
+      return true;
+    }
     throw new UnauthorizedException();
   }
+}
+
+/** 가드를 통과한 요청. 누가 고쳤는지 남길 때 쓴다 (`bot_messages.updated_by`). */
+export type AdminRequest = Request & { adminActor?: string };
+
+/** X-Debug-Token 으로 들어온 요청의 이름. 사람이 아니라 서버 스크립트·Swagger 다. */
+export const DEBUG_ACTOR = 'X-Debug-Token';
+
+/** 이 요청을 보낸 관리자 (계정 이메일, 또는 X-Debug-Token). */
+export function adminActorOf(req: Request): string | null {
+  return (req as AdminRequest).adminActor ?? null;
 }
 
 /** `Authorization: Bearer xxx` → xxx. 다른 꼴이면 null. */

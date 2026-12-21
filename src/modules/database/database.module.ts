@@ -5,6 +5,7 @@ import { AccountsRepository } from './repositories/accounts.repository';
 import { AnalyticsRepository } from './repositories/analytics.repository';
 import { AffiliateLinksRepository } from './repositories/affiliate-links.repository';
 import { AttractionsRepository } from './repositories/attractions.repository';
+import { BotMessagesRepository } from './repositories/bot-messages.repository';
 import { MaintenanceRepository } from './repositories/maintenance.repository';
 import { MessagesRepository } from './repositories/messages.repository';
 import {
@@ -31,6 +32,7 @@ const PROVIDERS = [
   AffiliateLinksRepository,
   AnalyticsRepository,
   AttractionsRepository,
+  BotMessagesRepository,
   PlacesRepository,
   PlaceAliasesRepository,
   SearchResultsRepository,

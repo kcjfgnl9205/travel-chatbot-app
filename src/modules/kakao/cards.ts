@@ -7,6 +7,7 @@
  */
 
 import * as t from './templates';
+import { say } from '../bot-messages/catalog';
 import { RouteProblem } from '../flight/airports';
 import {
   MAX_ADULTS as FLIGHT_MAX_ADULTS,
@@ -48,9 +49,9 @@ export function withObjectParticle(word: string): string {
  * 도시 이름이 바로 떠오른다.
  */
 export const CITY_QUESTION: Record<SearchKind, (country: string) => string> = {
-  hotel: (c) => `${c}의 어느 도시에서 머무르시나요?`,
-  flight: (c) => `${c}의 어느 도시로 가시나요?`,
-  attraction: (c) => `${c}의 어느 도시를 찾으세요?`,
+  hotel: (c) => say('ask.city.hotel', { 나라: c }),
+  flight: (c) => say('ask.city.flight', { 나라: c }),
+  attraction: (c) => say('ask.city.attraction', { 나라: c }),
 };
 
 /**
@@ -71,18 +72,13 @@ function mentionButtonText(botName: string | null): string {
  * 항공권은 「어느 도시의 항공권」이 아니라 **어디로 가는지**를 묻는다. 고르는 것이
  * 항공권이 아니라 목적지라서, 그렇게 물어야 도시 이름이 바로 떠오른다.
  */
-const PLACE_QUESTION: Record<SearchKind, string> = {
-  hotel: '어느 도시의 호텔을 찾으세요?',
-  flight: '어느 도시로 가는 항공권을 찾으세요?',
-  attraction: '어느 도시의 관광지를 찾으세요?',
-};
+const PLACE_QUESTION = (kind: SearchKind): string => say(`ask.place.${kind}`);
 
 /** 되묻기를 짧게 갈 때 붙이는 한 줄. 항공권은 출발지와 헷갈리지 않게 못 박는다. */
-const CITY_NAME_PROMPT: Record<SearchKind, string> = {
-  hotel: '도시 이름을 말씀해 주세요.',
-  flight: '도착할 도시 이름을 말씀해 주세요.',
-  attraction: '도시 이름을 말씀해 주세요.',
-};
+const CITY_NAME_PROMPT = (kind: SearchKind): string => say(`ask.city_name.${kind}`);
+
+// ⚠️ 아래 문구들은 관리 화면에서 고칠 수 있다. 기본 문구와 "왜 이렇게 썼나" 는
+//    [bot-messages/catalog.ts](../bot-messages/catalog.ts) 에 있다 — 여기서 문장을 바꾸지 말고 거기서 바꾼다.
 
 export const KIND_LABEL: Record<SearchKind, string> = {
   hotel: '호텔',
@@ -141,16 +137,8 @@ export function usageGuideCard(botName: string | null): t.Json {
   const at = `@${botName?.trim() || '가자고'}`;
   return t.skillResponse([
     t.textCard({
-      title: '🧳 가자고 사용 가이드',
-      description: [
-        'AI 여행 도우미 가자고에게 물어보세요!',
-        '',
-        `🗺️ ${at} 오사카 관광지 추천해줘`,
-        `🏨 ${at} 도쿄 호텔 찾아줘`,
-        `✈️ ${at} 오사카행 항공권 찾아줘`,
-        '',
-        '💡 날짜, 인원, 예산을 함께 알려주면 더 정확하게 찾아드려요!',
-      ].join('\n'),
+      title: say('guide.title'),
+      description: say('guide.body', { 멘션: at }),
       // 멘션이 먼저다 — 예문을 보고 바로 따라 말하는 게 대부분이다. 도움말은 챗봇
       // 설정에 등록한 안내를 연다(예문이 더 필요한 사람).
       buttons: [t.mentionButton(botName), t.guideButton()],
@@ -171,10 +159,7 @@ export function usageGuideCard(botName: string | null): t.Json {
  *    ([router.controller.ts](./router.controller.ts) `pushWhenReady`).
  */
 export function slowText(botName: string | null): t.Json {
-  return t.simpleTextWithMention(
-    '아직 정리 중이에요.\n잠시 뒤 같은 질문을 다시 말씀해 주시면 바로 보여드릴게요.',
-    botName,
-  );
+  return t.simpleTextWithMention(say('slow'), botName);
 }
 
 /**
@@ -188,12 +173,11 @@ export function slowText(botName: string | null): t.Json {
 export function helpCard(botName: string | null): t.Json {
   return t.listCard(
     {
-      headerTitle: '가자고에게 이렇게 물어보세요',
-      items: [
-        t.listItem({ title: '🏨 호텔 찾기', description: '오사카 호텔 추천해줘', messageText: '오사카 호텔 추천해줘' }),
-        t.listItem({ title: '✈️ 항공권 찾기', description: '오사카 항공권 찾아줘', messageText: '오사카 항공권 찾아줘' }),
-        t.listItem({ title: '📍 관광지·맛집', description: '오사카 관광지 추천해줘', messageText: '오사카 관광지 추천해줘' }),
-      ],
+      headerTitle: say('help.header'),
+      items: (['hotel', 'flight', 'attraction'] as const).map((kind) => {
+        const example = say(`help.${kind}.example`);
+        return t.listItem({ title: say(`help.${kind}.title`), description: example, messageText: example });
+      }),
     },
     botName,
   );
@@ -363,13 +347,13 @@ export function askPlaceNameOnly(
   botName: string | null,
   opts: { again?: boolean } = {},
 ): t.Json {
-  const generic = PLACE_QUESTION[kind];
+  const generic = PLACE_QUESTION(kind);
 
   // ⚠️ **두 번째 되묻기에는 예문을 다시 깔지 않는다.** 나라를 또 말한 사람은 첫 되묻기에서
   //    같은 안내를 이미 봤다. 토씨 하나 안 틀리고 반복하면 봇이 자기 말을 못 들은 줄 안다 —
   //    물어야 할 것 하나만 남기는 쪽이 무엇을 치면 되는지가 더 선명하다.
   if (opts.again) {
-    return t.simpleTextWithMention(`${generic}\n${CITY_NAME_PROMPT[kind]}`, botName);
+    return t.simpleTextWithMention(`${generic}\n${CITY_NAME_PROMPT(kind)}`, botName);
   }
 
   const where = country ? CITY_QUESTION[kind](country) : generic;
@@ -396,7 +380,7 @@ export function askPlaceCard(kind: SearchKind, botName: string | null): t.Json {
       ? flightExample(EXAMPLE_PLACE, otherOrigin(EXAMPLE_PLACE))
       : exampleUtterance(EXAMPLE_PLACE, kind);
   return t.simpleTextWithMention(
-    `${PLACE_QUESTION[kind]}\n` +
+    `${PLACE_QUESTION(kind)}\n` +
       `${mentionButtonText(botName)}을 누르고 ‘${example}’처럼 말씀해 주세요.`,
     botName,
   );
@@ -941,8 +925,7 @@ export function busyText(meta: SearchMeta, botName: string | null): t.Json {
   //    달려 있어서, 이 사람에게는 아무것도 안 온다. 다시 물어야 저장된 결과를 받는다 —
   //    그래서 **무엇이라고 다시 말하면 되는지**까지 적는다.
   return t.simpleTextWithMention(
-    `${subject(meta)} 정보를 이미 찾고 있어요.\n` +
-      `잠시 후 ‘${exampleUtterance(meta.placeName, meta.kind)}’라고 다시 말씀해 주세요.`,
+    say('search.busy', { ...subjectVars(meta), 예문: exampleUtterance(meta.placeName, meta.kind) }),
     botName,
   );
 }
@@ -957,11 +940,7 @@ export function searchStartedText(meta: SearchMeta, botName: string | null): t.J
   // ⚠️ **걸리는 시간을 숫자로 약속하지 않는다.** 「30초쯤」이라고 적었는데 실제로는
   //    7초에 끝나기도 하고 50초를 넘기기도 한다. 30초에 다시 물어 또 "찾고 있어요" 를
   //    받은 사람은 봇이 고장 났다고 읽는다.
-  return t.simpleTextWithMention(
-    `${withObjectParticle(subject(meta))} 찾고 있어요.\n` +
-      '정리가 끝나면 바로 보여드릴게요. 잠시 뒤 다시 말씀해 주세요.',
-    botName,
-  );
+  return t.simpleTextWithMention(say('search.started', subjectVars(meta)), botName);
 }
 
 /**
@@ -1014,12 +993,10 @@ export function flightRouteText(problem: RouteProblem, botName: string | null): 
 }
 
 export function emptyText(meta: SearchMeta, botName: string | null): t.Json {
-  // ⚠️ **빈 힌트를 템플릿에 끼워 넣지 마라.** 예전에는 `주세요. ${hint}` 였는데,
-  //    힌트가 빈 문자열이면 문장 끝에 공백이 남았다.
-  const hint = narrowerHint(meta);
+  // 힌트는 빈 문자열일 수 있다(동네를 이미 말했거나 항공권). 그러면 "주세요. " 처럼
+  // 문장 끝에 공백이 남는데, say() 가 줄 끝을 다듬어 지운다.
   return t.simpleTextWithMention(
-    `지금은 ${subject(meta)} 정보를 정리하지 못했어요.\n` +
-      ['도시나 지역 이름을 확인해 다시 말씀해 주세요.', hint].filter(Boolean).join(' '),
+    say('search.empty', { ...subjectVars(meta), 좁히기: narrowerHint(meta) }),
     botName,
   );
 }
@@ -1042,7 +1019,7 @@ function narrowerHint(meta: SearchMeta): string {
   if (meta.placeKind === 'area' || meta.placeKind === 'landmark') return '';
   // ⚠️ 예시에 **그 사람이 말한 도시를 끼워 넣지 않는다.** 동네 이름을 모르므로
   //    "오사카 신주쿠" 같은 없는 조합이 나간다. 고정 예시가 덜 똑똑해도 안 틀린다.
-  return '동네 이름을 붙여 말해도 좋아요 (예: 도쿄 신주쿠).';
+  return say('search.empty.hint');
 }
 
 /**
@@ -1084,18 +1061,18 @@ export function unavailableText(meta: SearchMeta, botName: string | null): t.Jso
   // ⚠️ **"고쳐두는 대로 다시 알려드릴게요" 는 지킬 수 없는 약속이었다.** 복구를 감지해
   //    먼저 말을 거는 경로가 우리에게 없다. 콜백은 그 요청 하나에 5분·1회로 묶여 있고
   //    선톡은 별도 심사다. 기다리라고 해놓고 영영 안 오면 그게 가장 나쁜 실패다.
-  return t.simpleTextWithMention(
-    `지금은 ${subject(meta)} 정보를 불러올 수 없어요.\n잠시 후 다시 요청해 주세요.`,
-    botName,
-  );
+  return t.simpleTextWithMention(say('search.unavailable', subjectVars(meta)), botName);
 }
 
 /** 검색 자체가 실패했을 때 (모델 오류·타임아웃). */
 export function failedText(meta: SearchMeta, botName: string | null): t.Json {
-  return t.simpleTextWithMention(
-    `${withObjectParticle(subject(meta))} 불러오지 못했어요.\n잠시 뒤 다시 시도해 주세요.`,
-    botName,
-  );
+  return t.simpleTextWithMention(say('search.failed', subjectVars(meta)), botName);
+}
+
+/** 상황 문구의 빈칸 {대상} · {대상을}. */
+function subjectVars(meta: SearchMeta): { 대상: string; 대상을: string } {
+  const what = subject(meta);
+  return { 대상: what, 대상을: withObjectParticle(what) };
 }
 
 /** '오사카 호텔' / '서울→오사카 항공권'. 상황 문구가 공유하는 주어. */

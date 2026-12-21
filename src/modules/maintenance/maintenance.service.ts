@@ -50,9 +50,11 @@ export const CLEARED_TABLES = [
  * ⚠️ `accounts`(관리 화면 계정)도 남긴다. 비우면 관리자가 로그인을 못 해서, 비운 결과를
  *    확인하러 들어올 수도 없다.
  *
+ * ⚠️ `bot_messages`(관리 화면에서 고친 봇 문구)도 남긴다. 사람이 쓴 문구다.
+ *
  * ⚠️ `schema_migrations` 도 없다. 지우면 다음 배포가 0001 부터 다시 돈다.
  */
-export const PRESERVED_TABLES = ['places', 'place_aliases', 'attractions', 'accounts'] as const;
+export const PRESERVED_TABLES = ['places', 'place_aliases', 'attractions', 'accounts', 'bot_messages'] as const;
 
 export interface ResetPreview {
   /** `confirm` 에 적어야 하는 값. `MYSQL_DATABASE` 다. */

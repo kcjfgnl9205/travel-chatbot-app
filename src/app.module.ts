@@ -4,6 +4,7 @@ import { AnalyticsModule } from './modules/admin/analytics.module';
 import { PlacesAdminModule } from './modules/admin/places-admin.module';
 import { UsersAdminModule } from './modules/admin/users-admin.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { BotMessagesModule } from './modules/bot-messages/bot-messages.module';
 import { AppConfigModule } from './config/config.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { DatabaseModule } from './modules/database/database.module';
@@ -32,6 +33,7 @@ import { RedirectModule } from './modules/redirect/redirect.module';
     AnalyticsModule,
     PlacesAdminModule,
     UsersAdminModule,
+    BotMessagesModule,
     AuthModule,
   ],
 })

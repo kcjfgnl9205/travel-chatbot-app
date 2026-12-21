@@ -1,6 +1,6 @@
 # DB 테이블 정리
 
-지금 운영 DB(OCI MySQL HeatWave)에 있는 테이블 **13개**가 각각 무엇을 담는지 정리한 문서다.
+지금 운영 DB(OCI MySQL HeatWave)에 있는 테이블 **14개**가 각각 무엇을 담는지 정리한 문서다.
 스키마 원본은 [`db/mysql/`](../db/mysql/)의 마이그레이션 파일이고, 배포 때 자동으로 적용된다.
 
 > [DB.md](DB.md)는 노출·클릭 추적의 설계 이유를 길게 설명한 문서다. Supabase 시절에 쓰여서
@@ -32,6 +32,7 @@
 | **관광지** | `attractions` | 관광지 목록 + 누적 노출·클릭 | 관리 화면·AI 자동 채우기 | **남김** |
 | | `attraction_daily` | 관광지 하루 단위 노출·클릭 | 관광지·날짜마다 1행 | 비움 |
 | **관리** | `accounts` | 관리 화면 로그인 계정 | 가입마다 1행 | **남김** |
+| | `bot_messages` | 관리 화면에서 고친 봇 문구 | 문구를 고칠 때마다 (문구당 1행) | **남김** |
 | | `schema_migrations` | 적용된 마이그레이션 기록 | 마이그레이션 파일마다 1행 | **남김** |
 
 "남김"으로 표시한 테이블은 사람이 넣은 데이터이거나 다시 만들기 비싼 데이터라 초기화 API가 건드리지 않는다.
@@ -56,7 +57,7 @@ erDiagram
 (호텔·항공권이면) `recommendation_items` N행. 클릭하면 그 줄의 `click_count`가 1 오른다.
 관광지는 줄을 남기지 않고 `attractions`의 카운터와 `attraction_daily`가 오른다.
 
-`accounts`·`intent_cache`·`schema_migrations`는 다른 테이블과 연결되지 않는다.
+`accounts`·`bot_messages`·`intent_cache`·`schema_migrations`는 다른 테이블과 연결되지 않는다.
 
 ---
 
@@ -232,6 +233,22 @@ erDiagram
 update accounts set role = 'admin' where email = 'someone@example.com';
 ```
 
+### `bot_messages` — 관리 화면에서 고친 봇 문구
+
+**고친 문구만** 있다. 기본 문구는 코드([`bot-messages/catalog.ts`](../src/modules/bot-messages/catalog.ts))에
+있고, 이 테이블에 행이 있으면 그 문구를 쓴다. 행을 지우면 기본 문구로 돌아간다(관리 화면의 "되돌리기").
+
+| 칸 | 뜻 |
+|---|---|
+| `message_key` | 문구 키 (`search.started` 등). 기본 키다 |
+| `text` | 고친 문구. `{대상}` 같은 빈칸은 보낼 때 채운다 |
+| `updated_by` | 고친 사람 — 관리자 계정 이메일, 또는 `X-Debug-Token` |
+| `updated_at` | 고친 시각 |
+
+- 서버는 시작할 때 · 관리 화면에서 저장할 때 · 1분마다 이 테이블을 다시 읽는다. DB에서 직접 고쳐도 1분 안에 반영된다.
+- 목록에서 빠진 키나, 검사를 통과하지 못하는 문구(필수 빈칸이 빠졌다 등)는 무시하고 기본 문구를 쓴다.
+- 관리 화면에서 기본 문구와 똑같이 저장하면 행을 남기지 않는다.
+
 ### `schema_migrations` — 마이그레이션 기록
 
 배포 때 `db/mysql/*.sql` 중 어느 파일을 이미 적용했는지 기록한다. 마이그레이션 러너가 직접 만든다.
@@ -274,3 +291,4 @@ update accounts set role = 'admin' where email = 'someone@example.com';
 | `0005_attraction_daily.sql` | `attraction_daily` (관광지 기간 통계) |
 | `0006_places_country_backfill.sql` | 도시 사전 기준으로 `places.country_code`의 빈 칸 채우기 |
 | `0007_users_activity_backfill.sql` | `users.last_seen_at` · `message_count`를 `messages`로 다시 세어 채우기 |
+| `0008_bot_messages.sql` | `bot_messages` (관리 화면에서 고친 봇 문구) |
