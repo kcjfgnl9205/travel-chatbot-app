@@ -56,6 +56,11 @@ const PLACEHOLDERS = {
     sample: '동네 이름을 붙여 말해도 좋아요 (예: 도쿄 신주쿠).',
   },
   나라: { name: '나라', description: '사용자가 말한 나라', sample: '보스니아 헤르체고비나' },
+  지역: {
+    name: '지역',
+    description: '사용자가 말한 지역. 도시일 수도 나라일 수도 있다',
+    sample: '보스니아 헤르체고비나',
+  },
 } satisfies Record<string, Placeholder>;
 type PlaceholderName = keyof typeof PLACEHOLDERS;
 
@@ -169,6 +174,32 @@ export const MESSAGE_CATALOG: readonly MessageDef[] = [
   }),
 
   // ------------------------------------------------------------ B. 되묻기
+  def(
+    'ask.domain.title',
+    ASK,
+    '도메인 되묻기 — 카드 제목',
+    'cardTitle',
+    '{지역} — 무엇을 찾으세요?',
+    {
+      when: '지역만 말하고 무엇을 찾는지는 말하지 않았을 때 ("제주", "일본", "서울 갈곳 추천해줘")',
+      caution:
+        '아래 버튼 셋이 각각 「{지역} 관광지 추천해줘」 같은 문장을 보낸다 — ' +
+        '제목에서 지역을 빼면 무엇에 대한 질문인지 사라진다.',
+      placeholders: ['지역'],
+      required: [['지역']],
+    },
+  ),
+  def(
+    'ask.domain.body',
+    ASK,
+    '도메인 되묻기 — 카드 본문',
+    'cardBody',
+    '아래에서 골라주세요.',
+    {
+      when: '도메인 되묻기 카드의 설명 줄. 버튼 셋 위에 붙는다',
+    },
+  ),
+
   ...(['hotel', 'flight', 'attraction'] as const).flatMap((kind) => [
     def(
       `ask.place.${kind}`,

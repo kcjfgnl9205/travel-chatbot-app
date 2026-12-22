@@ -7,6 +7,8 @@ import { MessageOutcome, MessagesRepository } from '../database/repositories/mes
 import { UsersRepository } from '../database/repositories/users.repository';
 import { IntentService } from '../intent/intent.service';
 import { TRAVEL_HINT, intentFromKeywords } from '../intent/intent.types';
+import { findCitiesInText } from '../places/city-table';
+import { findCountryInText } from '../places/country-table';
 import { PlacesService } from '../places/places.service';
 import { SearchService } from '../search/search.service';
 import { RouterRequest, SearchKind } from '../search/search.types';
@@ -320,6 +322,22 @@ export class RouterController {
 
     // 3. 1차 필터 — 여행과 무관하면 AI 를 아예 부르지 않는다.
     if (!TRAVEL_HINT.test(req.utterance)) {
+      // 3-a. **여행 단어는 없는데 지역은 분명하다** (「제주」 「일본」 「서울 갈곳 추천해줘」).
+      //      로그에서 가장 흔한 실패였다 — 사람들은 지명 한 마디만 던지는데, 사용
+      //      가이드는 「예문을 보고 처음부터 다시 치라」 는 말이라 거기서 대화가 끊겼다.
+      //      무엇을 찾는지만 모르므로 그것만 되묻는다.
+      //
+      // ⚠️ **사전만 본다. 모델을 부르지 않는다.** 이 분기는 여행 신호가 없다고 판정된
+      //    자리다. 여기서 모델을 부르면 1차 필터가 막으려던 비용이 그대로 돌아온다.
+      //
+      // ⚠️ **도시가 둘이면 넘긴다.** 「부산 오사카」 는 항공권 노선일 수 있는데,
+      //    어느 쪽을 제목에 넣어도 절반은 틀린다 — 단정하느니 가이드를 준다.
+      const cities = findCitiesInText(req.utterance);
+      const place = cities.length === 1 ? cities[0].nameKo : findCountryInText(req.utterance)?.nameKo;
+      if (place) {
+        this.note(req, 'ask_domain');
+        return cards.askDomainCard(place, req.botName);
+      }
       this.note(req, 'not_understood');
       return cards.notUnderstoodCard(req.botName);
     }

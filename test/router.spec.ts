@@ -7,6 +7,7 @@ import {
   kakaoPayload,
   listCardOf,
   mentionCardOf,
+  askDomainCardOf,
   notUnderstoodCardOf,
   moreButtonOf,
   shareButtonOf,
@@ -42,6 +43,65 @@ describe('POST /api/v1/kakao/router', () => {
   });
 
   // ------------------------------------------------------------ 1차 필터
+  /**
+   * ⚠️ **지명 한 마디가 가장 흔한 실패였다.** 운영 로그 20건 중 9건이 「제주」
+   *    「서울」 「강릉」 처럼 지역만 던진 말이었고, 전부 사용 가이드로 떨어졌다 —
+   *    지역을 이미 받아놓고 「예문을 보고 처음부터 다시 치라」 고 한 셈이다.
+   */
+  describe('지역만 말했을 때', () => {
+    it('도시 한 마디면 무엇을 찾는지만 되묻는다 — AI 는 안 부른다', async () => {
+      const res = await post(ctx.app, kakaoPayload('@가자고 제주'));
+
+      const card = askDomainCardOf(res.body);
+      expect(card.title).toBe('제주 — 무엇을 찾으세요?');
+      // 버튼이 **완성된 발화**를 보낸다. 단톡방에서 직접 치면 멘션이 빠져 봇이 못 듣는다.
+      expect(card.buttons).toEqual([
+        { label: '🗺️ 관광지', action: 'message', messageText: '제주 관광지 추천해줘' },
+        { label: '🏨 호텔', action: 'message', messageText: '제주 호텔 찾아줘' },
+        { label: '✈️ 항공권', action: 'message', messageText: '제주 항공권 찾아줘' },
+      ]);
+      // 1차 필터가 막으려던 비용이 돌아오면 안 된다 — 사전만 보고 끝낸다.
+      expect(ctx.openai.calls).toHaveLength(0);
+    });
+
+    it('여행 단어 없이 지명이 섞여 있어도 받는다 — "제주도 갈 건데"', async () => {
+      const res = await post(ctx.app, kakaoPayload('@가자고 제주도 갈 건데'));
+
+      expect(askDomainCardOf(res.body).title).toBe('제주 — 무엇을 찾으세요?');
+    });
+
+    /**
+     * ⚠️ **나라는 도메인을 먼저 묻는다.** 버튼이 「일본 호텔 찾아줘」 를 보내면
+     *    기존 나라→도시 되묻기가 그대로 받는다. 도시를 먼저 물으면 그 목록을 만들려고
+     *    여기서 모델을 불러야 하는데, 이 분기는 여행 신호가 없다고 판정된 자리다.
+     */
+    it('나라 한 마디도 받는다 — 도시는 그 다음 단계가 묻는다', async () => {
+      const res = await post(ctx.app, kakaoPayload('@가자고 일본'));
+
+      const card = askDomainCardOf(res.body);
+      expect(card.title).toBe('일본 — 무엇을 찾으세요?');
+      expect(card.buttons[1].messageText).toBe('일본 호텔 찾아줘');
+      expect(ctx.openai.calls).toHaveLength(0);
+    });
+
+    /**
+     * ⚠️ **도시가 둘이면 단정하지 않는다.** 「부산 오사카」 는 항공권 노선일 수
+     *    있는데, 어느 쪽을 제목에 넣어도 절반은 틀린다.
+     */
+    it('도시가 둘이면 가이드로 둔다', async () => {
+      const res = await post(ctx.app, kakaoPayload('@가자고 부산 오사카'));
+
+      expect(askDomainCardOf(res.body)).toBeUndefined();
+      expect(notUnderstoodCardOf(res.body)).toBeDefined();
+    });
+
+    it('지명이 없으면 지금처럼 가이드를 준다', async () => {
+      const res = await post(ctx.app, kakaoPayload('@가자고 항아리보쌈'));
+
+      expect(notUnderstoodCardOf(res.body)).toBeDefined();
+    });
+  });
+
   it('여행과 무관한 잡담에는 안내 카드를 주고 AI 를 아예 부르지 않는다', async () => {
     const res = await post(ctx.app, kakaoPayload('@가자고 안녕 다들 뭐해?'));
 
@@ -1049,8 +1109,10 @@ describe('POST /api/v1/kakao/router', () => {
 
     const stranger = await post(ctx.app, kakaoPayload('다낭', { userKey: 'b' }));
 
-    // B 는 되묻기를 받은 적이 없다. 그냥 안내 카드가 나가야 한다.
-    expect(notUnderstoodCardOf(stranger.body)).toBeDefined();
+    // B 는 되묻기를 받은 적이 없다. **A 의 호텔 검색을 물려받으면 안 된다** — 그게 이
+    // 테스트가 지키는 것이다. 다낭은 사전에 있는 도시라 「무엇을 찾으세요?」 로 되묻는다.
+    expect(listCardOf(stranger.body)).toBeUndefined();
+    expect(askDomainCardOf(stranger.body).title).toBe('다낭 — 무엇을 찾으세요?');
   });
 
   it('되묻기 상태여도 새 질문은 새 질문으로 받는다', async () => {

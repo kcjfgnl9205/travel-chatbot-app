@@ -6,8 +6,14 @@ import { BaseRepository } from './base.repository';
 /**
  * 발화에 **무엇으로 답했는가** (0002).
  *
- * 관리 화면이 "많이 실패한 발화" 를 뽑는 기준이다. 값을 늘리면
- * [0002_message_outcome.sql](../../../../db/mysql/0002_message_outcome.sql) 의 설명도 고친다.
+ * 관리 화면이 "많이 실패한 발화" 를 뽑는 기준이다.
+ *
+ * ⚠️ **값을 늘려도 0002 는 고치지 않는다.** 그 파일은 이미 적용돼서, 주석 한 줄만
+ *    고쳐도 체크섬이 달라져 **배포마다 경고가 뜬다**([migrate.ts](../../../migrate.ts)).
+ *    경고가 상시로 켜져 있으면 진짜 사고(적용된 DDL 을 고친 경우)를 아무도 안 본다.
+ *    칸은 varchar(32) 라 제약이 없으니, 0002 이후 늘어난 값은 여기에 적는다 —
+ *
+ *      ask_domain  지역만 말해서 무엇을 찾는지 되물었다 ("제주", "일본")
  */
 export const MESSAGE_OUTCOMES = [
   'search',
@@ -17,6 +23,7 @@ export const MESSAGE_OUTCOMES = [
   'ask_place',
   'ask_city',
   'usage_guide',
+  'ask_domain',
   'not_understood',
 ] as const;
 export type MessageOutcome = (typeof MESSAGE_OUTCOMES)[number];

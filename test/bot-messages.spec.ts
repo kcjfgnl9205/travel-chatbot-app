@@ -36,7 +36,7 @@ describe('문구 목록', () => {
 
   it('A(사용 안내·도움말)와 B(되묻기·검색 상황)만 있다 — 조건으로 조립하는 문구는 없다', () => {
     expect([...new Set(MESSAGE_CATALOG.map((m) => m.group))]).toEqual(['사용 안내', '도움말 카드', '되묻기', '검색 상황']);
-    expect(MESSAGE_CATALOG).toHaveLength(25);
+    expect(MESSAGE_CATALOG).toHaveLength(27);
   });
 
   /** 기본 문구가 옮기기 전 코드의 문장과 글자 하나 다르지 않아야 한다. */

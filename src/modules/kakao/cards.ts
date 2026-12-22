@@ -373,6 +373,35 @@ export function askPlaceNameOnly(
   return t.simpleTextWithMention(`${where}\n${how}`, botName);
 }
 
+/**
+ * **지역은 분명한데 무엇을 찾는지 모를 때.** 「제주」 「일본」 「서울 갈곳 추천해줘」.
+ *
+ * 로그를 보면 사람들은 지명 한 마디만 던진다 — 그때 사용 가이드를 주면 예문을 읽고
+ * **처음부터 다시 치라**는 말이 된다. 지역은 이미 받았으니 남은 하나만 묻는다.
+ *
+ * ⚠️ **되묻는 상태를 남기지 않는다.** 버튼이 완성된 발화를 그대로 전송하므로
+ *    (`messageButton`) 그 발화가 라우터로 돌아와 평소 경로를 탄다 — 나라면
+ *    「일본 호텔 찾아줘」 가 기존 나라→도시 되묻기로 이어진다. `PendingAsk` 를
+ *    쓰면 도메인을 모르는 상태(kind=null)를 온 분기가 떠안아야 한다.
+ *
+ * ⚠️ **단톡방에서는 버튼이 유일한 길이다.** 사용자가 직접 치면 멘션이 빠져 봇이
+ *    아예 듣지 못한다 ([templates.ts](./templates.ts) `messageText`).
+ */
+export function askDomainCard(placeName: string, botName: string | null): t.Json {
+  return t.skillResponse([
+    t.textCard({
+      title: say('ask.domain.title', { 지역: placeName }),
+      description: say('ask.domain.body'),
+      buttons: [
+        t.messageButton('🗺️ 관광지', `${placeName} 관광지 추천해줘`),
+        t.messageButton('🏨 호텔', `${placeName} 호텔 찾아줘`),
+        t.messageButton('✈️ 항공권', `${placeName} 항공권 찾아줘`),
+      ],
+    }),
+    t.mentionCard(botName),
+  ]);
+}
+
 /** 무엇을 묻는지는 알겠는데 지역이 없다. 되묻되 예시로 답을 쉽게 만든다. */
 export function askPlaceCard(kind: SearchKind, botName: string | null): t.Json {
   const example =

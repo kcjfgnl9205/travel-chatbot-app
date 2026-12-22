@@ -173,6 +173,11 @@ export const notUnderstoodCardOf = (body: any): any =>
   body?.template?.outputs?.find((o: any) => o.textCard?.title === '🧳 가자고 사용 가이드')
     ?.textCard;
 
+/** 도메인 되묻기 카드(「제주 — 무엇을 찾으세요?」). 없으면 undefined. */
+export const askDomainCardOf = (body: any): any =>
+  body?.template?.outputs?.find((o: any) => o.textCard?.title?.includes('무엇을 찾으세요?'))
+    ?.textCard;
+
 export const textOf = (body: any): string =>
   body?.template?.outputs?.[0]?.simpleText?.text ?? '';
 
