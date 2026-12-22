@@ -53,13 +53,13 @@ describe('POST /api/v1/kakao/router', () => {
       const res = await post(ctx.app, kakaoPayload('@가자고 제주'));
 
       const card = askDomainCardOf(res.body);
-      expect(card.header.title).toBe('제주 — 무엇을 찾으세요?');
-      // ⚠️ **줄 제목이 곧 발화여야 한다.** 그룹챗방 버튼은 messageText 를 못 실어
+      expect(card.title).toBe('제주 — 무엇을 찾으세요?');
+      // ⚠️ **라벨이 곧 발화여야 한다.** 그룹챗방 버튼은 messageText 를 못 실어
       //    보이는 글자가 그대로 전송된다 — 라벨에 「관광지」 만 두면 지역이 날아간다.
-      expect(card.items).toEqual([
-        { title: '제주 관광지 추천해줘', action: 'message', messageText: '제주 관광지 추천해줘' },
-        { title: '제주 호텔 찾아줘', action: 'message', messageText: '제주 호텔 찾아줘' },
-        { title: '제주 항공권 찾아줘', action: 'message', messageText: '제주 항공권 찾아줘' },
+      expect(card.buttons).toEqual([
+        { label: '제주 관광지', action: 'message', messageText: '제주 관광지' },
+        { label: '제주 호텔', action: 'message', messageText: '제주 호텔' },
+        { label: '제주 항공권', action: 'message', messageText: '제주 항공권' },
       ]);
       // 1차 필터가 막으려던 비용이 돌아오면 안 된다 — 사전만 보고 끝낸다.
       expect(ctx.openai.calls).toHaveLength(0);
@@ -68,7 +68,7 @@ describe('POST /api/v1/kakao/router', () => {
     it('여행 단어 없이 지명이 섞여 있어도 받는다 — "제주도 갈 건데"', async () => {
       const res = await post(ctx.app, kakaoPayload('@가자고 제주도 갈 건데'));
 
-      expect(askDomainCardOf(res.body).header.title).toBe('제주 — 무엇을 찾으세요?');
+      expect(askDomainCardOf(res.body).title).toBe('제주 — 무엇을 찾으세요?');
     });
 
     /**
@@ -80,8 +80,8 @@ describe('POST /api/v1/kakao/router', () => {
       const res = await post(ctx.app, kakaoPayload('@가자고 일본'));
 
       const card = askDomainCardOf(res.body);
-      expect(card.header.title).toBe('일본 — 무엇을 찾으세요?');
-      expect(card.items[1].title).toBe('일본 호텔 찾아줘');
+      expect(card.title).toBe('일본 — 무엇을 찾으세요?');
+      expect(card.buttons[1].label).toBe('일본 호텔');
       expect(ctx.openai.calls).toHaveLength(0);
     });
 
@@ -1120,10 +1120,9 @@ describe('POST /api/v1/kakao/router', () => {
 
     // B 는 되묻기를 받은 적이 없다. **A 의 호텔 검색을 물려받으면 안 된다** — 그게 이
     // 테스트가 지키는 것이다. 다낭은 사전에 있는 도시라 「무엇을 찾으세요?」 로 되묻는다.
-    expect(askDomainCardOf(stranger.body).header.title).toBe('다낭 — 무엇을 찾으세요?');
-    // 줄이 전부 「눌러서 보내는 문장」 이다 — 예약 링크가 하나라도 있으면 A 의 검색을
-    // 물려받은 것이다.
-    expect(askDomainCardOf(stranger.body).items.every((i: any) => !i.link)).toBe(true);
+    expect(askDomainCardOf(stranger.body).title).toBe('다낭 — 무엇을 찾으세요?');
+    // 검색 결과 카드는 없다 — 하나라도 있으면 A 의 검색을 물려받은 것이다.
+    expect(listCardOf(stranger.body)).toBeUndefined();
   });
 
   it('되묻기 상태여도 새 질문은 새 질문으로 받는다', async () => {

@@ -36,7 +36,7 @@ describe('문구 목록', () => {
 
   it('A(사용 안내·도움말)와 B(되묻기·검색 상황)만 있다 — 조건으로 조립하는 문구는 없다', () => {
     expect([...new Set(MESSAGE_CATALOG.map((m) => m.group))]).toEqual(['사용 안내', '도움말 카드', '되묻기', '검색 상황']);
-    expect(MESSAGE_CATALOG).toHaveLength(29);
+    expect(MESSAGE_CATALOG).toHaveLength(30);
   });
 
   /** 기본 문구가 옮기기 전 코드의 문장과 글자 하나 다르지 않아야 한다. */
@@ -112,5 +112,40 @@ describe('고친 문구 끼우기', () => {
     expect(dropped).toEqual(['gone.key', 'search.failed']);
     expect(currentText('search.failed')).toBe(def('search.failed').defaultText);
     expect(say('slow')).toBe('조금만 기다려 주세요');
+  });
+});
+
+/**
+ * ⚠️ **버튼 라벨이 곧 발화다.** 그룹챗방 버튼은 messageText 를 못 실어 보이는
+ *    글자가 그대로 전송된다. 14자를 넘기면 잘린 채로 나가서 「보스니아 헤르체고비나 관」
+ *    같은 말이 발화가 된다 — 그 전에 목록 줄(40자)로 떨어져야 한다.
+ */
+describe('도메인 되묻기 카드', () => {
+  it('짧은 지명은 버튼으로, 라벨과 보내는 글자가 같다', () => {
+    const o: any = (cards.askDomainCard('제주', '가자고 TST') as any).template.outputs[0];
+
+    expect(o.textCard.title).toBe('제주 — 무엇을 찾으세요?');
+    expect(o.textCard.buttons).toEqual([
+      { label: '제주 관광지', action: 'message', messageText: '제주 관광지' },
+      { label: '제주 호텔', action: 'message', messageText: '제주 호텔' },
+      { label: '제주 항공권', action: 'message', messageText: '제주 항공권' },
+    ]);
+  });
+
+  it('사전에서 가장 긴 이름도 버튼에 들어간다', () => {
+    const o: any = (cards.askDomainCard('남아프리카공화국', null) as any).template.outputs[0];
+
+    for (const b of o.textCard.buttons) expect(b.label.length).toBeLessThanOrEqual(14);
+  });
+
+  it('라벨이 14자를 넘으면 목록 줄로 떨어진다 — 잘린 발화를 내보내지 않는다', () => {
+    const o: any = (cards.askDomainCard('보스니아 헤르체고비나', null) as any).template.outputs[0];
+
+    expect(o.textCard).toBeUndefined();
+    expect(o.listCard.items.map((i: any) => i.title)).toEqual([
+      '보스니아 헤르체고비나 관광지',
+      '보스니아 헤르체고비나 호텔',
+      '보스니아 헤르체고비나 항공권',
+    ]);
   });
 });

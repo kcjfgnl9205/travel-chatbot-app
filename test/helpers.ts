@@ -175,6 +175,11 @@ export const notUnderstoodCardOf = (body: any): any =>
 
 /** 도메인 되묻기 카드(「제주 — 무엇을 찾으세요?」). 없으면 undefined. */
 export const askDomainCardOf = (body: any): any =>
+  body?.template?.outputs?.find((o: any) => o.textCard?.title?.includes('무엇을 찾으세요?'))
+    ?.textCard;
+
+/** 지명이 길어 버튼 대신 목록 줄로 떨어진 도메인 카드. */
+export const askDomainListOf = (body: any): any =>
   body?.template?.outputs?.find((o: any) => o.listCard?.header?.title?.includes('무엇을 찾으세요?'))
     ?.listCard;
 

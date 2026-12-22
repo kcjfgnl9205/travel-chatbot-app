@@ -22,6 +22,7 @@ export const MESSAGE_FORMATS = {
   cardBody: { label: '카드 본문', max: 400 },
   listHeader: { label: '목록 카드 제목', max: 40 },
   listItem: { label: '목록 줄', max: 40 },
+  button: { label: '버튼', max: 14 },
   line: { label: '말풍선의 한 줄', max: 200 },
 } as const;
 export type MessageFormat = keyof typeof MESSAGE_FORMATS;
@@ -59,7 +60,9 @@ const PLACEHOLDERS = {
   지역: {
     name: '지역',
     description: '사용자가 말한 지역. 도시일 수도 나라일 수도 있다',
-    sample: '보스니아 헤르체고비나',
+    // 사전 285곳 중 가장 긴 이름. 이보다 긴 지명(모델이 새로 등록한 나라 등)은
+    // 버튼 라벨 14자를 넘기므로 카드가 목록 줄로 떨어진다 (cards.ts askDomainCard).
+    sample: '남아프리카공화국',
   },
 } satisfies Record<string, Placeholder>;
 type PlaceholderName = keyof typeof PLACEHOLDERS;
@@ -186,24 +189,32 @@ export const MESSAGE_CATALOG: readonly MessageDef[] = [
       required: [['지역']],
     },
   ),
+  def(
+    'ask.domain.body',
+    ASK,
+    '도메인 되묻기 — 카드 본문',
+    'cardBody',
+    '버튼을 누르면 바로 찾아드려요.',
+    { when: '도메인 되묻기 카드의 설명 줄. 버튼 셋 위에 붙는다' },
+  ),
   ...(['attraction', 'hotel', 'flight'] as const).map((kind) =>
     def(
       `ask.domain.${kind}`,
       ASK,
-      `도메인 되묻기 — ${KIND_NAME[kind]} 줄`,
-      'listItem',
+      `도메인 되묻기 — ${KIND_NAME[kind]} 버튼`,
+      'button',
       {
-        attraction: '{지역} 관광지 추천해줘',
-        hotel: '{지역} 호텔 찾아줘',
-        flight: '{지역} 항공권 찾아줘',
+        attraction: '{지역} 관광지',
+        hotel: '{지역} 호텔',
+        flight: '{지역} 항공권',
       }[kind],
       {
-        when: '도메인 되묻기 카드의 줄. 누르면 이 문장이 그대로 전송된다',
+        when: '도메인 되묻기 카드의 버튼. 누르면 이 글자가 그대로 전송된다',
         caution:
-          '⚠️ **줄 제목이 곧 보내지는 발화다.** 그룹챗방 버튼은 messageText 를 못 실어 ' +
-          '화면에 보이는 글자가 그대로 전송된다(paging.ts 의 커서 폴백과 같은 이유). ' +
+          '⚠️ **버튼에 보이는 글자가 곧 발화다.** 그룹챗방 버튼은 messageText 를 못 실어 ' +
+          '라벨이 그대로 전송된다(paging.ts 의 커서 폴백과 같은 제약). ' +
           `「{지역}」 과 「${{ attraction: '관광지', hotel: '호텔', flight: '항공권' }[kind]}」 가 ` +
-          '둘 다 있어야 검색으로 이어진다 — 하나라도 빠지면 봇이 되묻기만 반복한다.',
+          '둘 다 있어야 검색으로 이어진다 — 지역을 빼면 봇이 「어느 도시?」 를 되묻기만 한다.',
         placeholders: ['지역'],
         required: [['지역']],
       },

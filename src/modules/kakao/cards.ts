@@ -373,34 +373,48 @@ export function askPlaceNameOnly(
   return t.simpleTextWithMention(`${where}\n${how}`, botName);
 }
 
+/** 도메인 되묻기 카드의 선택지. 순서가 화면 순서다. */
+const DOMAIN_CHOICES = ['attraction', 'hotel', 'flight'] as const;
+
 /**
  * **지역은 분명한데 무엇을 찾는지 모를 때.** 「제주」 「일본」 「서울 갈곳 추천해줘」.
  *
  * 로그를 보면 사람들은 지명 한 마디만 던진다 — 그때 사용 가이드를 주면 예문을 읽고
  * **처음부터 다시 치라**는 말이 된다. 지역은 이미 받았으니 남은 하나만 묻는다.
  *
- * ⚠️ **줄 제목이 곧 발화다. `messageText` 에 기대지 않는다.** 그룹챗방의 message
- *    버튼은 화면에 보이는 글자를 그대로 보낸다 — 처음엔 라벨을 「🗺️ 관광지」 로
- *    두고 문장은 `messageText` 에 실었는데, 눌러보니 「🗺️ 관광지」 가 발화로
- *    전송돼 지역이 통째로 날아갔다(「어느 도시의 관광지를 찾으세요?」 로 되돌아갔다).
+ * ⚠️ **버튼에 보이는 글자가 곧 발화다. `messageText` 에 기대지 않는다.** 그룹챗방의
+ *    message 버튼은 화면 글자를 그대로 보낸다 — 라벨을 「🗺️ 관광지」 로 두고
+ *    문장을 `messageText` 에 실었더니, 눌렀을 때 「🗺️ 관광지」 가 발화로 전송돼
+ *    지역이 통째로 날아갔다(「어느 도시의 관광지를 찾으세요?」 로 되돌아갔다).
  *    더보기 버튼이 커서를 못 실어 서버가 따로 기억하는 것과 같은 제약이다
- *    ([paging.ts](./paging.ts)). **둘을 같은 문장으로 맞춰** 어느 쪽이 전송되든 통하게 한다.
+ *    ([paging.ts](./paging.ts)). **둘을 같은 글자로 맞춰** 어느 쪽이 전송되든 통하게 한다.
  *
- * ⚠️ **버튼이 아니라 목록 줄이다.** 버튼 라벨은 14자라
- *    「보스니아 헤르체고비나 관광지 추천해줘」(20자)가 잘려 발화가 망가진다.
- *    줄 제목은 40자다 ([templates.ts](./templates.ts) `MAX_LIST_ITEM_TITLE`).
+ * ⚠️ **그래서 「지역을 서버가 기억하고 라벨은 ‘관광지’ 만」 으로 두지 않는다.**
+ *    카드는 대화에 남아 **한참 뒤에 다시 눌린다.** 기억이 만료되면 그때 같은 증상이
+ *    시간차로 재발한다. 라벨이 두 글자 길어지는 대신 영원히 동작하는 쪽을 택했다.
  */
 export function askDomainCard(placeName: string, botName: string | null): t.Json {
-  return t.listCard(
-    {
-      headerTitle: say('ask.domain.header', { 지역: placeName }),
-      items: (['attraction', 'hotel', 'flight'] as const).map((kind) => {
-        const utterance = say(`ask.domain.${kind}`, { 지역: placeName });
-        return t.listItem({ title: utterance, messageText: utterance });
-      }),
-    },
-    botName,
-  );
+  const labels = DOMAIN_CHOICES.map((kind) => say(`ask.domain.${kind}`, { 지역: placeName }));
+  const headerTitle = say('ask.domain.header', { 지역: placeName });
+
+  // ⚠️ **라벨이 14자를 넘으면 버튼으로 못 쓴다.** 잘린 글자가 그대로 발화가 되어
+  //    「보스니아 헤르체고비나 관」 같은 말이 나간다. 사전 285곳은 전부 들어가지만
+  //    모델이 새로 등록한 긴 나라 이름이 넘을 수 있어, 그때는 줄 제목(40자)으로 간다.
+  if (labels.some((label) => label.length > t.MAX_BUTTON_LABEL)) {
+    return t.listCard(
+      { headerTitle, items: labels.map((u) => t.listItem({ title: u, messageText: u })) },
+      botName,
+    );
+  }
+
+  return t.skillResponse([
+    t.textCard({
+      title: headerTitle,
+      description: say('ask.domain.body'),
+      buttons: labels.map((label) => t.messageButton(label, label)),
+    }),
+    t.mentionCard(botName),
+  ]);
 }
 
 /** 무엇을 묻는지는 알겠는데 지역이 없다. 되묻되 예시로 답을 쉽게 만든다. */
