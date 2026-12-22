@@ -379,27 +379,28 @@ export function askPlaceNameOnly(
  * 로그를 보면 사람들은 지명 한 마디만 던진다 — 그때 사용 가이드를 주면 예문을 읽고
  * **처음부터 다시 치라**는 말이 된다. 지역은 이미 받았으니 남은 하나만 묻는다.
  *
- * ⚠️ **되묻는 상태를 남기지 않는다.** 버튼이 완성된 발화를 그대로 전송하므로
- *    (`messageButton`) 그 발화가 라우터로 돌아와 평소 경로를 탄다 — 나라면
- *    「일본 호텔 찾아줘」 가 기존 나라→도시 되묻기로 이어진다. `PendingAsk` 를
- *    쓰면 도메인을 모르는 상태(kind=null)를 온 분기가 떠안아야 한다.
+ * ⚠️ **줄 제목이 곧 발화다. `messageText` 에 기대지 않는다.** 그룹챗방의 message
+ *    버튼은 화면에 보이는 글자를 그대로 보낸다 — 처음엔 라벨을 「🗺️ 관광지」 로
+ *    두고 문장은 `messageText` 에 실었는데, 눌러보니 「🗺️ 관광지」 가 발화로
+ *    전송돼 지역이 통째로 날아갔다(「어느 도시의 관광지를 찾으세요?」 로 되돌아갔다).
+ *    더보기 버튼이 커서를 못 실어 서버가 따로 기억하는 것과 같은 제약이다
+ *    ([paging.ts](./paging.ts)). **둘을 같은 문장으로 맞춰** 어느 쪽이 전송되든 통하게 한다.
  *
- * ⚠️ **단톡방에서는 버튼이 유일한 길이다.** 사용자가 직접 치면 멘션이 빠져 봇이
- *    아예 듣지 못한다 ([templates.ts](./templates.ts) `messageText`).
+ * ⚠️ **버튼이 아니라 목록 줄이다.** 버튼 라벨은 14자라
+ *    「보스니아 헤르체고비나 관광지 추천해줘」(20자)가 잘려 발화가 망가진다.
+ *    줄 제목은 40자다 ([templates.ts](./templates.ts) `MAX_LIST_ITEM_TITLE`).
  */
 export function askDomainCard(placeName: string, botName: string | null): t.Json {
-  return t.skillResponse([
-    t.textCard({
-      title: say('ask.domain.title', { 지역: placeName }),
-      description: say('ask.domain.body'),
-      buttons: [
-        t.messageButton('🗺️ 관광지', `${placeName} 관광지 추천해줘`),
-        t.messageButton('🏨 호텔', `${placeName} 호텔 찾아줘`),
-        t.messageButton('✈️ 항공권', `${placeName} 항공권 찾아줘`),
-      ],
-    }),
-    t.mentionCard(botName),
-  ]);
+  return t.listCard(
+    {
+      headerTitle: say('ask.domain.header', { 지역: placeName }),
+      items: (['attraction', 'hotel', 'flight'] as const).map((kind) => {
+        const utterance = say(`ask.domain.${kind}`, { 지역: placeName });
+        return t.listItem({ title: utterance, messageText: utterance });
+      }),
+    },
+    botName,
+  );
 }
 
 /** 무엇을 묻는지는 알겠는데 지역이 없다. 되묻되 예시로 답을 쉽게 만든다. */

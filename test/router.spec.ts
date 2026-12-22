@@ -53,12 +53,13 @@ describe('POST /api/v1/kakao/router', () => {
       const res = await post(ctx.app, kakaoPayload('@가자고 제주'));
 
       const card = askDomainCardOf(res.body);
-      expect(card.title).toBe('제주 — 무엇을 찾으세요?');
-      // 버튼이 **완성된 발화**를 보낸다. 단톡방에서 직접 치면 멘션이 빠져 봇이 못 듣는다.
-      expect(card.buttons).toEqual([
-        { label: '🗺️ 관광지', action: 'message', messageText: '제주 관광지 추천해줘' },
-        { label: '🏨 호텔', action: 'message', messageText: '제주 호텔 찾아줘' },
-        { label: '✈️ 항공권', action: 'message', messageText: '제주 항공권 찾아줘' },
+      expect(card.header.title).toBe('제주 — 무엇을 찾으세요?');
+      // ⚠️ **줄 제목이 곧 발화여야 한다.** 그룹챗방 버튼은 messageText 를 못 실어
+      //    보이는 글자가 그대로 전송된다 — 라벨에 「관광지」 만 두면 지역이 날아간다.
+      expect(card.items).toEqual([
+        { title: '제주 관광지 추천해줘', action: 'message', messageText: '제주 관광지 추천해줘' },
+        { title: '제주 호텔 찾아줘', action: 'message', messageText: '제주 호텔 찾아줘' },
+        { title: '제주 항공권 찾아줘', action: 'message', messageText: '제주 항공권 찾아줘' },
       ]);
       // 1차 필터가 막으려던 비용이 돌아오면 안 된다 — 사전만 보고 끝낸다.
       expect(ctx.openai.calls).toHaveLength(0);
@@ -67,7 +68,7 @@ describe('POST /api/v1/kakao/router', () => {
     it('여행 단어 없이 지명이 섞여 있어도 받는다 — "제주도 갈 건데"', async () => {
       const res = await post(ctx.app, kakaoPayload('@가자고 제주도 갈 건데'));
 
-      expect(askDomainCardOf(res.body).title).toBe('제주 — 무엇을 찾으세요?');
+      expect(askDomainCardOf(res.body).header.title).toBe('제주 — 무엇을 찾으세요?');
     });
 
     /**
@@ -79,8 +80,8 @@ describe('POST /api/v1/kakao/router', () => {
       const res = await post(ctx.app, kakaoPayload('@가자고 일본'));
 
       const card = askDomainCardOf(res.body);
-      expect(card.title).toBe('일본 — 무엇을 찾으세요?');
-      expect(card.buttons[1].messageText).toBe('일본 호텔 찾아줘');
+      expect(card.header.title).toBe('일본 — 무엇을 찾으세요?');
+      expect(card.items[1].title).toBe('일본 호텔 찾아줘');
       expect(ctx.openai.calls).toHaveLength(0);
     });
 
@@ -1058,15 +1059,23 @@ describe('POST /api/v1/kakao/router', () => {
   });
 
   /**
-   * ⚠️ **같은 안내를 두 번 내보내면 봇이 안 들은 것처럼 보인다.** 나라를 또 말한 사람은
-   *    바로 앞 턴에서 예문까지 달린 안내를 이미 봤다. 두 번째는 묻는 말만 남긴다.
+   * ⚠️ **들어온 길이 달라도 답은 같아야 한다.** 예전에는 되묻기 답으로 나라가 오면
+   *    `askPlaceNameOnly(again)` 으로 빠졌는데, 그 경로가 country 를 버려서
+   *    「한국」 이라고 답한 사람에게 **한국을 한 마디도 안 꺼낸** 같은 질문이 돌아왔다.
+   *    새 정보를 줬는데 못 들은 척하는 꼴이라 봇이 기억을 잃은 것처럼 보인다.
    */
-  it('나라를 또 말하면 두 번째 되묻기는 짧게 간다', async () => {
+  it('되묻기에 나라로 답하면 그 나라의 도시 목록을 준다', async () => {
     await post(ctx.app, kakaoPayload('관광지 다른 도시', { userKey: 'jp' }));
 
     const res = await post(ctx.app, kakaoPayload('일본', { userKey: 'jp' }));
 
-    expect(textOf(res.body)).toBe('어느 도시의 관광지를 찾으세요?\n도시 이름을 말씀해 주세요.');
+    // 「일본 관광지」 를 한 번에 말한 사람이 받는 카드와 같다.
+    const card = listCardOf(res.body);
+    expect(card.header.title).toContain('일본');
+    expect(card.items.length).toBeGreaterThan(0);
+    // 줄을 누르면 완성된 발화가 전송된다 — 단톡방에서 직접 치면 멘션이 빠진다.
+    expect(card.items[0].action).toBe('message');
+    expect(card.items[0].messageText).toContain('관광지');
   });
 
   /**
@@ -1111,8 +1120,10 @@ describe('POST /api/v1/kakao/router', () => {
 
     // B 는 되묻기를 받은 적이 없다. **A 의 호텔 검색을 물려받으면 안 된다** — 그게 이
     // 테스트가 지키는 것이다. 다낭은 사전에 있는 도시라 「무엇을 찾으세요?」 로 되묻는다.
-    expect(listCardOf(stranger.body)).toBeUndefined();
-    expect(askDomainCardOf(stranger.body).title).toBe('다낭 — 무엇을 찾으세요?');
+    expect(askDomainCardOf(stranger.body).header.title).toBe('다낭 — 무엇을 찾으세요?');
+    // 줄이 전부 「눌러서 보내는 문장」 이다 — 예약 링크가 하나라도 있으면 A 의 검색을
+    // 물려받은 것이다.
+    expect(askDomainCardOf(stranger.body).items.every((i: any) => !i.link)).toBe(true);
   });
 
   it('되묻기 상태여도 새 질문은 새 질문으로 받는다', async () => {

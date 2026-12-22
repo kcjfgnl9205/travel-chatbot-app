@@ -10,6 +10,7 @@ import { TRAVEL_HINT, intentFromKeywords } from '../intent/intent.types';
 import { findCitiesInText } from '../places/city-table';
 import { findCountryInText } from '../places/country-table';
 import { PlacesService } from '../places/places.service';
+import { Place } from '../places/places.types';
 import { SearchService } from '../search/search.service';
 import { RouterRequest, SearchKind } from '../search/search.types';
 import * as cards from './cards';
@@ -311,13 +312,15 @@ export class RouterController {
           req,
         );
       }
-      // 나라를 또 말했다 — 그 나라 안에서 다시 되묻는다(대기 상태를 되살린다).
+      // 나라를 말했다 — **그 나라의 도시 목록으로 되묻는다.** 「한국 호텔」 을 한 번에
+      // 말한 사람과 같은 카드를 받아야 한다(5-b).
       //
-      // ⚠️ **두 번째 되묻기는 짧게 간다**(`again`). 이 사람은 바로 앞 턴에서 예문까지
-      //    달린 같은 안내를 이미 봤다. 그대로 또 내보내면 자기 말이 안 들린 줄 안다.
-      this.pending.remember(req.userKey, waiting);
-      this.note(req, 'ask_city', waiting.kind, place.slug);
-      return cards.askPlaceNameOnly(waiting.kind, place.canonicalName, req.botName, { again: true });
+      // ⚠️ **예전에는 `askPlaceNameOnly(again)` 으로 갔다.** 그 경로는 country 인자를
+      //    버려서, 「한국」 이라고 답한 사람에게 「어느 도시의 호텔을 찾으세요?」 가
+      //    **한국을 한 마디도 안 꺼낸 채** 돌아왔다 — 새 정보를 줬는데 못 들은 척하는
+      //    꼴이라 사용자는 봇이 기억을 잃은 줄 안다. `again` 은 **같은 안내의 반복**을
+      //    막으려던 것이지, 나라를 새로 받은 경우까지 묶으려던 게 아니었다.
+      return this.askCity(waiting.kind, place, this.config.flightDefaultOriginName, req);
     }
 
     // 3. 1차 필터 — 여행과 무관하면 AI 를 아예 부르지 않는다.
@@ -363,19 +366,11 @@ export class RouterController {
     // 5-b. 나라를 말했으면 검색하지 않고 **그 나라의 도시**로 되묻는다.
     //      나라 단위 검색은 다낭·하노이가 섞인 목록이 되어 아무에게도 쓸모가 없다.
     if (place.kind === 'country') {
-      const cities = await this.places.citiesOf(place);
-      // "다른 도시" 를 누를 수 있게, 그 사람의 다음 발화를 지명으로 받을 준비를 해둔다.
-      this.pending.remember(req.userKey, {
-        kind: parsed.intent,
-        country: place.canonicalName,
-      });
-      this.note(req, 'ask_city', parsed.intent, place.slug);
-      return cards.askCityInCountry(
+      return this.askCity(
         parsed.intent,
-        place.canonicalName,
-        cities,
+        place,
         parsed.from ?? this.config.flightDefaultOriginName,
-        req.botName,
+        req,
       );
     }
 
@@ -393,6 +388,28 @@ export class RouterController {
     this.pending.remember(req.userKey, { kind, country: null });
     this.note(req, 'ask_place', kind);
     return cards.askPlaceCard(kind, req.botName);
+  }
+
+  /**
+   * **나라를 말했을 때의 답 하나.** 그 나라의 도시 목록으로 되묻는다.
+   *
+   * 들어오는 길이 둘이다 — 「한국 호텔」 처럼 한 번에 말한 경우(5-b)와, 지역을
+   * 되물어 놓고 그 답으로 나라가 온 경우(2-b). **둘이 같은 카드를 받아야 한다.**
+   * 예전에는 뒤쪽만 일반 되묻기로 빠져서, 같은 뜻을 말하고도 도시 목록을 못 봤다.
+   *
+   * ⚠️ **되묻는 상태를 반드시 남긴다.** 목록에 없는 도시를 가려는 사람이
+   *    「다른 도시」 를 누르고 지명 한 마디로 답하는 길이 여기에 달려 있다.
+   */
+  private async askCity(
+    kind: SearchKind,
+    country: Place,
+    origin: string,
+    req: RouterRequest,
+  ): Promise<t.Json> {
+    const cities = await this.places.citiesOf(country);
+    this.pending.remember(req.userKey, { kind, country: country.canonicalName });
+    this.note(req, 'ask_city', kind, country.slug);
+    return cards.askCityInCountry(kind, country.canonicalName, cities, origin, req.botName);
   }
 
   /**

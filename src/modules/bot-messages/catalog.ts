@@ -175,29 +175,39 @@ export const MESSAGE_CATALOG: readonly MessageDef[] = [
 
   // ------------------------------------------------------------ B. 되묻기
   def(
-    'ask.domain.title',
+    'ask.domain.header',
     ASK,
     '도메인 되묻기 — 카드 제목',
-    'cardTitle',
+    'listHeader',
     '{지역} — 무엇을 찾으세요?',
     {
       when: '지역만 말하고 무엇을 찾는지는 말하지 않았을 때 ("제주", "일본", "서울 갈곳 추천해줘")',
-      caution:
-        '아래 버튼 셋이 각각 「{지역} 관광지 추천해줘」 같은 문장을 보낸다 — ' +
-        '제목에서 지역을 빼면 무엇에 대한 질문인지 사라진다.',
       placeholders: ['지역'],
       required: [['지역']],
     },
   ),
-  def(
-    'ask.domain.body',
-    ASK,
-    '도메인 되묻기 — 카드 본문',
-    'cardBody',
-    '아래에서 골라주세요.',
-    {
-      when: '도메인 되묻기 카드의 설명 줄. 버튼 셋 위에 붙는다',
-    },
+  ...(['attraction', 'hotel', 'flight'] as const).map((kind) =>
+    def(
+      `ask.domain.${kind}`,
+      ASK,
+      `도메인 되묻기 — ${KIND_NAME[kind]} 줄`,
+      'listItem',
+      {
+        attraction: '{지역} 관광지 추천해줘',
+        hotel: '{지역} 호텔 찾아줘',
+        flight: '{지역} 항공권 찾아줘',
+      }[kind],
+      {
+        when: '도메인 되묻기 카드의 줄. 누르면 이 문장이 그대로 전송된다',
+        caution:
+          '⚠️ **줄 제목이 곧 보내지는 발화다.** 그룹챗방 버튼은 messageText 를 못 실어 ' +
+          '화면에 보이는 글자가 그대로 전송된다(paging.ts 의 커서 폴백과 같은 이유). ' +
+          `「{지역}」 과 「${{ attraction: '관광지', hotel: '호텔', flight: '항공권' }[kind]}」 가 ` +
+          '둘 다 있어야 검색으로 이어진다 — 하나라도 빠지면 봇이 되묻기만 반복한다.',
+        placeholders: ['지역'],
+        required: [['지역']],
+      },
+    ),
   ),
 
   ...(['hotel', 'flight', 'attraction'] as const).flatMap((kind) => [
