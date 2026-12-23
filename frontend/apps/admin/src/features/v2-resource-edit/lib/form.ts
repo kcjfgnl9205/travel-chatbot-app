@@ -13,6 +13,7 @@ export function toFormValues(fields: ResourceField[], row: ResourceRow | null): 
     const value = row?.[field.key]
     if (value === null || value === undefined) values[field.key] = ''
     else if (Array.isArray(value)) values[field.key] = value.join(', ')
+    else if (field.type === 'json') values[field.key] = JSON.stringify(value, null, 2)
     else values[field.key] = String(value)
   }
   return values
@@ -24,6 +25,15 @@ function toList(raw: string): string[] {
     .split(',')
     .map((part) => part.trim())
     .filter(Boolean)
+}
+
+/** 적은 글자 → 서버가 받는 값. 칸 종류가 모양을 정한다. */
+function toBodyValue(field: ResourceField, raw: string): unknown {
+  if (field.type === 'number') return Number(raw)
+  if (field.type === 'boolean') return raw === 'true'
+  if (field.type === 'tags') return toList(raw)
+  if (field.type === 'json') return JSON.parse(raw)
+  return raw
 }
 
 /**
@@ -44,14 +54,32 @@ export function toResourceBody(
 
     const raw = (values[field.key] ?? '').trim()
     if (!raw) {
-      if (field.type !== 'number') body[field.key] = null
+      // 숫자·참거짓은 서버에 기본값이 있다 — `null` 로 보내면 거절당한다.
+      if (field.type !== 'number' && field.type !== 'boolean') body[field.key] = null
       continue
     }
-    if (field.type === 'number') body[field.key] = Number(raw)
-    else if (field.type === 'tags') body[field.key] = toList(raw)
-    else body[field.key] = raw
+    body[field.key] = toBodyValue(field, raw)
   }
   return body
+}
+
+/** 적은 글자가 JSON 으로 읽히나. `toResourceBody` 가 파싱하기 전에 여기서 걸러 낸다. */
+function isJson(raw: string): boolean {
+  try {
+    JSON.parse(raw)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** 이 칸이 잘못됐다면 그 이유. 괜찮으면 빈 글자. */
+function problemOf(field: ResourceField, raw: string): string {
+  if (field.required && !raw) return '꼭 적어야 합니다.'
+  if (!raw) return ''
+  if (field.type === 'number' && !Number.isFinite(Number(raw))) return '숫자만 적습니다.'
+  if (field.type === 'json' && !isJson(raw)) return 'JSON 모양이 아닙니다.'
+  return ''
 }
 
 /** 보내기 전 확인. 서버도 칸마다 이유를 주지만, 먼저 알려 주는 쪽이 빠르다. */
@@ -64,11 +92,8 @@ export function validateResourceForm(
   for (const field of fields) {
     if (mode === 'edit' && field.immutable) continue
 
-    const raw = (values[field.key] ?? '').trim()
-    if (field.required && !raw) errors[field.key] = '꼭 적어야 합니다.'
-    else if (raw && field.type === 'number' && !Number.isFinite(Number(raw))) {
-      errors[field.key] = '숫자만 적습니다.'
-    }
+    const problem = problemOf(field, (values[field.key] ?? '').trim())
+    if (problem) errors[field.key] = problem
   }
   return errors
 }

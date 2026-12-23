@@ -58,7 +58,8 @@ describe('V2ResourcePage', () => {
     open.mockReset()
   })
 
-  const mountPage = () => mount(V2ResourcePage, { props: { resourceKey: 'regions' as const } })
+  const mountPage = (resourceKey: 'regions' | 'outbound-links' = 'regions') =>
+    mount(V2ResourcePage, { props: { resourceKey } })
 
   it('설정의 칸을 그대로 표 머리로 쓴다', () => {
     const headers = mountPage()
@@ -96,5 +97,13 @@ describe('V2ResourcePage', () => {
       .find((b) => b.text() === '고치기')!
       .trigger('click')
     expect(open.mock.calls[0]![1]).toMatchObject({ row: { name: '강릉' } })
+  })
+
+  // 봇이 남긴 기록은 보기만 된다 — 단추를 그리면 서버가 405 로 막는다.
+  it('보기만 되는 표에는 "관리" 칸도 "등록" 단추도 없다', () => {
+    const wrapper = mountPage('outbound-links')
+    const headers = wrapper.findAll('thead th').map((th) => th.text())
+    expect(headers).not.toContain('관리')
+    expect(wrapper.findAll('button').some((b) => b.text() === '등록')).toBe(false)
   })
 })

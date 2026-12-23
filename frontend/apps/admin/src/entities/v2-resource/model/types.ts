@@ -4,18 +4,68 @@ import type { components } from '@/shared/api'
  * v2 관리 API 가 여는 표 중 **목록·등록·수정·삭제가 모두 열린** 기준 목록들
  * (서버 `resources.ts` 의 `ops: 'full'`). 생김새가 같아 화면 하나가 함께 쓴다.
  */
-export type V2ResourceKey = 'regions' | 'categories' | 'tag-types' | 'tags' | 'facilities'
+export type V2ResourceKey =
+  // 기준 목록 — 사람이 채운다
+  | 'regions'
+  | 'categories'
+  | 'tag-types'
+  | 'tags'
+  | 'facilities'
+  // 장소에 딸린 것
+  | 'place-links'
+  | 'room-types'
+  // 항공권
+  | 'flight-cities'
+  | 'flight-airports'
+  | 'flight-batch-routes'
+  | 'flight-prices'
+  // 기록 — 봇이 남긴다
+  | 'flight-searches'
+  | 'outbound-links'
+  | 'affiliate-links'
+  | 'place-fill-logs'
+  | 'chat-sessions'
+  | 'chat-messages'
+  | 'courses'
+  | 'course-items'
 
-/** 목록 경로. 등록(POST)과 목록(GET)이 같은 주소다. */
-export type V2CrudPath =
-  | '/api/v2/admin/regions'
-  | '/api/v2/admin/categories'
-  | '/api/v2/admin/tag-types'
-  | '/api/v2/admin/tags'
-  | '/api/v2/admin/facilities'
+/** 사이드바에서 묶이는 갈래. */
+export type V2ResourceGroup = '기준 목록' | '장소' | '항공권' | '기록'
+
+/**
+ * 그 표에 열린 동작. 서버 `resources.ts` 의 `ops` 와 같다.
+ *
+ * - `full`        목록 · 하나 · 등록 · 수정 · 삭제
+ * - `read-delete` 목록 · 하나 · 삭제 (기록·캐시 — 사람이 만들지 않는다)
+ * - `read`        목록 · 하나 (기록)
+ */
+export type V2ResourceOps = 'full' | 'read-delete' | 'read'
+
+/** 목록 경로(GET). 등록(POST)이 열린 표는 같은 주소를 쓴다. */
+export type V2ListPath = `/api/v2/admin/${V2ResourceKey}`
+
+/** 등록·수정이 열린 표의 경로. 생김새가 같아 한 함수가 다 부를 수 있다. */
+export type V2CrudPath = `/api/v2/admin/${
+  | 'regions'
+  | 'categories'
+  | 'tag-types'
+  | 'tags'
+  | 'facilities'
+  | 'place-links'
+  | 'room-types'
+  | 'flight-cities'
+  | 'flight-airports'
+  | 'flight-batch-routes'}`
 
 /** 한 줄 경로. 수정(PATCH)·삭제(DELETE)가 쓴다. */
 export type V2CrudItemPath = `${V2CrudPath}/{id}`
+
+/** 삭제만 열린 표까지 포함한 한 줄 경로. */
+export type V2DeletePath = `/api/v2/admin/${
+  | 'flight-prices'
+  | 'affiliate-links'
+  | 'chat-sessions'
+  | 'courses'}/{id}`
 
 /** 표마다 칸이 달라 화면은 설정(`columns`)으로만 읽는다. */
 export type ResourceRow = Record<string, unknown>
@@ -34,8 +84,11 @@ export type Pagination = components['schemas']['PaginationDto']
 export interface ResourceField {
   key: string
   label: string
-  /** `tags` 는 쉼표로 나눠 문자열 배열로 보낸다 (지역 별칭처럼). */
-  type: 'text' | 'number' | 'enum' | 'tags'
+  /**
+   * `tags` 는 쉼표로 나눠 문자열 배열로, `json` 은 적은 그대로 파싱해 보낸다
+   * (판매처별 코드처럼 모양이 정해지지 않은 칸).
+   */
+  type: 'text' | 'number' | 'enum' | 'tags' | 'boolean' | 'json'
   required?: boolean
   /** 등록할 때만 받는 칸. 서버가 수정을 막는다(코드를 장소가 가리키므로). */
   immutable?: boolean
@@ -58,8 +111,11 @@ export interface ResourceColumn {
   label: string
   align?: 'left' | 'center' | 'right'
   class?: string
-  /** `datetime` UTC 시각 · `list` 문자열 배열 · `code` 고정폭 */
-  format?: 'datetime' | 'list' | 'code'
+  /**
+   * `datetime` UTC 시각 · `list` 문자열 배열 · `code` 고정폭 ·
+   * `bool` 예/아니오 · `json` 한 줄로 누른 JSON
+   */
+  format?: 'datetime' | 'list' | 'code' | 'bool' | 'json'
   /** 값 대신 보여 줄 이름 (CITY → 도시). 없는 값은 그대로 보인다. */
   labels?: Record<string, string>
 }
@@ -70,21 +126,51 @@ export interface ResourceSort {
 }
 
 /** 표 하나를 화면이 그릴 수 있을 만큼 적어 둔 것. 서버에 표가 늘면 여기에 한 벌 더한다. */
-export interface V2ResourceConfig {
+interface ResourceBase {
   key: V2ResourceKey
   /** 사이드바·브레드크럼·제목에 쓰는 이름 */
   label: string
   description: string
-  path: V2CrudPath
-  itemPath: V2CrudItemPath
-  /** 행을 가리키는 칸. 수정·삭제 주소의 `{id}` 가 된다. */
-  idKey: string
+  group: V2ResourceGroup
   /** 행을 사람에게 보여줄 때 쓰는 이름 칸 (삭제 확인 문구). */
   titleKey: string
   columns: ResourceColumn[]
+  /** 등록·수정 폼의 칸. 사람이 만들지 않는 표는 빈 배열이다. */
   fields: ResourceField[]
   filters: ResourceField[]
   sorts: ResourceSort[]
   /** 이름 앞부분 검색(`q`)을 받나 */
   searchable: boolean
+}
+
+/**
+ * 설정은 `ops` 로 갈린다. 그래야 **보기만 되는 표에 등록을 부르는 코드가 컴파일에서 막힌다** —
+ * `path` 가 등록이 열린 주소인지 타입이 알고 있기 때문이다.
+ */
+export type V2ResourceConfig = FullResource | DeletableResource | ReadOnlyResource
+
+/** 목록 · 하나 · 등록 · 수정 · 삭제 */
+export interface FullResource extends ResourceBase {
+  ops: 'full'
+  path: V2CrudPath
+  itemPath: V2CrudItemPath
+  /** 수정·삭제 주소의 `{id}` 가 되는 칸. */
+  idKey: string
+}
+
+/** 목록 · 하나 · 삭제 (기록·캐시 — 사람이 만들지 않는다) */
+export interface DeletableResource extends ResourceBase {
+  ops: 'read-delete'
+  path: V2ListPath
+  itemPath: V2DeletePath
+  idKey: string
+}
+
+/** 목록 · 하나 (기록) */
+export interface ReadOnlyResource extends ResourceBase {
+  ops: 'read'
+  path: V2ListPath
+  itemPath: null
+  /** 줄을 가리키는 칸. 키가 여럿이라 하나로 가리킬 수 없으면 `null`. */
+  idKey: string | null
 }

@@ -33,17 +33,22 @@ const { create, update } = useV2ResourceMutations(() => props.config)
 const isPending = computed(() => create.isPending.value || update.isPending.value)
 
 async function submit() {
-  errors.value = validateResourceForm(props.config.fields, values.value, mode.value)
+  const config = props.config
+  // 등록·수정이 열린 표에서만 이 폼이 열린다. 아니면 화면이 단추를 그리지 않는다.
+  if (config.ops !== 'full') return
+
+  errors.value = validateResourceForm(config.fields, values.value, mode.value)
   if (Object.keys(errors.value).length) return
 
-  const body = toResourceBody(props.config.fields, values.value, mode.value)
+  const body = toResourceBody(config.fields, values.value, mode.value)
+  const row = props.row
   try {
-    if (props.row) {
-      await update.mutateAsync({ id: String(props.row[props.config.idKey]), body })
-      toast.success(`${props.config.label}을(를) 고쳤습니다.`)
+    if (row) {
+      await update.mutateAsync({ id: String(row[config.idKey]), body })
+      toast.success(`${config.label}을(를) 고쳤습니다.`)
     } else {
       await create.mutateAsync(body)
-      toast.success(`${props.config.label}을(를) 등록했습니다.`)
+      toast.success(`${config.label}을(를) 등록했습니다.`)
     }
     emit('update:open', false)
   } catch {

@@ -34,6 +34,20 @@ export enum AppRoute {
   V2TagTypes = '/v2/tag-types',
   V2Tags = '/v2/tags',
   V2Facilities = '/v2/facilities',
+  V2PlaceLinks = '/v2/place-links',
+  V2RoomTypes = '/v2/room-types',
+  V2FlightCities = '/v2/flight-cities',
+  V2FlightAirports = '/v2/flight-airports',
+  V2FlightBatchRoutes = '/v2/flight-batch-routes',
+  V2FlightPrices = '/v2/flight-prices',
+  V2FlightSearches = '/v2/flight-searches',
+  V2OutboundLinks = '/v2/outbound-links',
+  V2AffiliateLinks = '/v2/affiliate-links',
+  V2PlaceFillLogs = '/v2/place-fill-logs',
+  V2ChatSessions = '/v2/chat-sessions',
+  V2ChatMessages = '/v2/chat-messages',
+  V2Courses = '/v2/courses',
+  V2CourseItems = '/v2/course-items',
 }
 
 export enum AppRouteName {
@@ -56,6 +70,20 @@ export enum AppRouteName {
   V2TagTypes = 'v2-tag-types',
   V2Tags = 'v2-tags',
   V2Facilities = 'v2-facilities',
+  V2PlaceLinks = 'v2-place-links',
+  V2RoomTypes = 'v2-room-types',
+  V2FlightCities = 'v2-flight-cities',
+  V2FlightAirports = 'v2-flight-airports',
+  V2FlightBatchRoutes = 'v2-flight-batch-routes',
+  V2FlightPrices = 'v2-flight-prices',
+  V2FlightSearches = 'v2-flight-searches',
+  V2OutboundLinks = 'v2-outbound-links',
+  V2AffiliateLinks = 'v2-affiliate-links',
+  V2PlaceFillLogs = 'v2-place-fill-logs',
+  V2ChatSessions = 'v2-chat-sessions',
+  V2ChatMessages = 'v2-chat-messages',
+  V2Courses = 'v2-courses',
+  V2CourseItems = 'v2-course-items',
 }
 
 /**

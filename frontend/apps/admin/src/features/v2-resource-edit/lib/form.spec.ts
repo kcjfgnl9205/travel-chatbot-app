@@ -10,6 +10,8 @@ const fields: ResourceField[] = [
   { key: 'sortOrder', label: '순서', type: 'number' },
   { key: 'parentId', label: '상위', type: 'number' },
   { key: 'aliases', label: '별칭', type: 'tags' },
+  { key: 'isActive', label: '쓰나', type: 'boolean' },
+  { key: 'codes', label: '판매처 코드', type: 'json' },
 ]
 
 describe('toFormValues', () => {
@@ -21,7 +23,14 @@ describe('toFormValues', () => {
       sortOrder: '',
       parentId: '',
       aliases: 'a, b',
+      isActive: '',
+      codes: '',
     })
+  })
+
+  it('모양이 정해지지 않은 칸은 보기 좋게 펼쳐 넣는다', () => {
+    const values = toFormValues(fields, { codes: { defaultAirport: 'ICN' } })
+    expect(values.codes).toBe('{\n  "defaultAirport": "ICN"\n}')
   })
 
   it('등록(행 없음)이면 전부 빈 칸이다', () => {
@@ -58,6 +67,20 @@ describe('toResourceBody', () => {
   it('숫자 칸은 숫자로 보낸다', () => {
     expect(toResourceBody(fields, { name: 'x', parentId: '7' }, 'create').parentId).toBe(7)
   })
+
+  it('참/거짓은 글자가 아니라 참거짓으로 보낸다', () => {
+    expect(toResourceBody(fields, { name: 'x', isActive: 'false' }, 'create').isActive).toBe(false)
+    expect(toResourceBody(fields, { name: 'x', isActive: 'true' }, 'create').isActive).toBe(true)
+  })
+
+  it('비운 참/거짓 칸은 보내지 않는다 — 서버 기본값을 덮지 않는다', () => {
+    expect('isActive' in toResourceBody(fields, { name: 'x', isActive: '' }, 'create')).toBe(false)
+  })
+
+  it('JSON 칸은 파싱해서 보낸다', () => {
+    const body = toResourceBody(fields, { name: 'x', codes: '{"defaultAirport":"ICN"}' }, 'create')
+    expect(body.codes).toEqual({ defaultAirport: 'ICN' })
+  })
 })
 
 describe('validateResourceForm', () => {
@@ -74,5 +97,10 @@ describe('validateResourceForm', () => {
   it('숫자 칸에 글자를 적으면 막는다', () => {
     const errors = validateResourceForm(fields, { code: 'C', name: 'n', sortOrder: '삼' }, 'create')
     expect(errors.sortOrder).toBeTruthy()
+  })
+
+  it('JSON 이 아닌 글을 적으면 보내기 전에 막는다 — 보내면 파싱에서 터진다', () => {
+    const errors = validateResourceForm(fields, { code: 'C', name: 'n', codes: '{oops' }, 'create')
+    expect(errors.codes).toBeTruthy()
   })
 })

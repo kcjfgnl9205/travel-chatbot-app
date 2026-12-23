@@ -2,8 +2,10 @@ export {
   REGION_LEVELS,
   REGION_LEVEL_LABELS,
   V2_RESOURCES,
+  V2_RESOURCE_GROUPS,
   V2_RESOURCE_ORDER,
   V2_RESOURCE_ROUTES,
+  resourcesOfGroup,
 } from './model/resources'
 export type {
   Pagination,
@@ -15,8 +17,12 @@ export type {
   ResourceSort,
   V2CrudItemPath,
   V2CrudPath,
+  V2DeletePath,
+  V2ListPath,
   V2ResourceConfig,
+  V2ResourceGroup,
   V2ResourceKey,
+  V2ResourceOps,
 } from './model/types'
 export {
   useV2ResourceListQuery,

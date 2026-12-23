@@ -2,7 +2,7 @@
 import { computed, useId } from 'vue'
 
 import { useV2ResourceOptionsQuery, type ResourceField } from '@/entities/v2-resource'
-import { Input } from '@/shared/ui'
+import { Input, Textarea } from '@/shared/ui'
 
 interface Props {
   field: ResourceField
@@ -16,12 +16,21 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 // 다른 표에서 고르는 칸만 그 표를 부른다. 고정 선택지(`options`)면 부르지 않는다.
 const { data: loaded } = useV2ResourceOptionsQuery(() => props.field.optionsFrom ?? null)
 
+/** 참/거짓은 고정 선택지다 — 서버 필터도 'true'·'false' 글자를 받는다. */
+const BOOLEAN_CHOICES = [
+  { value: 'true', label: '예' },
+  { value: 'false', label: '아니오' },
+]
+
 const choices = computed(() => {
+  if (props.field.type === 'boolean') return BOOLEAN_CHOICES
   if (props.field.optionsFrom) return loaded.value ?? []
   return (props.field.options ?? []).map((value) => ({ value, label: value }))
 })
 
-const isSelect = computed(() => Boolean(props.field.optionsFrom || props.field.options))
+const isSelect = computed(
+  () => props.field.type === 'boolean' || Boolean(props.field.optionsFrom || props.field.options),
+)
 
 // 공용 `Select` 는 reka-ui 버튼이라 `<label for>` 로 묶이지 않는다. 폼은 칸마다
 // 이름표가 붙어야 하므로(`rules/35`) 여기서는 네이티브 select 를 쓴다.
@@ -51,6 +60,16 @@ const describedBy = computed(() => (props.field.hint ? `${id}-hint` : undefined)
         </option>
       </select>
     </template>
+
+    <Textarea
+      v-else-if="field.type === 'json'"
+      :model-value="modelValue"
+      :label="field.required ? `${field.label} *` : field.label"
+      :rows="4"
+      :error="error"
+      class="font-mono text-xs"
+      @update:model-value="emit('update:modelValue', $event)"
+    />
 
     <Input
       v-else

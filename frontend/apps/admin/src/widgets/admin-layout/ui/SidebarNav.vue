@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
 
-import { V2_RESOURCES, V2_RESOURCE_ORDER, V2_RESOURCE_ROUTES } from '@/entities/v2-resource'
+import { V2_RESOURCE_GROUPS, V2_RESOURCE_ROUTES, resourcesOfGroup } from '@/entities/v2-resource'
 import BeakerIcon from '@/shared/assets/icons/beaker.svg?component'
 import ChartBarIcon from '@/shared/assets/icons/chart-bar.svg?component'
 import ChatEditIcon from '@/shared/assets/icons/chat-edit.svg?component'
@@ -63,14 +63,15 @@ const navGroups: NavGroup[] = [
     title: 'V2 (새 추천 엔진)',
     items: [
       { label: '발화 테스트', to: AppRoute.V2TestRuns, icon: BeakerIcon },
-      {
-        label: '기준 목록',
-        value: 'v2-basics',
-        children: V2_RESOURCE_ORDER.map((key) => ({
-          label: V2_RESOURCES[key].label,
-          to: V2_RESOURCE_ROUTES[key].path,
+      // 표가 열아홉이라 갈래로 접어 둔다. 갈래는 설정이 정한다(`entities/v2-resource`).
+      ...V2_RESOURCE_GROUPS.map((group, index) => ({
+        label: group,
+        value: `v2-group-${index}`,
+        children: resourcesOfGroup(group).map((config) => ({
+          label: config.label,
+          to: V2_RESOURCE_ROUTES[config.key].path,
         })),
-      },
+      })),
     ],
   },
 ]

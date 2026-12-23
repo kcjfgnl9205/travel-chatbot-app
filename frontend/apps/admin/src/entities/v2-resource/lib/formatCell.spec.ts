@@ -33,4 +33,18 @@ describe('formatResourceCell', () => {
     const column = { key: 'name', label: '단계', labels: { OTHER: '그 밖' } }
     expect(formatResourceCell(column, row)).toBe('강릉')
   })
+
+  it('참/거짓은 예·아니오로 보여 준다 — false 가 빈 칸으로 사라지면 안 된다', () => {
+    const column = { key: 'flag', label: '쓰나', format: 'bool' } as const
+    expect(formatResourceCell(column, { flag: true })).toBe('예')
+    expect(formatResourceCell(column, { flag: false })).toBe('아니오')
+    expect(formatResourceCell(column, { flag: null })).toBe('—')
+  })
+
+  it('모양이 정해지지 않은 칸은 JSON 한 줄로 보여 준다', () => {
+    const column = { key: 'codes', label: '판매처 코드', format: 'json' } as const
+    expect(formatResourceCell(column, { codes: { defaultAirport: 'ICN' } })).toBe(
+      '{"defaultAirport":"ICN"}',
+    )
+  })
 })

@@ -68,10 +68,18 @@ watch(
 )
 watch(filters, () => setPage(1), { deep: true })
 
-const columns = computed<DataTableColumn[]>(() => [
-  ...config.value.columns,
-  { key: 'actions', label: '관리', align: 'right', class: 'whitespace-nowrap' },
-])
+// 그 표에 열린 동작만 그린다 — 봇이 남긴 기록은 보기만 된다(설계서 17장).
+const canEdit = computed(() => config.value.ops === 'full')
+const canRemove = computed(() => config.value.ops !== 'read')
+
+const columns = computed<DataTableColumn[]>(() =>
+  canRemove.value
+    ? [
+        ...config.value.columns,
+        { key: 'actions', label: '관리', align: 'right', class: 'whitespace-nowrap' },
+      ]
+    : config.value.columns,
+)
 
 const modal = useModal()
 const toast = useToast()
@@ -81,7 +89,9 @@ const openForm = (row: ResourceRow | null) =>
   modal.open(ResourceFormModal, { config: config.value, row }, { once: false })
 
 async function removeRow(row: ResourceRow) {
-  const name = String(row[config.value.titleKey] ?? row[config.value.idKey])
+  const idKey = config.value.idKey
+  if (!idKey) return
+  const name = String(row[config.value.titleKey] ?? row[idKey])
   const ok = await modal.confirm({
     title: `'${name}'을(를) 지울까요?`,
     description: '장소나 태그가 이 줄을 가리키고 있으면 서버가 막습니다.',
@@ -90,7 +100,7 @@ async function removeRow(row: ResourceRow) {
   })
   if (!ok) return
   try {
-    await remove.mutateAsync(String(row[config.value.idKey]))
+    await remove.mutateAsync(String(row[idKey]))
     toast.success(`'${name}'을(를) 지웠습니다.`)
   } catch {
     // 실패 알림은 중앙 에러 토스트가 띄운다.
@@ -106,7 +116,7 @@ const actionClass =
 
 <template>
   <Card :title="config.label" :description="description">
-    <template #actions>
+    <template v-if="canEdit" #actions>
       <Button size="sm" @click="openForm(null)">등록</Button>
     </template>
 
@@ -125,7 +135,7 @@ const actionClass =
           v-if="data"
           :columns="columns"
           :rows="data.items"
-          :row-key="config.idKey"
+          :row-key="config.idKey ?? undefined"
           :caption="`${config.label} 목록`"
         >
           <template v-for="column in config.columns" :key="column.key" #[column.key]="{ row }">
@@ -135,7 +145,9 @@ const actionClass =
           </template>
 
           <template #actions="{ row }">
-            <button type="button" :class="actionClass" @click="openForm(row)">고치기</button>
+            <button v-if="canEdit" type="button" :class="actionClass" @click="openForm(row)">
+              고치기
+            </button>
             <button
               type="button"
               :class="actionClass"
