@@ -1296,7 +1296,31 @@ SELECT place_id, COUNT(*) AS shown, SUM(click_count > 0) AS clicked
 | `POST places/{id}/tags/generate` | LLM 태그 다시 생성(MANUAL 유지) + 임베딩 |
 | `POST places/{id}/embedding`, `POST places/embeddings/fill` | 임베딩 다시 만들기, 빠진 것 채우기 |
 | `regions/{id}/tags` | 지역 태그 보기·바꾸기 |
+| `POST test-runs` | 발화 테스트. 카카오와 같은 코드로 분석·검색·카드를 만들고 과정을 돌려준다 (아래) |
+| `test-sessions` | 발화 테스트 묶음. 목록·하나·만들기·이름 고치기·삭제 (삭제하면 실행도 지워진다) |
+| `GET test-runs` | 발화 테스트 기록 (`?sessionId=`, `sort=order`) |
 
 - 목록은 `page`, `pageSize`, `sort`, `q`(이름 앞부분)와 칸별 필터를 받는다. 응답은 `{ items, pagination }`이다.
 - 기준 목록(지역·태그·카테고리·시설·항공 도시)을 고치면 같은 서버에는 바로, 다른 서버에는 30초 안에 반영된다.
 - 서버의 nginx에 `/api/v2/kakao/`(앱이 죽었을 때 안내 말풍선)와 `/api/v2/admin/`(태그 생성용 120초) 위치를 추가했다. 서버에서 설정 파일을 복사하고 reload 해야 적용된다.
+
+### 관리 화면 발화 테스트
+
+사용자가 이렇게 물으면 어떻게 분석하고, 어떤 후보를 어떤 점수로 골라, 어떤 카드를 보내는지 관리 화면에서 본다.
+
+- 카카오 입구와 같은 코드(`V2AnswerService`)를 탄다. 테스트용 길을 따로 두지 않는다.
+- 결과는 `v2_test_sessions`, `v2_test_runs`(0011)에 남는다. 카카오 대화(`v2_chat_*`), 링크(`v2_outbound_links`), 항공권 검색(`v2_flight_searches`), 사용자 활동(`users`)에는 남기지 않는다.
+- 카드의 링크는 `/v2/r/{clickId}` 대신 원래 주소다.
+- 같은 세션의 앞 발화가 다음 발화의 이전 대화가 된다. "거기 근처 맛집" 같은 이어지는 질문을 시험할 수 있다.
+
+| 응답 칸 | 내용 |
+|---|---|
+| `parsedQuery` | 분석 결과 전체 |
+| `trace.stage` | 어디서 끝났나: `places`, `no-places`, `unknown-region`, `ask`(되물음), `flight`, `flight-problem`, `coming-soon`, `help`, `analyze-failed` |
+| `trace.search` | 후보를 찾은 지역 id, 임베딩 사용 여부, 후보 수, 시설이 없어 뺀 곳, 원한 태그와 가중치 |
+| `trace.search.ranked` | 점수순 상위 20곳: 최종 점수, 유사도(편 값과 원래 값), 태그 점수, 인기도, 검수 전 여부, 거리, 확인 안 된 시설, 맞은 태그, 카드에 나갔는지(`picked`) |
+| `trace.history`, `trace.recentPlaces` | 분석기에 넘긴 이전 대화와 직전 추천 장소 |
+| `trace.links` | 카드에 건 링크 재료 (판매처, 날짜·인원이 붙은 주소, 추적용 주소) |
+| `response` | 카카오 사용자가 받는 응답 JSON 그대로 |
+| `analyzeMs`, `searchMs`, `totalMs` | 단계별 시간 |
+

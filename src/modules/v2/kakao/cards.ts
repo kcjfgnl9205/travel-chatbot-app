@@ -124,7 +124,10 @@ function descriptionOf(p: PlacePick): string {
   return parts.join(' · ');
 }
 
-export function placesNotice(search: Extract<PlaceSearch, { kind: 'ok' }>, links: IssuedLink[]): string {
+export function placesNotice(
+  search: Pick<Extract<PlaceSearch, { kind: 'ok' }>, 'stay' | 'center' | 'radiusM' | 'places'>,
+  links: IssuedLink[],
+): string {
   const lines: string[] = [];
   if (search.stay) lines.push(stayLine(search.stay));
   if (search.center && search.radiusM && search.radiusM > 2000) {

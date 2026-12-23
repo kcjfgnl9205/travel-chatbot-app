@@ -688,3 +688,68 @@ export const ATTRACTION_COLUMNS: ColumnDef[] = [
   { column: 'best_time', type: 'string', description: '가기 좋은 때 (일출, 오후 …)', nullable: true, maxLength: 30 },
   { column: 'official_url', type: 'string', description: '공식 홈페이지', nullable: true, maxLength: 500 },
 ];
+
+/** 관리 화면 발화 테스트의 묶음. 카카오 대화(chat-sessions)와 따로다. 지우면 그 안의 실행도 지워진다. */
+export const TEST_SESSIONS: ResourceDef = {
+  name: 'V2TestSession',
+  path: 'test-sessions',
+  table: 'v2_test_sessions',
+  tag: 'v2 관리 · 발화 테스트',
+  label: '발화 테스트 세션',
+  description:
+    '발화 테스트 묶음. 같은 세션의 앞 발화가 다음 발화의 "이전 대화" 가 된다 ("거기 근처 맛집" 시험). ' +
+    '발화는 `POST /test-runs` 로 넣는다 — sessionId 를 비우면 새 세션이 생긴다.',
+  pk: 'id',
+  columns: [
+    autoId('세션 id'),
+    { column: 'title', type: 'string', description: '이름 (비우면 첫 발화)', nullable: true, maxLength: 100, example: '강릉 카페 시나리오' },
+    { column: 'created_by', type: 'string', description: '만든 관리자 (계정 이메일 또는 X-Debug-Token)', nullable: true, readOnly: true, filter: true },
+    created,
+    { column: 'last_active_at', type: 'datetime', description: '마지막 발화 시각', readOnly: true },
+  ],
+  search: ['title'],
+  sorts: { recent: 'last_active_at DESC, id DESC', created: 'created_at DESC, id DESC' },
+  ops: 'full',
+};
+
+/** 발화 테스트 한 번의 기록. 만들기는 `POST /test-runs` (직접 짠 컨트롤러). */
+export const TEST_RUN_COLUMNS: ColumnDef[] = [
+  autoId('실행 id'),
+  { column: 'session_id', type: 'int', description: '세션 id', readOnly: true, filter: true },
+  { column: 'utterance', type: 'string', description: '넣은 발화', readOnly: true },
+  { column: 'intent', type: 'string', description: '분석한 의도. 분석 실패면 null', nullable: true, readOnly: true, filter: true },
+  { column: 'parsed_query', type: 'json', json: 'object', description: '분석 결과 전체 (지역·카테고리·태그·시설·날짜·되물을 것)', nullable: true, readOnly: true },
+  { column: 'reply_text', type: 'string', description: '봇이 한 말 (다음 발화의 이전 대화)', readOnly: true },
+  { column: 'place_ids', type: 'json', json: 'numberArray', description: '추천한 장소 id (카드 순서)', nullable: true, readOnly: true },
+  {
+    column: 'trace',
+    type: 'json',
+    json: 'object',
+    description:
+      '추천 과정. stage(어디서 끝났나) · region · center · search(후보 수, 시설로 뺀 곳, 원한 태그, ' +
+      '후보별 점수 내역 ranked) · flight · links(카드에 건 주소)',
+    nullable: true,
+    readOnly: true,
+  },
+  { column: 'response', type: 'json', json: 'object', description: '카카오 사용자가 받는 응답 JSON 그대로 (링크만 /v2/r 대신 원래 주소)', readOnly: true },
+  { column: 'analyze_ms', type: 'int', description: '분석(LLM) 시간', nullable: true, readOnly: true },
+  { column: 'search_ms', type: 'int', description: '검색·카드 시간', nullable: true, readOnly: true },
+  { column: 'total_ms', type: 'int', description: '전체 시간', readOnly: true },
+  { column: 'error', type: 'string', description: '분석 실패 이유', nullable: true, readOnly: true },
+  { column: 'created_by', type: 'string', description: '실행한 관리자', nullable: true, readOnly: true, filter: true },
+  created,
+];
+
+export const TEST_RUNS: ResourceDef = {
+  name: 'V2TestRun',
+  path: 'test-runs',
+  table: 'v2_test_runs',
+  tag: 'v2 관리 · 발화 테스트',
+  label: '발화 테스트 실행',
+  description: '발화 테스트 기록. `?sessionId=` 로 한 세션만, `sort=order` 로 발화 순서대로 본다.',
+  pk: 'id',
+  columns: TEST_RUN_COLUMNS,
+  search: ['utterance'],
+  sorts: { recent: 'id DESC', order: 'session_id, id' },
+  ops: 'read',
+};

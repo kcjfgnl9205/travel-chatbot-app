@@ -34,8 +34,48 @@ export interface PlacePick {
   link: LinkSpec;
 }
 
+/** 관리 화면 "발화 테스트" 가 보여주는 검색 과정. 운영 응답에는 쓰지 않는다. */
+export interface PlaceSearchTrace {
+  mode: 'region' | 'nearby';
+  /** 후보를 찾은 지역 id (하위 지역 포함). 근처 검색이면 빈 배열. */
+  regionIds: number[];
+  categories: string[];
+  /** 질의 임베딩: used 비교함 · disabled 키 없음 · failed 호출 실패 · skipped 후보 없음. */
+  embedding: 'used' | 'disabled' | 'failed' | 'skipped';
+  /** 시설로 거르기 전 후보 수. */
+  candidateCount: number;
+  /** 사용자가 말한 시설이 없다(NO)고 확인돼 뺀 곳. */
+  excludedByFacility: { id: number; name: string; facilities: string[] }[];
+  /** 원한 태그와 가중치 (말한 느낌·동행 1.0, 짐작한 느낌 0.3). */
+  wantedTags: Record<string, number>;
+  /** 점수순 상위 TRACE_SIZE 곳. picked 가 카드에 나간 곳이다. */
+  ranked: RankedTrace[];
+}
+
+export interface RankedTrace {
+  id: number;
+  name: string;
+  category: string;
+  score: number;
+  /** 후보 안에서 0~1 로 편 유사도. 임베딩이 없으면 0. */
+  similarity: number;
+  /** 편기 전 원래 내적. 임베딩이 없으면 null. */
+  rawSimilarity: number | null;
+  tagScore: number;
+  popularity: number;
+  auto: boolean;
+  meters: number | null;
+  unconfirmed: string[];
+  /** 원한 태그 중 이 장소에 붙은 것과 점수. */
+  matchedTags: Record<string, number>;
+  picked: boolean;
+}
+
+/** 검색 과정에 남기는 후보 수. */
+export const TRACE_SIZE = 20;
+
 export type PlaceSearch =
-  | { kind: 'unknown-region'; name: string }
+  | { kind: 'unknown-region'; name: string; trace: PlaceSearchTrace | null }
   | {
       kind: 'ok';
       /** 지역 검색이면 그 지역, 근처 검색이면 기준 장소의 지역. */
@@ -47,6 +87,7 @@ export type PlaceSearch =
       places: PlacePick[];
       /** 숙소 링크에 붙인 날짜·인원. 숙소가 하나도 없으면 null. */
       stay: ResolvedStay | null;
+      trace: PlaceSearchTrace;
     };
 
 /**
@@ -73,6 +114,7 @@ export class V2PlaceSearchService {
     let center: { id: number; name: string; lat: number; lng: number; region_id: number } | null = null;
     let radiusM: number | null = null;
     let rows: CandidateRow[];
+    let regionIds: number[] = [];
 
     const refId = parsed.referencePlaceIds[0];
     const [ref] = refId ? await this.places.basics([refId]) : [];
@@ -87,20 +129,26 @@ export class V2PlaceSearchService {
       }
     } else {
       region = resolveRegion(parsed.region, meta.regions);
-      if (!region) return { kind: 'unknown-region', name: parsed.region ?? '' };
-      rows = await this.places.candidates(subtreeIds(region.id, meta.regions), categories, model);
+      if (!region) return { kind: 'unknown-region', name: parsed.region ?? '', trace: null };
+      regionIds = subtreeIds(region.id, meta.regions);
+      rows = await this.places.candidates(regionIds, categories, model);
     }
 
     // 2) 필수 시설 — NO 는 뺀다. 모두 YES 인 곳을 먼저, 모자라면 확인 안 된 곳으로 채운다
     const required = parsed.requiredFacilities;
     const unconfirmedOf = new Map<number, string[]>();
+    const candidateCount = rows.length;
+    const excludedByFacility: PlaceSearchTrace['excludedByFacility'] = [];
     if (required.length && rows.length) {
       const facilities = await this.places.facilitiesOf(rows.map((r) => Number(r.id)), required);
       const status = new Map<string, string>();
       for (const f of facilities) status.set(`${f.place_id}:${f.name}`, f.status);
       rows = rows.filter((r) => {
         const states = required.map((name) => status.get(`${r.id}:${name}`) ?? 'UNKNOWN');
-        if (states.includes('NO')) return false;
+        if (states.includes('NO')) {
+          excludedByFacility.push({ id: Number(r.id), name: r.name, facilities: required.filter((_, i) => states[i] === 'NO') });
+          return false;
+        }
         unconfirmedOf.set(Number(r.id), required.filter((_, i) => states[i] !== 'YES'));
         return true;
       });
@@ -117,17 +165,15 @@ export class V2PlaceSearchService {
       if (!tagsByPlace.has(id)) tagsByPlace.set(id, new Map());
       tagsByPlace.get(id)!.set(t.name, Number(t.score));
     }
-    const queryVector = rows.length ? await this.queryVector(parsed.rewrittenQuery) : null;
-    const scored = rank(
-      rows.map((r) => ({
-        id: Number(r.id),
-        similarity: queryVector && r.embedding ? dot(queryVector, toVector(r.embedding)) : null,
-        tags: tagsByPlace.get(Number(r.id)) ?? new Map(),
-        popularity: Number(r.popularity),
-        auto: r.verify_status === 'AUTO',
-      })),
-      wanted,
-    );
+    const query = rows.length ? await this.queryVector(parsed.rewrittenQuery) : { vector: null, status: 'skipped' as const };
+    const inputs = rows.map((r) => ({
+      id: Number(r.id),
+      similarity: query.vector && r.embedding ? dot(query.vector, toVector(r.embedding)) : null,
+      tags: tagsByPlace.get(Number(r.id)) ?? new Map<string, number>(),
+      popularity: Number(r.popularity),
+      auto: r.verify_status === 'AUTO',
+    }));
+    const scored = rank(inputs, wanted);
     const picked = pickTop(scored, unconfirmedOf, TOP_N);
 
     // 4) 링크
@@ -159,6 +205,40 @@ export class V2PlaceSearchService {
     });
     const hasBooking = places.some((p) => p.link.kind === 'BOOKING');
 
+    const inputById = new Map(inputs.map((i) => [i.id, i]));
+    const pickedIds = new Set(picked.map((p) => p.id));
+    const trace: PlaceSearchTrace = {
+      mode: center ? 'nearby' : 'region',
+      regionIds,
+      categories,
+      embedding: query.status,
+      candidateCount,
+      excludedByFacility,
+      wantedTags: Object.fromEntries(wanted),
+      // 카드에 나간 곳은 순위가 낮아도(시설 미확인으로 밀려 채워진 곳) 꼭 넣는다.
+      ranked: scored
+        .filter((s, i) => i < TRACE_SIZE || pickedIds.has(s.id))
+        .map((s): RankedTrace => {
+          const r = byId.get(s.id)!;
+          const input = inputById.get(s.id)!;
+          return {
+            id: s.id,
+            name: r.name,
+            category: r.category,
+            score: round(s.score),
+            similarity: round(s.similarity),
+            rawSimilarity: input.similarity === null ? null : round(input.similarity),
+            tagScore: round(s.tagScore),
+            popularity: input.popularity,
+            auto: input.auto,
+            meters: r.meters === undefined || r.meters === null ? null : Math.round(Number(r.meters)),
+            unconfirmed: unconfirmedOf.get(s.id) ?? [],
+            matchedTags: Object.fromEntries(input.tags),
+            picked: pickedIds.has(s.id),
+          };
+        }),
+    };
+
     return {
       kind: 'ok',
       region,
@@ -167,21 +247,26 @@ export class V2PlaceSearchService {
       categories,
       places,
       stay: hasBooking ? resolveStay(stayInput, now) : null,
+      trace,
     };
   }
 
-  /** 질의 임베딩. 실패하면 null — 태그·인기도만으로도 순위는 나온다. */
-  private async queryVector(text: string): Promise<Float32Array | null> {
-    if (!this.embeddings.enabled || !text.trim()) return null;
+  /** 질의 임베딩. 실패하면 vector 가 null — 태그·인기도만으로도 순위는 나온다. */
+  private async queryVector(
+    text: string,
+  ): Promise<{ vector: Float32Array | null; status: PlaceSearchTrace['embedding'] }> {
+    if (!this.embeddings.enabled || !text.trim()) return { vector: null, status: 'disabled' };
     try {
       const [vector] = await this.embeddings.embed([text]);
-      return vector ?? null;
+      return vector ? { vector, status: 'used' } : { vector: null, status: 'failed' };
     } catch (err) {
       this.logger.warn(`질의 임베딩 실패 — 유사도 없이 정렬한다: ${(err as Error).message}`);
-      return null;
+      return { vector: null, status: 'failed' };
     }
   }
 }
+
+const round = (n: number): number => Math.round(n * 10_000) / 10_000;
 
 /** 종류를 말하지 않았으면 숙소를 뺀 전부 (숙소는 따로 물어보는 경우가 대부분이다). */
 export function categoriesOf(parsed: ParsedQuery, meta: Meta): string[] {

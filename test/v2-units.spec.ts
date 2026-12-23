@@ -296,11 +296,8 @@ describe('v2 카드', () => {
   it('검수 전·시설 미확인·제휴 링크를 안내한다', () => {
     const notice = placesNotice(
       {
-        kind: 'ok',
-        region: META.regions[2],
         center: null,
         radiusM: null,
-        categories: ['STAY'],
         stay: null,
         places: [{ auto: true, unconfirmed: ['수영장'] } as never],
       },
@@ -309,7 +306,7 @@ describe('v2 카드', () => {
     expect(notice).toContain('확인 필요');
     expect(notice).toContain('검수 전');
     expect(notice).toContain('제휴링크');
-    expect(placesNotice({ kind: 'ok', region: null, center: null, radiusM: null, categories: [], stay: null, places: [] }, [link(null)])).toBe('');
+    expect(placesNotice({ center: null, radiusM: null, stay: null, places: [] }, [link(null)])).toBe('');
   });
 
   it('항공권은 판매처 버튼 3개까지, 예상가가 없으면 판매처에서 확인', () => {

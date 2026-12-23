@@ -1,0 +1,203 @@
+import { Injectable, Logger } from '@nestjs/common';
+
+import * as t from '../../kakao/templates';
+import { ChatTurn, ParsedQuery, RecentPlace } from '../ai/query.types';
+import { AnalyzeFailedError, V2QueryAnalyzerService } from '../ai/query-analyzer.service';
+import { V2PlacesRepository } from '../db/places.repository';
+import { IssuedLink } from '../links/outbound-link.service';
+import { V2FlightService } from '../recommend/flight.service';
+import { LinkSpec } from '../recommend/link-spec';
+import { Meta } from '../recommend/meta.service';
+import { PlaceSearchTrace, V2PlaceSearchService } from '../recommend/place-search.service';
+import * as cards from './cards';
+
+/** 어디서 끝났나. 관리 화면 발화 테스트가 보여준다. */
+export type AnswerStage =
+  | 'analyze-failed'
+  | 'ask'
+  | 'unknown-region'
+  | 'no-places'
+  | 'places'
+  | 'flight-problem'
+  | 'flight'
+  | 'coming-soon'
+  | 'help';
+
+/** 검색 과정. 카카오 응답에는 쓰지 않고, 관리 화면 발화 테스트가 저장·표시한다. */
+export interface AnswerTrace {
+  stage: AnswerStage;
+  /** 장소 추천일 때 찾은 지역 (근처 검색이면 기준 장소의 지역). */
+  region: { id: number; name: string; level: string } | null;
+  /** "거기 근처" 의 기준 장소. */
+  center: { id: number; name: string } | null;
+  radiusM: number | null;
+  search: PlaceSearchTrace | null;
+  flight: {
+    origin: string;
+    originAirport: string | null;
+    destination: string;
+    destinationAirport: string | null;
+    departDate: string;
+    returnDate: string | null;
+    price: { perAdult: number; currency: string; fetchedAt: string } | null;
+    priceHidden: string[];
+  } | null;
+}
+
+/**
+ * 답 하나. 링크는 카카오에서는 봇 메시지를 저장한 **뒤에** 발급해야 해서(메시지 id 를
+ * 가리킨다) 카드를 바로 만들지 않고 `render` 로 미룬다.
+ */
+export interface Reply {
+  /** 대화 기록에 남길 봇의 말. 다음 질문의 "이전 대화" 가 된다. */
+  text: string;
+  placeIds?: number[];
+  links?: LinkSpec[];
+  render: (links: IssuedLink[]) => t.Json;
+  trace: AnswerTrace;
+}
+
+const emptyTrace = (stage: AnswerStage): AnswerTrace => ({
+  stage,
+  region: null,
+  center: null,
+  radiusM: null,
+  search: null,
+  flight: null,
+});
+
+/** 링크 없는 답. 기록에는 사용자가 본 글을 그대로 남긴다 — 다음 분석의 "이전 대화" 가 된다. */
+const plain = (json: t.Json, trace: AnswerTrace): Reply => ({ text: textOf(json), render: () => json, trace });
+
+/** 응답 JSON 의 첫 말풍선 글. */
+export function textOf(json: t.Json): string {
+  const outputs = ((json.template as t.Json | undefined)?.outputs ?? []) as t.Json[];
+  for (const o of outputs) {
+    const simple = (o.simpleText as { text?: string } | undefined)?.text;
+    if (simple) return simple;
+    const card = o.textCard as { title?: string; description?: string } | undefined;
+    if (card?.description) return [card.title, card.description].filter(Boolean).join('\n');
+  }
+  return '';
+}
+
+export interface AnswerContext {
+  meta: Meta;
+  today: string;
+  now: Date;
+  userId: string | null;
+  utterance: string;
+  botName: string | null;
+  /** false 면 항공권 검색 기록(`v2_flight_searches`)을 남기지 않는다. 관리 화면 발화 테스트. */
+  record: boolean;
+}
+
+/**
+ * 발화 → 분석 → 답. **카카오 입구와 관리 화면 발화 테스트가 같은 코드를 탄다** —
+ * 테스트용 길을 따로 만들면 그건 실제 응답을 검증하는 게 아니라 비슷한 걸 하나 더 만드는 것이다.
+ *
+ * 저장(대화·링크·사용자 활동)은 부르는 쪽이 한다.
+ */
+@Injectable()
+export class V2AnswerService {
+  private readonly logger = new Logger(V2AnswerService.name);
+
+  constructor(
+    private readonly places: V2PlacesRepository,
+    private readonly analyzer: V2QueryAnalyzerService,
+    private readonly placeSearch: V2PlaceSearchService,
+    private readonly flights: V2FlightService,
+  ) {}
+
+  /** 분석. 실패하면 parsed 가 null 이고 error 에 이유가 있다 (카카오에는 "이해하지 못했어요"). */
+  async analyze(input: {
+    utterance: string;
+    today: string;
+    history: ChatTurn[];
+    recentPlaces: RecentPlace[];
+    meta: Meta;
+  }): Promise<{ parsed: ParsedQuery | null; error: string | null; ms: number }> {
+    const started = Date.now();
+    try {
+      const parsed = await this.analyzer.analyze(input);
+      return { parsed, error: null, ms: Date.now() - started };
+    } catch (err) {
+      if (!(err instanceof AnalyzeFailedError)) throw err;
+      this.logger.warn(`v2 analyze failed utterance=${JSON.stringify(input.utterance)} err=${err.message}`);
+      return { parsed: null, error: err.message, ms: Date.now() - started };
+    }
+  }
+
+  async reply(parsed: ParsedQuery | null, ctx: AnswerContext): Promise<Reply> {
+    const { botName, meta } = ctx;
+    if (!parsed) return plain(cards.notUnderstoodText(botName), emptyTrace('analyze-failed'));
+    if (parsed.missing.length) return plain(cards.askMissingText(parsed.missing, botName), emptyTrace('ask'));
+
+    switch (parsed.intent) {
+      case 'PLACE_RECOMMEND': {
+        const search = await this.placeSearch.search(parsed, ctx);
+        if (search.kind === 'unknown-region') {
+          return plain(cards.unknownRegionText(search.name, botName), emptyTrace('unknown-region'));
+        }
+        const trace: AnswerTrace = {
+          ...emptyTrace(search.places.length ? 'places' : 'no-places'),
+          region: search.region ? { id: search.region.id, name: search.region.name, level: search.region.level } : null,
+          center: search.center,
+          radiusM: search.radiusM,
+          search: search.trace,
+        };
+        if (!search.places.length) return plain(cards.noPlacesText(search, meta, botName), trace);
+        return {
+          // 다음 질문의 "거기" 를 풀 수 있게 이름을 남긴다.
+          text: `추천: ${search.places.map((p) => p.name).join(', ')}`,
+          placeIds: search.places.map((p) => p.id),
+          links: search.places.map((p) => p.link),
+          render: (issued) => cards.placesCard(search, issued, meta, botName),
+          trace,
+        };
+      }
+      case 'FLIGHT_SEARCH': {
+        const plan = await this.flights.plan(parsed, ctx);
+        if (plan.kind !== 'ok') return plain(cards.flightProblemText(plan, botName), emptyTrace('flight-problem'));
+        return {
+          text: `항공권: ${plan.origin.label} → ${plan.dest.label} ${plan.departDate}${plan.returnDate ? ` ~ ${plan.returnDate}` : ' 편도'}`,
+          links: plan.links,
+          render: (issued) => cards.flightCard(plan, issued, botName),
+          trace: {
+            ...emptyTrace('flight'),
+            flight: {
+              origin: plan.origin.city.code,
+              originAirport: plan.origin.searchAirport,
+              destination: plan.dest.city.code,
+              destinationAirport: plan.dest.searchAirport,
+              departDate: plan.departDate,
+              returnDate: plan.returnDate,
+              price: plan.price,
+              priceHidden: plan.priceHidden,
+            },
+          },
+        };
+      }
+      case 'COURSE_RECOMMEND':
+        return plain(cards.comingSoonText('COURSE', botName), emptyTrace('coming-soon'));
+      case 'DESTINATION_RECOMMEND':
+        return plain(cards.comingSoonText('DESTINATION', botName), emptyTrace('coming-soon'));
+      default:
+        return plain(cards.helpText(botName), emptyTrace('help'));
+    }
+  }
+
+  /** 마지막으로 추천한 장소들. "거기 근처" 의 후보다. */
+  async recentPlacesOf(history: { role: string; place_ids: number[] | null }[]): Promise<RecentPlace[]> {
+    const last = [...history]
+      .reverse()
+      .find((m) => m.role === 'ASSISTANT' && Array.isArray(m.place_ids) && m.place_ids.length);
+    if (!last?.place_ids) return [];
+    const rows = await this.places.basics(last.place_ids.map(Number));
+    const byId = new Map(rows.map((r) => [Number(r.id), r.name]));
+    return last.place_ids
+      .map(Number)
+      .filter((id) => byId.has(id))
+      .map((id) => ({ id, name: byId.get(id)! }));
+  }
+}

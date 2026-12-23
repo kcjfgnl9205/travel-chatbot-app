@@ -9,6 +9,7 @@ import { V2FlightsRepository } from './db/flights.repository';
 import { V2OutboundLinksRepository } from './db/links.repository';
 import { V2PlacesRepository } from './db/places.repository';
 import { V2Db } from './db/v2-db.service';
+import { V2AnswerService } from './kakao/answer.service';
 import { V2FlightService } from './recommend/flight.service';
 import { V2MetaService } from './recommend/meta.service';
 import { V2PlaceSearchService } from './recommend/place-search.service';
@@ -25,6 +26,7 @@ const PROVIDERS = [
   V2QueryAnalyzerService,
   V2PlaceSearchService,
   V2FlightService,
+  V2AnswerService,
 ];
 
 /**

@@ -368,7 +368,85 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
     expect(users[0]).toMatchObject({ message_count: 6, seen: 1 });
   });
 
-  it('⑪ 지우기 — 클릭 기록이 가리키는 장소는 409, 아니면 딸린 것까지 지운다', async () => {
+  it('⑪ 관리 화면 발화 테스트 — 분석·점수·카드를 보여주고, 카카오 쪽 기록에는 남기지 않는다', async () => {
+    const count = async (table: string) => {
+      const [rows]: any = await sql.query(`SELECT COUNT(*) AS n FROM ${table}`);
+      return Number(rows[0].n);
+    };
+    const before = {
+      chat: await count('v2_chat_messages'),
+      links: await count('v2_outbound_links'),
+      flights: await count('v2_flight_searches'),
+      users: await count('users'),
+    };
+    const [[user]]: any = await sql.query('SELECT message_count FROM users LIMIT 1');
+
+    const first = await admin.post('/test-runs', { utterance: '강능 바다 보이는 카페 연인이랑, 주차 되는 곳' });
+    expect(first.status).toBe(201);
+    expect(first.body).toMatchObject({
+      intent: 'PLACE_RECOMMEND',
+      replyText: '추천: 안목바다카페, 솔숲카페',
+      placeIds: [ids['안목바다카페'], ids['솔숲카페']],
+      error: null,
+      createdBy: 'X-Debug-Token',
+    });
+    expect(first.body.parsedQuery).toMatchObject({ region: '강능', requiredFacilities: ['주차'] });
+    const trace = first.body.trace;
+    expect(trace).toMatchObject({ stage: 'places', region: { name: '강릉', level: 'CITY' } });
+    expect(trace.search).toMatchObject({
+      mode: 'region',
+      embedding: 'used',
+      candidateCount: 3,
+      excludedByFacility: [{ id: ids['경포로스터리'], name: '경포로스터리', facilities: ['주차'] }],
+      wantedTags: { 오션뷰: 1, 연인: 1 },
+    });
+    expect(trace.search.ranked[0]).toMatchObject({
+      name: '안목바다카페', picked: true, auto: true, unconfirmed: ['주차'], matchedTags: { 오션뷰: 0.95, 연인: 0.8 },
+    });
+    // 카드는 카카오와 같고, 링크만 /v2/r 대신 원래 주소다.
+    const card = first.body.response.template.outputs[0].listCard;
+    expect(card.header.title).toBe('강릉 카페 추천');
+    expect(card.items[0].link.web).toContain('map.kakao.com');
+    expect(first.body.totalMs).toBeGreaterThanOrEqual(0);
+
+    // 같은 세션으로 이어 물으면 앞 추천이 "거기" 가 된다.
+    const next = await admin.post('/test-runs', { utterance: '거기 근처 카페', sessionId: first.body.sessionId });
+    expect(next.body.trace).toMatchObject({ stage: 'places', center: { name: '안목바다카페' } });
+    expect(next.body.trace.history).toHaveLength(2);
+    expect(next.body.trace.recentPlaces.map((p: any) => p.name)).toEqual(['안목바다카페', '솔숲카페']);
+
+    // 항공권도 검색 기록 없이 돈다.
+    const flight = await admin.post('/test-runs', { utterance: '인천에서 오사카 항공권 1월 12일 3박 2명' });
+    expect(flight.body.trace).toMatchObject({ stage: 'flight', flight: { origin: 'SEL', destination: 'OSA' } });
+    expect(flight.body.trace.links).toHaveLength(3);
+
+    expect({
+      chat: await count('v2_chat_messages'),
+      links: await count('v2_outbound_links'),
+      flights: await count('v2_flight_searches'),
+      users: await count('users'),
+    }).toEqual(before);
+    const [[after]]: any = await sql.query('SELECT message_count FROM users LIMIT 1');
+    expect(after.message_count).toBe(user.message_count);
+
+    // 기록 보기
+    const sessions = await admin.get('/test-sessions');
+    expect(sessions.body.items.map((x: any) => x.title)).toEqual([
+      '인천에서 오사카 항공권 1월 12일 3박 2명',
+      '강능 바다 보이는 카페 연인이랑, 주차 되는 곳',
+    ]);
+    const runs = await admin.get(`/test-runs?sessionId=${first.body.sessionId}&sort=order`);
+    expect(runs.body.items.map((r: any) => r.utterance)).toEqual(['강능 바다 보이는 카페 연인이랑, 주차 되는 곳', '거기 근처 카페']);
+
+    expect((await admin.post('/test-runs', { utterance: '' })).status).toBe(400);
+    expect((await admin.post('/test-runs', { utterance: 'x', sessionId: 99999 })).status).toBe(404);
+
+    // 세션을 지우면 실행도 지워진다.
+    expect((await admin.del(`/test-sessions/${first.body.sessionId}`)).status).toBe(200);
+    expect((await admin.get(`/test-runs?sessionId=${first.body.sessionId}`)).body.pagination.total).toBe(0);
+  });
+
+  it('⑫ 지우기 — 클릭 기록이 가리키는 장소는 409, 아니면 딸린 것까지 지운다', async () => {
     expect((await admin.del(`/places/${ids['안목바다카페']}`)).status).toBe(409);
     const fresh = await admin.post('/places', { regionId: ids.anmok, category: 'BEACH', name: '안목해변', lat: 37.77, lng: 128.95 });
     const id = fresh.body.place.id;

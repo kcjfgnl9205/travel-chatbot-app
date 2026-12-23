@@ -28,7 +28,8 @@ export type FlightPlan =
   | { kind: 'bad-date' }
   | {
       kind: 'ok';
-      searchId: number;
+      /** `v2_flight_searches` 행. 기록하지 않았으면(관리 화면 발화 테스트) null. */
+      searchId: number | null;
       origin: FlightEnd;
       dest: FlightEnd;
       departDate: string;
@@ -52,7 +53,15 @@ export class V2FlightService {
 
   async plan(
     parsed: ParsedQuery,
-    ctx: { meta: Meta; today: string; userId: string | null; utterance: string; now?: Date },
+    ctx: {
+      meta: Meta;
+      today: string;
+      userId: string | null;
+      utterance: string;
+      now?: Date;
+      /** false 면 `v2_flight_searches` 에 남기지 않는다 (관리 화면 발화 테스트). 기본 true. */
+      record?: boolean;
+    },
   ): Promise<FlightPlan> {
     const f = parsed.flight!;
     const origin = resolveEnd(f.origin!, ctx.meta);
@@ -81,7 +90,7 @@ export class V2FlightService {
         ? { perAdult: Number(priceRow.price_per_adult), currency: priceRow.currency, fetchedAt: priceRow.fetched_at }
         : null;
 
-    const searchId = await this.repo.insertSearch({
+    const searchId = ctx.record === false ? null : await this.repo.insertSearch({
       userId: ctx.userId,
       userQuery: ctx.utterance,
       originCity: origin.city.code,
