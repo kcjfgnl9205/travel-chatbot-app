@@ -1,0 +1,100 @@
+import { mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { reactive, ref } from 'vue'
+
+import V2ResourcePage from './V2ResourcePage.vue'
+
+const route = reactive({ query: {} as Record<string, string> })
+
+vi.mock('vue-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('vue-router')>()),
+  useRoute: () => route,
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}))
+
+const listQuery = vi.fn()
+
+vi.mock('@/entities/v2-resource', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/entities/v2-resource')>()),
+  useV2ResourceListQuery: (...args: unknown[]) => {
+    listQuery(...args)
+    return {
+      data: ref({
+        items: [
+          {
+            id: 7,
+            name: '강릉',
+            level: 'CITY',
+            countryCode: 'KR',
+            parentId: null,
+            aliases: ['강능'],
+            createdAt: '2026-12-23T01:00:00Z',
+          },
+        ],
+        pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1, hasNext: false },
+      }),
+      isPending: ref(false),
+      error: ref(null),
+      refetch: vi.fn(),
+    }
+  },
+}))
+
+// 등록·수정·삭제는 자기 스펙이 있다. 여기서는 쿼리 클라이언트 없이 마운트되게만 한다.
+const open = vi.fn()
+vi.mock('@/features/v2-resource-edit', () => ({
+  ResourceFormModal: { name: 'ResourceFormModal', render: () => null },
+  useV2ResourceMutations: () => ({ remove: { isPending: ref(false), mutateAsync: vi.fn() } }),
+  ResourceFormField: { name: 'ResourceFormField', render: () => null },
+}))
+vi.mock('@/shared/ui', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/shared/ui')>()),
+  useModal: () => ({ open, confirm: vi.fn() }),
+}))
+
+describe('V2ResourcePage', () => {
+  beforeEach(() => {
+    route.query = {}
+    open.mockReset()
+  })
+
+  const mountPage = () => mount(V2ResourcePage, { props: { resourceKey: 'regions' as const } })
+
+  it('설정의 칸을 그대로 표 머리로 쓴다', () => {
+    const headers = mountPage()
+      .findAll('thead th')
+      .map((th) => th.text())
+    expect(headers).toEqual(['id', '이름', '단계', '나라', '상위 id', '별칭', '등록', '관리'])
+  })
+
+  it('코드 대신 읽을 수 있는 이름을 보여 준다', () => {
+    expect(mountPage().find('tbody').text()).toContain('도시')
+  })
+
+  it('값이 없는 칸은 가로줄이다', () => {
+    const cells = mountPage().findAll('tbody td')
+    expect(cells[4]!.text()).toBe('—')
+  })
+
+  it('"등록"을 누르면 빈 폼이 열린다', async () => {
+    const wrapper = mountPage()
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === '등록')!
+      .trigger('click')
+    expect(open).toHaveBeenCalledWith(
+      expect.anything(),
+      { config: expect.anything(), row: null },
+      { once: false },
+    )
+  })
+
+  it('"고치기"는 그 줄을 들고 폼을 연다', async () => {
+    const wrapper = mountPage()
+    await wrapper
+      .findAll('tbody button')
+      .find((b) => b.text() === '고치기')!
+      .trigger('click')
+    expect(open.mock.calls[0]![1]).toMatchObject({ row: { name: '강릉' } })
+  })
+})

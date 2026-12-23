@@ -22,6 +22,18 @@ export enum AppRoute {
   Users = '/users',
   UserDetail = '/users/:id',
   BotMessages = '/bot-messages',
+
+  /**
+   * v2 — 새 추천 엔진(`/api/v2/admin/*`). v1 화면과 섞이지 않게 경로를 `/v2` 아래로 모은다.
+   * 기준 목록 다섯 개는 생김새가 같아 화면 하나(`pages/v2-resource`)가 함께 쓴다.
+   */
+  V2TestRuns = '/v2/test-runs',
+  V2TestRunDetail = '/v2/test-runs/:id',
+  V2Regions = '/v2/regions',
+  V2Categories = '/v2/categories',
+  V2TagTypes = '/v2/tag-types',
+  V2Tags = '/v2/tags',
+  V2Facilities = '/v2/facilities',
 }
 
 export enum AppRouteName {
@@ -36,6 +48,14 @@ export enum AppRouteName {
   Users = 'users',
   UserDetail = 'user-detail',
   BotMessages = 'bot-messages',
+
+  V2TestRuns = 'v2-test-runs',
+  V2TestRunDetail = 'v2-test-run-detail',
+  V2Regions = 'v2-regions',
+  V2Categories = 'v2-categories',
+  V2TagTypes = 'v2-tag-types',
+  V2Tags = 'v2-tags',
+  V2Facilities = 'v2-facilities',
 }
 
 /**

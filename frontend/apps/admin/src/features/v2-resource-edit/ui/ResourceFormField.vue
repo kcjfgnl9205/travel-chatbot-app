@@ -1,0 +1,70 @@
+<script setup lang="ts">
+import { computed, useId } from 'vue'
+
+import { useV2ResourceOptionsQuery, type ResourceField } from '@/entities/v2-resource'
+import { Input } from '@/shared/ui'
+
+interface Props {
+  field: ResourceField
+  modelValue: string
+  error?: string
+}
+
+const props = withDefaults(defineProps<Props>(), { error: '' })
+const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
+
+// 다른 표에서 고르는 칸만 그 표를 부른다. 고정 선택지(`options`)면 부르지 않는다.
+const { data: loaded } = useV2ResourceOptionsQuery(() => props.field.optionsFrom ?? null)
+
+const choices = computed(() => {
+  if (props.field.optionsFrom) return loaded.value ?? []
+  return (props.field.options ?? []).map((value) => ({ value, label: value }))
+})
+
+const isSelect = computed(() => Boolean(props.field.optionsFrom || props.field.options))
+
+// 공용 `Select` 는 reka-ui 버튼이라 `<label for>` 로 묶이지 않는다. 폼은 칸마다
+// 이름표가 붙어야 하므로(`rules/35`) 여기서는 네이티브 select 를 쓴다.
+const id = useId()
+const describedBy = computed(() => (props.field.hint ? `${id}-hint` : undefined))
+</script>
+
+<template>
+  <div>
+    <template v-if="isSelect">
+      <label :for="id" class="mb-1.5 block text-sm font-medium text-slate-700">
+        {{ field.label }}
+        <span v-if="field.required" class="text-rose-500" aria-hidden="true">*</span>
+      </label>
+      <select
+        :id="id"
+        :value="modelValue"
+        :required="field.required"
+        :aria-invalid="error ? 'true' : undefined"
+        :aria-describedby="describedBy"
+        class="block h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-900 transition focus:ring-2 focus:ring-emerald-500/40 focus:outline-none"
+        @change="emit('update:modelValue', ($event.target as HTMLSelectElement).value)"
+      >
+        <option value="">{{ field.required ? '고르세요' : '비움' }}</option>
+        <option v-for="choice in choices" :key="choice.value" :value="choice.value">
+          {{ choice.label }}
+        </option>
+      </select>
+    </template>
+
+    <Input
+      v-else
+      :model-value="modelValue"
+      :label="field.required ? `${field.label} *` : field.label"
+      :type="field.type === 'number' ? 'number' : 'text'"
+      size="sm"
+      :error="error"
+      @update:model-value="emit('update:modelValue', $event)"
+    />
+
+    <p v-if="field.hint" :id="`${id}-hint`" class="mt-1 text-xs text-slate-500">
+      {{ field.hint }}
+    </p>
+    <p v-if="error && isSelect" class="mt-1 text-xs text-rose-600">{{ error }}</p>
+  </div>
+</template>

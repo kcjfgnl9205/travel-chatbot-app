@@ -906,6 +906,1127 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v2/kakao/router': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * v2 추천 (질의 분석 → DB 검색 → 점수 정렬 → 카드)
+     * @description 오픈빌더 스킬이 부른다. 발화를 LLM 으로 분석하고(`v2_query`), v2 테이블에서 장소를 골라 listCard 로 답하거나 항공권 검색 링크를 준다. 대화는 `v2_chat_sessions`·`v2_chat_messages` 에 남고, 카드의 링크는 `/v2/r/{clickId}` 를 거친다.
+     *
+     *     | 상황 | 응답 |
+     *     |---|---|
+     *     | 장소 추천 | `listCard` 최대 5곳 + 안내 + 멘션 버튼 |
+     *     | 항공권 | `textCard` + 판매처 버튼 3개 |
+     *     | 지역·날짜가 빠짐 | 되묻는 글 |
+     *     | 코스·여행지 추천 | 준비 중 안내 |
+     *     | 예산 초과 + 콜백 켜짐 | `useCallback` → 끝나면 callbackUrl 로 POST |
+     */
+    post: operations['V2KakaoController_route']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v2/r/{clickId}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * v2 클릭 추적 후 이동
+     * @description `v2_outbound_links` 의 click_count 를 올리고 302 로 보낸다. 호텔 예약·항공권 링크는 여기서 애드픽 커미션 링크로 바꾼다 (`v2_affiliate_links` 캐시, `ADPICK_CLICK_TIMEOUT_SECONDS` 를 넘기면 원본 주소). 지도·스카이스캐너는 원본 주소로 보낸다.
+     */
+    get: operations['V2RedirectController_redirect']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/places': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 장소 목록
+     * @description 추천 대상 장소. 영업시간·태그·시설·상세·임베딩은 `/places/{id}/…` 로 따로 고친다. 폐업은 지우지 말고 isActive=false 로 둔다 (클릭 기록이 가리킨다).
+     */
+    get: operations['V2PlacesAdminController_list']
+    put?: never
+    /**
+     * 장소 등록
+     * @description 등록한 뒤 태그 생성(`POST /places/{id}/tags/generate`)을 누르면 태그와 임베딩이 만들어진다.
+     */
+    post: operations['V2PlacesAdminController_create']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/places/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 장소 하나 (딸린 것 전부) */
+    get: operations['V2PlacesAdminController_one']
+    put?: never
+    post?: never
+    /**
+     * 장소 지우기
+     * @description 딸린 것(태그·시설·영업시간·상세·객실·링크·임베딩)까지 지운다. 클릭·코스 기록이 가리키는 장소는 지울 수 없다 (409) — isActive=false 로 추천에서 빼라.
+     */
+    delete: operations['V2PlacesAdminController_remove']
+    options?: never
+    head?: never
+    /**
+     * 장소 고치기
+     * @description 보낸 칸만 바꾼다. verifyStatus 를 VERIFIED 로 바꾸면 verifiedAt 이 지금 시각이 된다.
+     */
+    patch: operations['V2PlacesAdminController_update']
+    trace?: never
+  }
+  '/api/v2/admin/places/{id}/stay': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * 숙소 상세 저장
+     * @description 카테고리가 STAY 인 장소만. 통째로 바꾼다 (빠진 칸은 비운다).
+     */
+    put: operations['V2PlacesAdminController_putStay']
+    post?: never
+    /** 숙소 상세 지우기 */
+    delete: operations['V2PlacesAdminController_deleteStay']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/places/{id}/attraction': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * 관광지 상세 저장
+     * @description 카테고리가 ATTRACTION·BEACH 인 장소만. 통째로 바꾼다.
+     */
+    put: operations['V2PlacesAdminController_putAttraction']
+    post?: never
+    /** 관광지 상세 지우기 */
+    delete: operations['V2PlacesAdminController_deleteAttraction']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/places/{id}/hours': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * 영업시간 저장
+     * @description 요일마다 한 줄. open·close 가 둘 다 null 이면 그날 휴무, 00:00~24:00 이면 24시간, 보내지 않은 요일은 "모름" 이다. 자정을 넘기면 close 가 open 보다 이르다 (18:00~02:00).
+     */
+    put: operations['V2PlacesAdminController_putHours']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/places/{id}/tags': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * 태그 저장 (사람이 고침)
+     * @description 보낸 태그만 남는다. source 를 비우면 MANUAL — 태그를 다시 생성해도 유지된다. 임베딩은 따로 다시 만든다.
+     */
+    put: operations['V2PlacesAdminController_putTags']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/places/{id}/facilities': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * 시설 저장
+     * @description 보낸 시설만 남는다. 확인된 값만 YES·NO 로 넣는다.
+     */
+    put: operations['V2PlacesAdminController_putFacilities']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/places/{id}/tags/generate': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * AI 로 태그 다시 생성 + 임베딩
+     * @description `v2_tags` 목록에서 LLM 이 고른다 (점수 0.3 이하 버림, 최대 10개). MANUAL 태그는 그대로 두고 LLM 태그만 바꾼다. 끝나면 임베딩을 다시 만든다. 수십 초 걸릴 수 있다.
+     */
+    post: operations['V2PlacesAdminController_generateTags']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/places/{id}/embedding': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 임베딩 다시 만들기
+     * @description 설명·태그·시설을 고친 뒤에 누른다.
+     */
+    post: operations['V2PlacesAdminController_rebuildEmbedding']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/places/embeddings/fill': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 임베딩이 없는 장소 채우기
+     * @description 지금 설정된 모델의 임베딩이 없는 장소를 limit 개(최대 100)까지 만든다. remaining 이 0 이 될 때까지 누른다.
+     */
+    post: operations['V2PlacesAdminController_fillEmbeddings']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/regions/{id}/tags': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 지역 태그 */
+    get: operations['V2RegionTagsAdminController_tags']
+    /**
+     * 지역 태그 저장
+     * @description 보낸 태그만 남는다. source 를 비우면 MANUAL.
+     */
+    put: operations['V2RegionTagsAdminController_putTags']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/test-runs': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 발화 테스트 실행 목록
+     * @description 발화 테스트 기록. `?sessionId=` 로 한 세션만, `sort=order` 로 발화 순서대로 본다.
+     */
+    get: operations['V2TestRunAdminController_list']
+    put?: never
+    /**
+     * 발화 테스트
+     * @description 카카오 사용자가 이 말을 했을 때 **어떻게 분석하고, 어떤 후보를 어떤 점수로 골라, 어떤 카드를 보내는지** 를 돌려준다. 카카오 응답과 같은 코드를 탄다.
+     *
+     *     - `parsedQuery`: 분석 결과 (의도·지역·카테고리·태그·시설·날짜·인원·되물을 것)
+     *     - `trace.search.ranked`: 후보별 점수 내역 (유사도·태그 점수·인기도·검수 전 감점·거리·확인 안 된 시설). `picked` 가 카드에 나간 곳
+     *     - `trace.search.excludedByFacility`: 사용자가 말한 시설이 없어 뺀 곳
+     *     - `response`: 카카오 사용자가 받는 응답 JSON 그대로
+     *
+     *     결과는 `v2_test_runs` 에 남고, 카카오 대화·클릭·항공권 검색·사용자 통계에는 남지 않는다. OpenAI 를 부르므로 몇 초 걸리고 요금이 든다.
+     */
+    post: operations['V2TestRunsAdminController_run']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/regions': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 지역 목록
+     * @description 나라 > 도(주) > 도시 > 구역. 장소는 지역 아래에 들어간다. 별칭(aliases)은 사용자가 부르는 다른 이름이다 (강능, gangneung). 비교할 때는 공백을 빼고 영문 소문자로 맞춘다.
+     */
+    get: operations['V2RegionAdminController_list']
+    put?: never
+    /** 지역 등록 */
+    post: operations['V2RegionAdminController_create']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/regions/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 지역 하나 */
+    get: operations['V2RegionAdminController_one']
+    put?: never
+    post?: never
+    /** 지역 지우기 */
+    delete: operations['V2RegionAdminController_remove']
+    options?: never
+    head?: never
+    /**
+     * 지역 고치기
+     * @description 보낸 칸만 바꾼다.
+     */
+    patch: operations['V2RegionAdminController_update']
+    trace?: never
+  }
+  '/api/v2/admin/categories': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 카테고리 목록
+     * @description 장소 종류. 코드는 대문자로 쓰고 한 번 정하면 바꿀 수 없다 (장소가 코드로 가리킨다).
+     */
+    get: operations['V2CategoryAdminController_list']
+    put?: never
+    /** 카테고리 등록 */
+    post: operations['V2CategoryAdminController_create']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/categories/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 카테고리 하나 */
+    get: operations['V2CategoryAdminController_one']
+    put?: never
+    post?: never
+    /** 카테고리 지우기 */
+    delete: operations['V2CategoryAdminController_remove']
+    options?: never
+    head?: never
+    /**
+     * 카테고리 고치기
+     * @description 보낸 칸만 바꾼다.
+     */
+    patch: operations['V2CategoryAdminController_update']
+    trace?: never
+  }
+  '/api/v2/admin/tag-types': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 태그 종류 목록
+     * @description 태그 묶음 (동행, 분위기, 테마 …). 코드는 한 번 정하면 바꿀 수 없다.
+     */
+    get: operations['V2TagTypeAdminController_list']
+    put?: never
+    /** 태그 종류 등록 */
+    post: operations['V2TagTypeAdminController_create']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/tag-types/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 태그 종류 하나 */
+    get: operations['V2TagTypeAdminController_one']
+    put?: never
+    post?: never
+    /** 태그 종류 지우기 */
+    delete: operations['V2TagTypeAdminController_remove']
+    options?: never
+    head?: never
+    /**
+     * 태그 종류 고치기
+     * @description 보낸 칸만 바꾼다.
+     */
+    patch: operations['V2TagTypeAdminController_update']
+    trace?: never
+  }
+  '/api/v2/admin/tags': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 태그 목록
+     * @description 느낌 태그. LLM 은 여기 있는 이름 중에서만 고른다. ⚠️ 종류가 달라도 이름이 겹치면 LLM 결과를 어느 태그로 볼지 알 수 없어서 등록을 막는다 (409).
+     */
+    get: operations['V2TagAdminController_list']
+    put?: never
+    /** 태그 등록 */
+    post: operations['V2TagAdminController_create']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/tags/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 태그 하나 */
+    get: operations['V2TagAdminController_one']
+    put?: never
+    post?: never
+    /** 태그 지우기 */
+    delete: operations['V2TagAdminController_remove']
+    options?: never
+    head?: never
+    /**
+     * 태그 고치기
+     * @description 보낸 칸만 바꾼다.
+     */
+    patch: operations['V2TagAdminController_update']
+    trace?: never
+  }
+  '/api/v2/admin/facilities': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 시설 목록
+     * @description 있음/없음으로 나뉘는 시설 (수영장, 조식, 주차 …). 장소마다의 값은 장소 API 에서 고친다.
+     */
+    get: operations['V2FacilityAdminController_list']
+    put?: never
+    /** 시설 등록 */
+    post: operations['V2FacilityAdminController_create']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/facilities/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 시설 하나 */
+    get: operations['V2FacilityAdminController_one']
+    put?: never
+    post?: never
+    /** 시설 지우기 */
+    delete: operations['V2FacilityAdminController_remove']
+    options?: never
+    head?: never
+    /**
+     * 시설 고치기
+     * @description 보낸 칸만 바꾼다.
+     */
+    patch: operations['V2FacilityAdminController_update']
+    trace?: never
+  }
+  '/api/v2/admin/place-links': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 예약 링크 목록
+     * @description 판매처별 예약(상세) 페이지 주소. **날짜·인원을 붙이지 않은 주소**를 넣는다 — 응답할 때 사용자 조건을 붙이고, 클릭할 때 애드픽 커미션 링크로 바꾼다 (DESIGN.md 13장). 장소마다 판매처 하나에 한 줄.
+     */
+    get: operations['V2PlaceLinkAdminController_list']
+    put?: never
+    /** 예약 링크 등록 */
+    post: operations['V2PlaceLinkAdminController_create']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/place-links/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 예약 링크 하나 */
+    get: operations['V2PlaceLinkAdminController_one']
+    put?: never
+    post?: never
+    /** 예약 링크 지우기 */
+    delete: operations['V2PlaceLinkAdminController_remove']
+    options?: never
+    head?: never
+    /**
+     * 예약 링크 고치기
+     * @description 보낸 칸만 바꾼다.
+     */
+    patch: operations['V2PlaceLinkAdminController_update']
+    trace?: never
+  }
+  '/api/v2/admin/room-types': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 객실 목록
+     * @description 숙소의 객실 종류. 숙소 상세(PUT /places/{id}/stay)가 먼저 있어야 한다. 가격은 참고가다.
+     */
+    get: operations['V2RoomTypeAdminController_list']
+    put?: never
+    /** 객실 등록 */
+    post: operations['V2RoomTypeAdminController_create']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/room-types/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 객실 하나 */
+    get: operations['V2RoomTypeAdminController_one']
+    put?: never
+    post?: never
+    /** 객실 지우기 */
+    delete: operations['V2RoomTypeAdminController_remove']
+    options?: never
+    head?: never
+    /**
+     * 객실 고치기
+     * @description 보낸 칸만 바꾼다.
+     */
+    patch: operations['V2RoomTypeAdminController_update']
+    trace?: never
+  }
+  '/api/v2/admin/flight-cities': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 항공권 도시 목록
+     * @description 항공권 출발·도착 도시 (IATA 도시 코드). 공항이 여럿이면 `providerCodes.defaultAirport` 로 대표 공항을 정한다 (서울 → ICN). 없으면 코드순 첫 공항을 쓴다.
+     */
+    get: operations['V2FlightCityAdminController_list']
+    put?: never
+    /** 항공권 도시 등록 */
+    post: operations['V2FlightCityAdminController_create']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/flight-cities/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 항공권 도시 하나 */
+    get: operations['V2FlightCityAdminController_one']
+    put?: never
+    post?: never
+    /** 항공권 도시 지우기 */
+    delete: operations['V2FlightCityAdminController_remove']
+    options?: never
+    head?: never
+    /**
+     * 항공권 도시 고치기
+     * @description 보낸 칸만 바꾼다.
+     */
+    patch: operations['V2FlightCityAdminController_update']
+    trace?: never
+  }
+  '/api/v2/admin/flight-airports': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 공항 목록
+     * @description 공항 (IATA 공항 코드). "인천"처럼 공항을 말하면 그 공항으로 검색한다.
+     */
+    get: operations['V2FlightAirportAdminController_list']
+    put?: never
+    /** 공항 등록 */
+    post: operations['V2FlightAirportAdminController_create']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/flight-airports/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 공항 하나 */
+    get: operations['V2FlightAirportAdminController_one']
+    put?: never
+    post?: never
+    /** 공항 지우기 */
+    delete: operations['V2FlightAirportAdminController_remove']
+    options?: never
+    head?: never
+    /**
+     * 공항 고치기
+     * @description 보낸 칸만 바꾼다.
+     */
+    patch: operations['V2FlightAirportAdminController_update']
+    trace?: never
+  }
+  '/api/v2/admin/flight-batch-routes': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 배치 노선 목록
+     * @description 매일 새벽 가격을 모을 인기 노선. 배치는 아직 없다 (DESIGN.md 14장 6단계) — 목록만 관리한다.
+     */
+    get: operations['V2FlightBatchRouteAdminController_list']
+    put?: never
+    /** 배치 노선 등록 */
+    post: operations['V2FlightBatchRouteAdminController_create']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/flight-batch-routes/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 배치 노선 하나 */
+    get: operations['V2FlightBatchRouteAdminController_one']
+    put?: never
+    post?: never
+    /** 배치 노선 지우기 */
+    delete: operations['V2FlightBatchRouteAdminController_remove']
+    options?: never
+    head?: never
+    /**
+     * 배치 노선 고치기
+     * @description 보낸 칸만 바꾼다.
+     */
+    patch: operations['V2FlightBatchRouteAdminController_update']
+    trace?: never
+  }
+  '/api/v2/admin/flight-prices/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 항공권 가격 하나 */
+    get: operations['V2FlightPriceAdminController_one']
+    put?: never
+    post?: never
+    /** 항공권 가격 지우기 */
+    delete: operations['V2FlightPriceAdminController_remove']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/flight-prices': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 항공권 가격 목록
+     * @description 가격 API 가 모은 1인 예상 최저가. 사람이 넣지 않는다 — 잘못된 가격은 지운다.
+     */
+    get: operations['V2FlightPriceAdminController_list']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/flight-searches/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 항공권 검색 기록 하나 */
+    get: operations['V2FlightSearchAdminController_one']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/flight-searches': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 항공권 검색 기록 목록
+     * @description 사용자가 물은 항공권 조건과 보여준 가격.
+     */
+    get: operations['V2FlightSearchAdminController_list']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/outbound-links/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 링크 기록 하나 */
+    get: operations['V2OutboundLinkAdminController_one']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/outbound-links': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 링크 기록 목록
+     * @description 응답에 넣은 링크 한 줄 = 1행. 노출과 클릭이 같은 행이다 (clickCount > 0 이면 눌렸다).
+     */
+    get: operations['V2OutboundLinkAdminController_list']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/affiliate-links/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 커미션 링크 캐시 하나 */
+    get: operations['V2AffiliateLinkAdminController_one']
+    put?: never
+    post?: never
+    /** 커미션 링크 캐시 지우기 */
+    delete: operations['V2AffiliateLinkAdminController_remove']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/affiliate-links': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 커미션 링크 캐시 목록
+     * @description 애드픽이 바꿔 준 커미션 링크 캐시. 지우면 다음 클릭 때 다시 변환한다 (분당 60회 한도를 쓴다).
+     */
+    get: operations['V2AffiliateLinkAdminController_list']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/place-fill-logs': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * AI 보충 기록 목록
+     * @description AI 검색으로 장소를 보충한 기록 (DESIGN.md 11장). 보충 기능은 아직 없다 — 목록만 본다.
+     */
+    get: operations['V2PlaceFillLogAdminController_list']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/chat-sessions/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 대화 하나 */
+    get: operations['V2ChatSessionAdminController_one']
+    put?: never
+    post?: never
+    /** 대화 지우기 */
+    delete: operations['V2ChatSessionAdminController_remove']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/chat-sessions': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 대화 목록
+     * @description 카카오 대화 묶음. 같은 사람의 마지막 메시지에서 V2_SESSION_IDLE_MINUTES 가 지나면 새 대화다. 메시지는 /chat-messages?sessionId= 로 본다. 지우면 메시지도 같이 지워진다.
+     */
+    get: operations['V2ChatSessionAdminController_list']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/chat-messages/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 대화 메시지 하나 */
+    get: operations['V2ChatMessageAdminController_one']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/chat-messages': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 대화 메시지 목록
+     * @description 사용자 발화(USER)와 봇 응답(ASSISTANT). 분석 결과는 USER 에, 추천한 장소는 ASSISTANT 에 있다.
+     */
+    get: operations['V2ChatMessageAdminController_list']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/courses/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 코스 하나 */
+    get: operations['V2CourseAdminController_one']
+    put?: never
+    post?: never
+    /** 코스 지우기 */
+    delete: operations['V2CourseAdminController_remove']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/courses': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 코스 목록
+     * @description 저장된 코스. 코스 구성은 아직 없다 (DESIGN.md 14장 4단계). 방문 순서는 /course-items?courseId= 로 본다.
+     */
+    get: operations['V2CourseAdminController_list']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/course-items/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 코스 방문 순서 하나 */
+    get: operations['V2CourseItemAdminController_one']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/course-items': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 코스 방문 순서 목록
+     * @description 코스의 장소와 순서.
+     */
+    get: operations['V2CourseItemAdminController_list']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/test-sessions': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 발화 테스트 세션 목록
+     * @description 발화 테스트 묶음. 같은 세션의 앞 발화가 다음 발화의 "이전 대화" 가 된다 ("거기 근처 맛집" 시험). 발화는 `POST /test-runs` 로 넣는다 — sessionId 를 비우면 새 세션이 생긴다.
+     */
+    get: operations['V2TestSessionAdminController_list']
+    put?: never
+    /** 발화 테스트 세션 등록 */
+    post: operations['V2TestSessionAdminController_create']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/test-sessions/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 발화 테스트 세션 하나 */
+    get: operations['V2TestSessionAdminController_one']
+    put?: never
+    post?: never
+    /** 발화 테스트 세션 지우기 */
+    delete: operations['V2TestSessionAdminController_remove']
+    options?: never
+    head?: never
+    /**
+     * 발화 테스트 세션 고치기
+     * @description 보낸 칸만 바꾼다.
+     */
+    patch: operations['V2TestSessionAdminController_update']
+    trace?: never
+  }
+  '/api/v2/admin/test-runs/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 발화 테스트 실행 하나 */
+    get: operations['V2TestRunAdminController_one']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
 }
 export type webhooks = Record<string, never>
 export interface components {
@@ -1324,7 +2445,7 @@ export interface components {
       /** @description 기간 안에 처음 본 사람 수 */
       newUsers: number
       /**
-       * @description 응답 종류별 발화 수. 키: search · fix_dates · route_problem · more · ask_place · ask_city · usage_guide · not_understood (0 인 키는 빠진다)
+       * @description 응답 종류별 발화 수. 키: search · fix_dates · route_problem · more · ask_place · ask_city · usage_guide · ask_domain · not_understood (0 인 키는 빠진다)
        * @example {
        *       "search": 120,
        *       "not_understood": 14,
@@ -1442,6 +2563,7 @@ export interface components {
         | 'ask_place'
         | 'ask_city'
         | 'usage_guide'
+        | 'ask_domain'
         | 'not_understood'
       /**
        * @description 알아들은 지역의 slug
@@ -1502,6 +2624,7 @@ export interface components {
         | 'ask_place'
         | 'ask_city'
         | 'usage_guide'
+        | 'ask_domain'
         | 'not_understood'
       /**
        * @description 알아들은 지역의 slug
@@ -1576,6 +2699,7 @@ export interface components {
         | 'ask_place'
         | 'ask_city'
         | 'usage_guide'
+        | 'ask_domain'
         | 'not_understood'
       count: number
       users: number
@@ -1832,6 +2956,1671 @@ export interface components {
       expiresIn: number
       /** @description role 이 user 면 관리 API 는 403 이다 */
       account: components['schemas']['AccountDto']
+    }
+    V2PlaceDto: {
+      /** @description 장소 id */
+      id: number
+      /**
+       * @description 지역 id
+       * @example 3
+       */
+      regionId: number
+      /**
+       * @description 카테고리 코드
+       * @example STAY
+       */
+      category: string
+      /**
+       * @description 이름
+       * @example 파도호텔
+       */
+      name: string
+      /** @description 현지어 이름 */
+      nameLocal: string | null
+      /**
+       * @description 설명. 임베딩 문장에 들어간다
+       * @example 강릉 바다 앞 4성급 호텔. 오션뷰 객실과 수영장이 있다
+       */
+      description: string | null
+      /** @description 주소 */
+      address: string | null
+      /**
+       * @description 위도
+       * @example 37.7951
+       */
+      lat: number
+      /**
+       * @description 경도
+       * @example 128.9183
+       */
+      lng: number
+      /**
+       * @description 1(저렴)~4(고가). 그 지역 물가 기준
+       * @example 3
+       */
+      priceLevel: number | null
+      /**
+       * @description 머무는 시간(분)
+       * @example 60
+       */
+      stayMinutes: number | null
+      /** @description 실내인가 (비 오는 날) */
+      indoor: boolean | null
+      /**
+       * @description 인기도 0~1
+       * @example 0.5
+       */
+      popularity: number
+      /**
+       * @description 화면 표시용 (대표메뉴, imageUrl, breakTime 등)
+       * @example {
+       *       "imageUrl": "https://img.example.com/padohotel.jpg"
+       *     }
+       */
+      details: {
+        [key: string]: unknown
+      } | null
+      /** @description 데이터 출처 (manual, tourapi …) */
+      source: string | null
+      /** @description 출처의 고유 id. 출처와 합쳐 유일하다 */
+      sourceId: string | null
+      /** @description 추천에 쓸지. 폐업하면 false (지우지 않는다) */
+      isActive: boolean
+      /**
+       * @description VERIFIED 사람이 확인 · AUTO 자동 등록 (점수 ×0.9, "방문 전 확인") · REJECTED 추천 제외
+       * @example VERIFIED
+       * @enum {string}
+       */
+      verifyStatus: 'VERIFIED' | 'AUTO' | 'REJECTED'
+      /**
+       * Format: date-time
+       * @description VERIFIED 로 바꾼 시각
+       */
+      verifiedAt: string | null
+      /**
+       * Format: date-time
+       * @description 만든 시각 (UTC)
+       */
+      createdAt: string
+      /**
+       * Format: date-time
+       * @description 마지막으로 고친 시각 (UTC)
+       */
+      updatedAt: string
+    }
+    V2PlaceListDto: {
+      items: components['schemas']['V2PlaceDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    V2StayDetailDto: {
+      /**
+       * @description 숙소 종류
+       * @example HOTEL
+       * @enum {string}
+       */
+      stayType: 'HOTEL' | 'RESORT' | 'PENSION' | 'GUESTHOUSE' | 'HANOK'
+      /**
+       * @description 성급 1~5
+       * @example 4
+       */
+      starRating: number | null
+      /**
+       * @description 체크인 시각
+       * @example 15:00
+       */
+      checkinTime: string | null
+      /**
+       * @description 체크아웃 시각
+       * @example 11:00
+       */
+      checkoutTime: string | null
+      /**
+       * @description 최저가(원). 표시용 참고값
+       * @example 120000
+       */
+      minPrice: number | null
+    }
+    V2AttractionDetailDto: {
+      /**
+       * @description 관광지 종류
+       * @example NATURE
+       * @enum {string}
+       */
+      attractionType: 'NATURE' | 'HISTORY' | 'MUSEUM' | 'THEMEPARK' | 'VIEWPOINT' | 'ETC'
+      /**
+       * @description 입장료(원). 무료면 0
+       * @example 0
+       */
+      admissionFee: number | null
+      /** @description 예약이 필요한가 */
+      needBooking: boolean | null
+      /** @description 가기 좋은 때 (일출, 오후 …) */
+      bestTime: string | null
+      /** @description 공식 홈페이지 */
+      officialUrl: string | null
+    }
+    V2PlaceHourDto: {
+      /**
+       * @description 요일. 0=일 … 6=토
+       * @example 1
+       */
+      dayOfWeek: number
+      /**
+       * @description 여는 시각 HH:MM. 둘 다 null 이면 그날 휴무
+       * @example 09:00
+       */
+      open: string | null
+      /**
+       * @description 닫는 시각 HH:MM. 24시간이면 00:00~24:00
+       * @example 21:00
+       */
+      close: string | null
+    }
+    V2PlaceTagDto: {
+      /**
+       * @description 태그 id
+       * @example 1
+       */
+      tagId: number
+      /**
+       * @description 태그 종류
+       * @example COMPANION
+       */
+      type: string
+      /**
+       * @description 태그 이름
+       * @example 연인
+       */
+      name: string
+      /**
+       * @description 0.3 초과 ~ 1
+       * @example 0.9
+       */
+      score: number
+      /**
+       * @description MANUAL 은 다시 생성해도 유지된다
+       * @enum {string}
+       */
+      source: 'LLM' | 'MANUAL' | 'API'
+      /**
+       * Format: date-time
+       * @description 마지막으로 고친 시각 (UTC)
+       */
+      updatedAt: string
+    }
+    V2PlaceFacilityDto: {
+      /**
+       * @description 시설 id
+       * @example 1
+       */
+      facilityId: number
+      /**
+       * @description 시설 이름
+       * @example 수영장
+       */
+      name: string
+      /** @enum {string} */
+      status: 'YES' | 'NO' | 'UNKNOWN'
+      /** @enum {string} */
+      source: 'MANUAL' | 'API'
+      /** Format: date-time */
+      updatedAt: string
+    }
+    V2PlaceLinkDto: {
+      /** @description 자동 증가 id */
+      id: number
+      /**
+       * @description 장소 id
+       * @example 101
+       */
+      placeId: number
+      /**
+       * @description 판매처 (trip 등). 애드픽을 거쳐도 날짜·인원이 유지되는 판매처만 넣는다
+       * @example trip
+       */
+      merchant: string
+      /**
+       * @description 상세 페이지 주소 (날짜·인원 없이)
+       * @example https://kr.trip.com/hotels/detail/?hotelId=123456
+       */
+      url: string
+      /**
+       * @description 응답에 쓸지
+       * @example true
+       */
+      isActive: boolean
+      /**
+       * Format: date-time
+       * @description 열어서 확인한 시각
+       */
+      checkedAt: string | null
+      /**
+       * Format: date-time
+       * @description 만든 시각 (UTC)
+       */
+      createdAt: string
+      /**
+       * Format: date-time
+       * @description 마지막으로 고친 시각 (UTC)
+       */
+      updatedAt: string
+    }
+    V2PlaceEmbeddingDto: {
+      /** @example text-embedding-3-small */
+      model: string
+      /** @description 임베딩을 만든 문장 */
+      sourceTxt: string
+      /** Format: date-time */
+      createdAt: string
+      /** @description 장소·태그·시설이 임베딩보다 나중에 바뀌었다 — 다시 만들어야 한다 */
+      stale: boolean
+    }
+    V2PlaceDetailDto: {
+      place: components['schemas']['V2PlaceDto']
+      stay: components['schemas']['V2StayDetailDto'] | null
+      attraction: components['schemas']['V2AttractionDetailDto'] | null
+      hours: components['schemas']['V2PlaceHourDto'][]
+      tags: components['schemas']['V2PlaceTagDto'][]
+      facilities: components['schemas']['V2PlaceFacilityDto'][]
+      links: components['schemas']['V2PlaceLinkDto'][]
+      /** @description 객실 종류 수 (`/room-types?placeId=`) */
+      roomCount: number
+      /** @description 지금 설정된 모델의 임베딩 */
+      embedding: components['schemas']['V2PlaceEmbeddingDto'] | null
+    }
+    V2PlaceCreateBody: {
+      /**
+       * @description 지역 id
+       * @example 3
+       */
+      regionId: number
+      /**
+       * @description 카테고리 코드
+       * @example STAY
+       */
+      category: string
+      /**
+       * @description 이름
+       * @example 파도호텔
+       */
+      name: string
+      /** @description 현지어 이름 */
+      nameLocal?: string | null
+      /**
+       * @description 설명. 임베딩 문장에 들어간다
+       * @example 강릉 바다 앞 4성급 호텔. 오션뷰 객실과 수영장이 있다
+       */
+      description?: string | null
+      /** @description 주소 */
+      address?: string | null
+      /**
+       * @description 위도
+       * @example 37.7951
+       */
+      lat: number
+      /**
+       * @description 경도
+       * @example 128.9183
+       */
+      lng: number
+      /**
+       * @description 1(저렴)~4(고가). 그 지역 물가 기준
+       * @example 3
+       */
+      priceLevel?: number | null
+      /**
+       * @description 머무는 시간(분)
+       * @example 60
+       */
+      stayMinutes?: number | null
+      /** @description 실내인가 (비 오는 날) */
+      indoor?: boolean | null
+      /**
+       * @description 인기도 0~1
+       * @example 0.5
+       */
+      popularity?: number
+      /**
+       * @description 화면 표시용 (대표메뉴, imageUrl, breakTime 등)
+       * @example {
+       *       "imageUrl": "https://img.example.com/padohotel.jpg"
+       *     }
+       */
+      details?: {
+        [key: string]: unknown
+      } | null
+      /** @description 데이터 출처 (manual, tourapi …) */
+      source?: string | null
+      /** @description 출처의 고유 id. 출처와 합쳐 유일하다 */
+      sourceId?: string | null
+      /** @description 추천에 쓸지. 폐업하면 false (지우지 않는다) */
+      isActive?: boolean
+      /**
+       * @description VERIFIED 사람이 확인 · AUTO 자동 등록 (점수 ×0.9, "방문 전 확인") · REJECTED 추천 제외
+       * @example VERIFIED
+       * @enum {string}
+       */
+      verifyStatus?: 'VERIFIED' | 'AUTO' | 'REJECTED'
+    }
+    V2PlaceUpdateBody: {
+      /**
+       * @description 지역 id
+       * @example 3
+       */
+      regionId?: number
+      /**
+       * @description 카테고리 코드
+       * @example STAY
+       */
+      category?: string
+      /**
+       * @description 이름
+       * @example 파도호텔
+       */
+      name?: string
+      /** @description 현지어 이름 */
+      nameLocal?: string | null
+      /**
+       * @description 설명. 임베딩 문장에 들어간다
+       * @example 강릉 바다 앞 4성급 호텔. 오션뷰 객실과 수영장이 있다
+       */
+      description?: string | null
+      /** @description 주소 */
+      address?: string | null
+      /**
+       * @description 위도
+       * @example 37.7951
+       */
+      lat?: number
+      /**
+       * @description 경도
+       * @example 128.9183
+       */
+      lng?: number
+      /**
+       * @description 1(저렴)~4(고가). 그 지역 물가 기준
+       * @example 3
+       */
+      priceLevel?: number | null
+      /**
+       * @description 머무는 시간(분)
+       * @example 60
+       */
+      stayMinutes?: number | null
+      /** @description 실내인가 (비 오는 날) */
+      indoor?: boolean | null
+      /**
+       * @description 인기도 0~1
+       * @example 0.5
+       */
+      popularity?: number
+      /**
+       * @description 화면 표시용 (대표메뉴, imageUrl, breakTime 등)
+       * @example {
+       *       "imageUrl": "https://img.example.com/padohotel.jpg"
+       *     }
+       */
+      details?: {
+        [key: string]: unknown
+      } | null
+      /** @description 데이터 출처 (manual, tourapi …) */
+      source?: string | null
+      /** @description 출처의 고유 id. 출처와 합쳐 유일하다 */
+      sourceId?: string | null
+      /** @description 추천에 쓸지. 폐업하면 false (지우지 않는다) */
+      isActive?: boolean
+      /**
+       * @description VERIFIED 사람이 확인 · AUTO 자동 등록 (점수 ×0.9, "방문 전 확인") · REJECTED 추천 제외
+       * @example VERIFIED
+       * @enum {string}
+       */
+      verifyStatus?: 'VERIFIED' | 'AUTO' | 'REJECTED'
+    }
+    V2StayDetailBody: {
+      /**
+       * @description 숙소 종류
+       * @example HOTEL
+       * @enum {string}
+       */
+      stayType: 'HOTEL' | 'RESORT' | 'PENSION' | 'GUESTHOUSE' | 'HANOK'
+      /**
+       * @description 성급 1~5
+       * @example 4
+       */
+      starRating?: number | null
+      /**
+       * @description 체크인 시각
+       * @example 15:00
+       */
+      checkinTime?: string | null
+      /**
+       * @description 체크아웃 시각
+       * @example 11:00
+       */
+      checkoutTime?: string | null
+      /**
+       * @description 최저가(원). 표시용 참고값
+       * @example 120000
+       */
+      minPrice?: number | null
+    }
+    V2AttractionDetailBody: {
+      /**
+       * @description 관광지 종류
+       * @example NATURE
+       * @enum {string}
+       */
+      attractionType: 'NATURE' | 'HISTORY' | 'MUSEUM' | 'THEMEPARK' | 'VIEWPOINT' | 'ETC'
+      /**
+       * @description 입장료(원). 무료면 0
+       * @example 0
+       */
+      admissionFee?: number | null
+      /** @description 예약이 필요한가 */
+      needBooking?: boolean | null
+      /** @description 가기 좋은 때 (일출, 오후 …) */
+      bestTime?: string | null
+      /** @description 공식 홈페이지 */
+      officialUrl?: string | null
+    }
+    V2PlaceHoursBody: {
+      /** @description 요일마다 한 줄. 보낸 요일만 남는다 — 빠진 요일은 "모름" 이다. 브레이크타임은 장소 details.breakTime 에. */
+      hours: components['schemas']['V2PlaceHourDto'][]
+    }
+    V2PlaceTagInput: {
+      /**
+       * @description 태그 id
+       * @example 1
+       */
+      tagId: number
+      /**
+       * @description 0.3 초과 ~ 1 (0.9~1 가장 먼저 추천, 0.7~0.8 잘 어울림, 0.4~0.6 무난)
+       * @example 0.9
+       */
+      score: number
+      /**
+       * @description 기본 MANUAL
+       * @enum {string}
+       */
+      source?: 'LLM' | 'MANUAL' | 'API'
+    }
+    V2PlaceTagsBody: {
+      /** @description 태그 전체. 보낸 것만 남는다 */
+      tags: components['schemas']['V2PlaceTagInput'][]
+    }
+    V2PlaceFacilityInput: {
+      /**
+       * @description 시설 id
+       * @example 1
+       */
+      facilityId: number
+      /**
+       * @description 확인된 값만 YES·NO. 추측은 넣지 않는다
+       * @enum {string}
+       */
+      status: 'YES' | 'NO' | 'UNKNOWN'
+    }
+    V2PlaceFacilitiesBody: {
+      /** @description 시설 전체. 보낸 것만 남는다 */
+      facilities: components['schemas']['V2PlaceFacilityInput'][]
+    }
+    V2GeneratedTagsDto: {
+      /** @description 생성 후 장소의 태그 전체 (MANUAL 포함) */
+      tags: components['schemas']['V2PlaceTagDto'][]
+      /** @description 다시 만든 임베딩. 실패하면 null */
+      embedding: components['schemas']['V2PlaceEmbeddingDto'] | null
+      /** @description 임베딩을 못 만든 이유 */
+      embeddingError: string | null
+    }
+    V2EmbeddingFailDto: {
+      /** @description 장소 id */
+      id: number
+      /** @description 실패 이유 */
+      error: string
+    }
+    V2EmbeddingFillDto: {
+      /** @description 만든 장소 id */
+      done: number[]
+      /** @description 실패한 장소와 이유 */
+      failed: components['schemas']['V2EmbeddingFailDto'][]
+      /** @description 아직 임베딩이 없는 장소 수 (이번 호출 뒤) */
+      remaining: number
+    }
+    V2RegionTagDto: {
+      tagId: number
+      type: string
+      name: string
+      score: number
+      /** @enum {string} */
+      source: 'LLM' | 'MANUAL' | 'API'
+      /** Format: date-time */
+      updatedAt: string
+    }
+    V2RegionTagsDto: {
+      tags: components['schemas']['V2RegionTagDto'][]
+    }
+    V2TestRunBody: {
+      /**
+       * @description 사용자가 할 말 (최대 1000자). 봇 멘션은 빼고 쓴다
+       * @example 강릉 바다 보이는 카페 추천해줘
+       */
+      utterance: string
+      /**
+       * @description 이어서 할 세션. 비우면 새 세션을 만든다. 같은 세션의 앞 발화가 이전 대화가 된다
+       * @example null
+       */
+      sessionId?: number | null
+      /** @description 새 세션 이름 (sessionId 를 비웠을 때만). 비우면 발화 */
+      title?: string | null
+    }
+    V2TestRunDto: {
+      /** @description 실행 id */
+      id: number
+      /** @description 세션 id */
+      sessionId: number
+      /** @description 넣은 발화 */
+      utterance: string
+      /** @description 분석한 의도. 분석 실패면 null */
+      intent: string | null
+      /** @description 분석 결과 전체 (지역·카테고리·태그·시설·날짜·되물을 것) */
+      parsedQuery: {
+        [key: string]: unknown
+      } | null
+      /** @description 봇이 한 말 (다음 발화의 이전 대화) */
+      replyText: string
+      /** @description 추천한 장소 id (카드 순서) */
+      placeIds: number[] | null
+      /** @description 추천 과정. stage(어디서 끝났나) · region · center · search(후보 수, 시설로 뺀 곳, 원한 태그, 후보별 점수 내역 ranked) · flight · links(카드에 건 주소) */
+      trace: {
+        [key: string]: unknown
+      } | null
+      /** @description 카카오 사용자가 받는 응답 JSON 그대로 (링크만 /v2/r 대신 원래 주소) */
+      response: {
+        [key: string]: unknown
+      }
+      /** @description 분석(LLM) 시간 */
+      analyzeMs: number | null
+      /** @description 검색·카드 시간 */
+      searchMs: number | null
+      /** @description 전체 시간 */
+      totalMs: number
+      /** @description 분석 실패 이유 */
+      error: string | null
+      /** @description 실행한 관리자 */
+      createdBy: string | null
+      /**
+       * Format: date-time
+       * @description 만든 시각 (UTC)
+       */
+      createdAt: string
+    }
+    V2RegionCreateBody: {
+      /**
+       * @description 상위 지역 id. 나라면 null
+       * @example 1
+       */
+      parentId?: number | null
+      /**
+       * @description 단계
+       * @example CITY
+       * @enum {string}
+       */
+      level: 'COUNTRY' | 'STATE' | 'CITY' | 'DISTRICT'
+      /**
+       * @description 표준 이름
+       * @example 강릉
+       */
+      name: string
+      /**
+       * @description 다른 이름들
+       * @example [
+       *       "강능",
+       *       "gangneung"
+       *     ]
+       */
+      aliases?: string[] | null
+      /**
+       * @description ISO 3166-1 alpha-2
+       * @example KR
+       */
+      countryCode: string
+      /**
+       * @description 영업시간 판단 기준 시간대 (IANA)
+       * @example Asia/Seoul
+       */
+      timezone?: string | null
+      /**
+       * @description 통화 (ISO 4217)
+       * @example KRW
+       */
+      currency?: string | null
+    }
+    V2RegionDto: {
+      /** @description 자동 증가 id */
+      id: number
+      /**
+       * @description 상위 지역 id. 나라면 null
+       * @example 1
+       */
+      parentId: number | null
+      /**
+       * @description 단계
+       * @example CITY
+       * @enum {string}
+       */
+      level: 'COUNTRY' | 'STATE' | 'CITY' | 'DISTRICT'
+      /**
+       * @description 표준 이름
+       * @example 강릉
+       */
+      name: string
+      /**
+       * @description 다른 이름들
+       * @example [
+       *       "강능",
+       *       "gangneung"
+       *     ]
+       */
+      aliases: string[] | null
+      /**
+       * @description ISO 3166-1 alpha-2
+       * @example KR
+       */
+      countryCode: string
+      /**
+       * @description 영업시간 판단 기준 시간대 (IANA)
+       * @example Asia/Seoul
+       */
+      timezone: string | null
+      /**
+       * @description 통화 (ISO 4217)
+       * @example KRW
+       */
+      currency: string | null
+      /**
+       * Format: date-time
+       * @description 만든 시각 (UTC)
+       */
+      createdAt: string
+    }
+    V2RegionUpdateBody: {
+      /**
+       * @description 상위 지역 id. 나라면 null
+       * @example 1
+       */
+      parentId?: number | null
+      /**
+       * @description 단계
+       * @example CITY
+       * @enum {string}
+       */
+      level?: 'COUNTRY' | 'STATE' | 'CITY' | 'DISTRICT'
+      /**
+       * @description 표준 이름
+       * @example 강릉
+       */
+      name?: string
+      /**
+       * @description 다른 이름들
+       * @example [
+       *       "강능",
+       *       "gangneung"
+       *     ]
+       */
+      aliases?: string[] | null
+      /**
+       * @description ISO 3166-1 alpha-2
+       * @example KR
+       */
+      countryCode?: string
+      /**
+       * @description 영업시간 판단 기준 시간대 (IANA)
+       * @example Asia/Seoul
+       */
+      timezone?: string | null
+      /**
+       * @description 통화 (ISO 4217)
+       * @example KRW
+       */
+      currency?: string | null
+    }
+    V2RegionListDto: {
+      items: components['schemas']['V2RegionDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    V2CategoryCreateBody: {
+      /**
+       * @description 코드 (대문자)
+       * @example BAKERY
+       */
+      code: string
+      /**
+       * @description 이름
+       * @example 빵집
+       */
+      name: string
+      /**
+       * @description 보여줄 순서
+       * @example 7
+       */
+      sortOrder?: number
+    }
+    V2CategoryDto: {
+      /**
+       * @description 코드 (대문자)
+       * @example BAKERY
+       */
+      code: string
+      /**
+       * @description 이름
+       * @example 빵집
+       */
+      name: string
+      /**
+       * @description 보여줄 순서
+       * @example 7
+       */
+      sortOrder: number
+    }
+    V2CategoryUpdateBody: {
+      /**
+       * @description 이름
+       * @example 빵집
+       */
+      name?: string
+      /**
+       * @description 보여줄 순서
+       * @example 7
+       */
+      sortOrder?: number
+    }
+    V2CategoryListDto: {
+      items: components['schemas']['V2CategoryDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    V2TagTypeCreateBody: {
+      /**
+       * @description 코드 (대문자)
+       * @example MOOD
+       */
+      code: string
+      /**
+       * @description 이름
+       * @example 분위기
+       */
+      name: string
+    }
+    V2TagTypeDto: {
+      /**
+       * @description 코드 (대문자)
+       * @example MOOD
+       */
+      code: string
+      /**
+       * @description 이름
+       * @example 분위기
+       */
+      name: string
+    }
+    V2TagTypeUpdateBody: {
+      /**
+       * @description 이름
+       * @example 분위기
+       */
+      name?: string
+    }
+    V2TagTypeListDto: {
+      items: components['schemas']['V2TagTypeDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    V2TagCreateBody: {
+      /**
+       * @description 태그 종류 코드
+       * @example MOOD
+       */
+      type: string
+      /**
+       * @description 이름
+       * @example 로맨틱
+       */
+      name: string
+    }
+    V2TagDto: {
+      /** @description 자동 증가 id */
+      id: number
+      /**
+       * @description 태그 종류 코드
+       * @example MOOD
+       */
+      type: string
+      /**
+       * @description 이름
+       * @example 로맨틱
+       */
+      name: string
+    }
+    V2TagUpdateBody: {
+      /**
+       * @description 태그 종류 코드
+       * @example MOOD
+       */
+      type?: string
+      /**
+       * @description 이름
+       * @example 로맨틱
+       */
+      name?: string
+    }
+    V2TagListDto: {
+      items: components['schemas']['V2TagDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    V2FacilityCreateBody: {
+      /**
+       * @description 이름
+       * @example 수영장
+       */
+      name: string
+    }
+    V2FacilityDto: {
+      /** @description 자동 증가 id */
+      id: number
+      /**
+       * @description 이름
+       * @example 수영장
+       */
+      name: string
+    }
+    V2FacilityUpdateBody: {
+      /**
+       * @description 이름
+       * @example 수영장
+       */
+      name?: string
+    }
+    V2FacilityListDto: {
+      items: components['schemas']['V2FacilityDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    V2PlaceLinkCreateBody: {
+      /**
+       * @description 장소 id
+       * @example 101
+       */
+      placeId: number
+      /**
+       * @description 판매처 (trip 등). 애드픽을 거쳐도 날짜·인원이 유지되는 판매처만 넣는다
+       * @example trip
+       */
+      merchant: string
+      /**
+       * @description 상세 페이지 주소 (날짜·인원 없이)
+       * @example https://kr.trip.com/hotels/detail/?hotelId=123456
+       */
+      url: string
+      /**
+       * @description 응답에 쓸지
+       * @example true
+       */
+      isActive?: boolean
+      /**
+       * Format: date-time
+       * @description 열어서 확인한 시각
+       */
+      checkedAt?: string | null
+    }
+    V2PlaceLinkUpdateBody: {
+      /**
+       * @description 판매처 (trip 등). 애드픽을 거쳐도 날짜·인원이 유지되는 판매처만 넣는다
+       * @example trip
+       */
+      merchant?: string
+      /**
+       * @description 상세 페이지 주소 (날짜·인원 없이)
+       * @example https://kr.trip.com/hotels/detail/?hotelId=123456
+       */
+      url?: string
+      /**
+       * @description 응답에 쓸지
+       * @example true
+       */
+      isActive?: boolean
+      /**
+       * Format: date-time
+       * @description 열어서 확인한 시각
+       */
+      checkedAt?: string | null
+    }
+    V2PlaceLinkListDto: {
+      items: components['schemas']['V2PlaceLinkDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    V2RoomTypeCreateBody: {
+      /**
+       * @description 숙소 장소 id
+       * @example 101
+       */
+      placeId: number
+      /**
+       * @description 이름
+       * @example 디럭스 오션뷰
+       */
+      name: string
+      /**
+       * @description 최대 인원
+       * @example 2
+       */
+      maxGuests?: number | null
+      /**
+       * @description 침대
+       * @example 킹
+       */
+      bedType?: string | null
+      /**
+       * @description 전망
+       * @example 오션뷰
+       */
+      viewType?: string | null
+      /**
+       * @description 1박 참고가 (원)
+       * @example 180000
+       */
+      basePrice?: number | null
+    }
+    V2RoomTypeDto: {
+      /** @description 자동 증가 id */
+      id: number
+      /**
+       * @description 숙소 장소 id
+       * @example 101
+       */
+      placeId: number
+      /**
+       * @description 이름
+       * @example 디럭스 오션뷰
+       */
+      name: string
+      /**
+       * @description 최대 인원
+       * @example 2
+       */
+      maxGuests: number | null
+      /**
+       * @description 침대
+       * @example 킹
+       */
+      bedType: string | null
+      /**
+       * @description 전망
+       * @example 오션뷰
+       */
+      viewType: string | null
+      /**
+       * @description 1박 참고가 (원)
+       * @example 180000
+       */
+      basePrice: number | null
+    }
+    V2RoomTypeUpdateBody: {
+      /**
+       * @description 이름
+       * @example 디럭스 오션뷰
+       */
+      name?: string
+      /**
+       * @description 최대 인원
+       * @example 2
+       */
+      maxGuests?: number | null
+      /**
+       * @description 침대
+       * @example 킹
+       */
+      bedType?: string | null
+      /**
+       * @description 전망
+       * @example 오션뷰
+       */
+      viewType?: string | null
+      /**
+       * @description 1박 참고가 (원)
+       * @example 180000
+       */
+      basePrice?: number | null
+    }
+    V2RoomTypeListDto: {
+      items: components['schemas']['V2RoomTypeDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    V2FlightCityCreateBody: {
+      /**
+       * @description IATA 도시 코드
+       * @example SEL
+       */
+      code: string
+      /**
+       * @description 이름
+       * @example 서울
+       */
+      name: string
+      /**
+       * @description 다른 이름들
+       * @example [
+       *       "seoul"
+       *     ]
+       */
+      aliases?: string[] | null
+      /** @description 연결된 v2 지역 id */
+      regionId?: number | null
+      /**
+       * @description 판매처별 코드와 대표 공항
+       * @example {
+       *       "defaultAirport": "ICN"
+       *     }
+       */
+      providerCodes?: {
+        [key: string]: unknown
+      } | null
+    }
+    V2FlightCityDto: {
+      /**
+       * @description IATA 도시 코드
+       * @example SEL
+       */
+      code: string
+      /**
+       * @description 이름
+       * @example 서울
+       */
+      name: string
+      /**
+       * @description 다른 이름들
+       * @example [
+       *       "seoul"
+       *     ]
+       */
+      aliases: string[] | null
+      /** @description 연결된 v2 지역 id */
+      regionId: number | null
+      /**
+       * @description 판매처별 코드와 대표 공항
+       * @example {
+       *       "defaultAirport": "ICN"
+       *     }
+       */
+      providerCodes: {
+        [key: string]: unknown
+      } | null
+    }
+    V2FlightCityUpdateBody: {
+      /**
+       * @description 이름
+       * @example 서울
+       */
+      name?: string
+      /**
+       * @description 다른 이름들
+       * @example [
+       *       "seoul"
+       *     ]
+       */
+      aliases?: string[] | null
+      /** @description 연결된 v2 지역 id */
+      regionId?: number | null
+      /**
+       * @description 판매처별 코드와 대표 공항
+       * @example {
+       *       "defaultAirport": "ICN"
+       *     }
+       */
+      providerCodes?: {
+        [key: string]: unknown
+      } | null
+    }
+    V2FlightCityListDto: {
+      items: components['schemas']['V2FlightCityDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    V2FlightAirportCreateBody: {
+      /**
+       * @description IATA 공항 코드
+       * @example ICN
+       */
+      code: string
+      /**
+       * @description 도시 코드
+       * @example SEL
+       */
+      cityCode: string
+      /**
+       * @description 이름
+       * @example 인천
+       */
+      name: string
+      /**
+       * @description 다른 이름들
+       * @example [
+       *       "인천공항"
+       *     ]
+       */
+      aliases?: string[] | null
+      /** @description 판매처별 코드 */
+      providerCodes?: {
+        [key: string]: unknown
+      } | null
+    }
+    V2FlightAirportDto: {
+      /**
+       * @description IATA 공항 코드
+       * @example ICN
+       */
+      code: string
+      /**
+       * @description 도시 코드
+       * @example SEL
+       */
+      cityCode: string
+      /**
+       * @description 이름
+       * @example 인천
+       */
+      name: string
+      /**
+       * @description 다른 이름들
+       * @example [
+       *       "인천공항"
+       *     ]
+       */
+      aliases: string[] | null
+      /** @description 판매처별 코드 */
+      providerCodes: {
+        [key: string]: unknown
+      } | null
+    }
+    V2FlightAirportUpdateBody: {
+      /**
+       * @description 도시 코드
+       * @example SEL
+       */
+      cityCode?: string
+      /**
+       * @description 이름
+       * @example 인천
+       */
+      name?: string
+      /**
+       * @description 다른 이름들
+       * @example [
+       *       "인천공항"
+       *     ]
+       */
+      aliases?: string[] | null
+      /** @description 판매처별 코드 */
+      providerCodes?: {
+        [key: string]: unknown
+      } | null
+    }
+    V2FlightAirportListDto: {
+      items: components['schemas']['V2FlightAirportDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    V2FlightBatchRouteCreateBody: {
+      /**
+       * @description 출발 도시 코드
+       * @example SEL
+       */
+      originCity: string
+      /**
+       * @description 도착 도시 코드
+       * @example OSA
+       */
+      destCity: string
+      /**
+       * @description 몇 달 앞까지
+       * @example 3
+       */
+      monthsAhead?: number
+      /**
+       * @description 우선순위 (클수록 먼저)
+       * @example 0
+       */
+      priority?: number
+      /**
+       * @description 배치에 넣을지
+       * @example true
+       */
+      isActive?: boolean
+    }
+    V2FlightBatchRouteDto: {
+      /** @description 자동 증가 id */
+      id: number
+      /**
+       * @description 출발 도시 코드
+       * @example SEL
+       */
+      originCity: string
+      /**
+       * @description 도착 도시 코드
+       * @example OSA
+       */
+      destCity: string
+      /**
+       * @description 몇 달 앞까지
+       * @example 3
+       */
+      monthsAhead: number
+      /**
+       * @description 우선순위 (클수록 먼저)
+       * @example 0
+       */
+      priority: number
+      /**
+       * @description 배치에 넣을지
+       * @example true
+       */
+      isActive: boolean
+      /**
+       * Format: date-time
+       * @description 마지막 실행
+       */
+      lastRunAt: string | null
+      /**
+       * @description 마지막 결과
+       * @enum {string|null}
+       */
+      lastStatus: 'SUCCESS' | 'EMPTY' | 'FAILED' | null
+    }
+    V2FlightBatchRouteUpdateBody: {
+      /**
+       * @description 출발 도시 코드
+       * @example SEL
+       */
+      originCity?: string
+      /**
+       * @description 도착 도시 코드
+       * @example OSA
+       */
+      destCity?: string
+      /**
+       * @description 몇 달 앞까지
+       * @example 3
+       */
+      monthsAhead?: number
+      /**
+       * @description 우선순위 (클수록 먼저)
+       * @example 0
+       */
+      priority?: number
+      /**
+       * @description 배치에 넣을지
+       * @example true
+       */
+      isActive?: boolean
+    }
+    V2FlightBatchRouteListDto: {
+      items: components['schemas']['V2FlightBatchRouteDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    V2FlightPriceDto: {
+      /** @description 자동 증가 id */
+      id: number
+      /** @description 출발 도시 */
+      originCity: string
+      /** @description 도착 도시 */
+      destCity: string
+      /** @description 출발 공항 */
+      originAirport: string
+      /** @description 도착 공항 */
+      destAirport: string
+      /**
+       * Format: date
+       * @description 가는 날
+       */
+      departDate: string
+      /**
+       * Format: date
+       * @description 오는 날. 편도면 null
+       */
+      returnDate: string | null
+      /** @description 성인 1인 가격 */
+      pricePerAdult: number
+      /** @description 통화 */
+      currency: string
+      /** @description 가격 출처 */
+      provider: string
+      /**
+       * Format: date
+       * @description 조회한 날 (한국 날짜)
+       */
+      fetchedDate: string
+      /**
+       * Format: date-time
+       * @description 조회 시각 (UTC)
+       */
+      fetchedAt: string
+      /**
+       * Format: date-time
+       * @description 이 시각까지 쓴다
+       */
+      expiresAt: string
+    }
+    V2FlightPriceListDto: {
+      items: components['schemas']['V2FlightPriceDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    V2FlightSearchDto: {
+      /** @description 자동 증가 id */
+      id: number
+      /** @description v1 users.id (카카오 사용자 UUID). 모르면 null */
+      userId: string | null
+      /** @description 사용자 발화 */
+      userQuery: string | null
+      /** @description 출발 도시 */
+      originCity: string
+      /** @description 도착 도시 */
+      destCity: string
+      /** @description 말한 출발 공항 */
+      originAirport: string | null
+      /** @description 말한 도착 공항 */
+      destAirport: string | null
+      /**
+       * Format: date
+       * @description 가는 날
+       */
+      departDate: string
+      /**
+       * Format: date
+       * @description 오는 날
+       */
+      returnDate: string | null
+      /** @description 성인 */
+      adults: number
+      /** @description 어린이 */
+      children: number
+      /** @description 유아 */
+      infants: number
+      /** @description 보여준 가격 행 */
+      priceId: number | null
+      /** @description 보여준 1인 가격 */
+      shownPrice: number | null
+      /** @description 통화 */
+      shownCurrency: string | null
+      /**
+       * Format: date-time
+       * @description 만든 시각 (UTC)
+       */
+      createdAt: string
+    }
+    V2FlightSearchListDto: {
+      items: components['schemas']['V2FlightSearchDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    V2OutboundLinkDto: {
+      /** @description 자동 증가 id */
+      id: number
+      /** @description /v2/r/{clickId} 의 키 */
+      clickId: string
+      /** @description v1 users.id (카카오 사용자 UUID). 모르면 null */
+      userId: string | null
+      /** @description 링크를 낸 봇 메시지 */
+      messageId: number | null
+      /**
+       * @description 링크 종류
+       * @enum {string}
+       */
+      kind: 'BOOKING' | 'FLIGHT' | 'MAP' | 'OFFICIAL'
+      /** @description 장소 */
+      placeId: number | null
+      /** @description 항공권 검색 */
+      flightSearchId: number | null
+      /** @description 판매처 */
+      merchant: string | null
+      /** @description 카드에서 몇 번째 (0부터) */
+      position: number
+      /** @description 원본 주소 (조건 포함) */
+      sourceUrl: string
+      /** @description 조건을 뗀 주소 (애드픽 추적 코드용) */
+      identityUrl: string | null
+      /** @description 마지막 클릭 때 보낸 주소 */
+      targetUrl: string | null
+      /** @description 쓴 커미션 링크 */
+      affiliateLinkId: number | null
+      /** @description 클릭 수 */
+      clickCount: number
+      /**
+       * Format: date-time
+       * @description 처음 클릭
+       */
+      firstClickedAt: string | null
+      /**
+       * Format: date-time
+       * @description 마지막 클릭
+       */
+      lastClickedAt: string | null
+      /**
+       * Format: date-time
+       * @description 만든 시각 (UTC)
+       */
+      createdAt: string
+    }
+    V2OutboundLinkListDto: {
+      items: components['schemas']['V2OutboundLinkDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    V2AffiliateLinkDto: {
+      /** @description 자동 증가 id */
+      id: number
+      /** @description 변환한 곳 (adpick) */
+      partner: string
+      /** @description 판매처 */
+      merchant: string | null
+      /** @description 원본 주소 */
+      sourceUrl: string
+      /** @description 커미션 링크 */
+      affiliateUrl: string | null
+      /** @description 애드픽 추적 코드 */
+      pData: string | null
+      /** @description 판매처 이름 (애드픽) */
+      merchantName: string | null
+      /** @description 수수료율 */
+      commissionPer: number | null
+      /** @description ok · failed · fallback · pending */
+      status: string
+      /** @description 실패 사유 */
+      error: string | null
+      /**
+       * Format: date-time
+       * @description 변환 시각
+       */
+      convertedAt: string | null
+      /**
+       * Format: date-time
+       * @description 이 시각까지 다시 쓴다
+       */
+      expiresAt: string | null
+      /**
+       * Format: date-time
+       * @description 만든 시각 (UTC)
+       */
+      createdAt: string
+      /**
+       * Format: date-time
+       * @description 마지막으로 고친 시각 (UTC)
+       */
+      updatedAt: string
+    }
+    V2AffiliateLinkListDto: {
+      items: components['schemas']['V2AffiliateLinkDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    V2PlaceFillLogDto: {
+      /** @description 지역 */
+      regionId: number
+      /** @description 카테고리 */
+      category: string
+      /** @description 필수 시설 (이름순) */
+      conditionKey: string
+      /**
+       * @description 상태
+       * @enum {string}
+       */
+      status: 'RUNNING' | 'DONE' | 'FAILED'
+      /** @description 찾은 수 */
+      foundCount: number
+      /** @description 저장한 수 */
+      savedCount: number
+      /**
+       * Format: date-time
+       * @description 검색 시각
+       */
+      searchedAt: string
+    }
+    V2PlaceFillLogListDto: {
+      items: components['schemas']['V2PlaceFillLogDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    V2ChatSessionDto: {
+      /** @description 자동 증가 id */
+      id: number
+      /** @description v1 users.id (카카오 사용자 UUID). 모르면 null */
+      userId: string | null
+      /**
+       * Format: date-time
+       * @description 만든 시각 (UTC)
+       */
+      createdAt: string
+      /**
+       * Format: date-time
+       * @description 마지막 메시지 시각
+       */
+      lastActiveAt: string
+    }
+    V2ChatSessionListDto: {
+      items: components['schemas']['V2ChatSessionDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    V2ChatMessageDto: {
+      /** @description 자동 증가 id */
+      id: number
+      /** @description 대화 */
+      sessionId: number
+      /**
+       * @description 누가
+       * @enum {string}
+       */
+      role: 'USER' | 'ASSISTANT'
+      /** @description 내용 */
+      content: string
+      /** @description 재작성한 질의 */
+      rewrittenQuery: string | null
+      /** @description 분석 결과 */
+      parsedQuery: {
+        [key: string]: unknown
+      } | null
+      /** @description 추천한 장소 id */
+      placeIds: number[] | null
+      /**
+       * Format: date-time
+       * @description 만든 시각 (UTC)
+       */
+      createdAt: string
+    }
+    V2ChatMessageListDto: {
+      items: components['schemas']['V2ChatMessageDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    V2CourseDto: {
+      /** @description 자동 증가 id */
+      id: number
+      /** @description v1 users.id (카카오 사용자 UUID). 모르면 null */
+      userId: string | null
+      /** @description 지역 */
+      regionId: number
+      /** @description 제목 */
+      title: string
+      /** @description 사용자 발화 */
+      userQuery: string | null
+      /** @description 분석 결과 */
+      parsedQuery: {
+        [key: string]: unknown
+      } | null
+      /** @description 일수 */
+      days: number
+      /**
+       * Format: date-time
+       * @description 만든 시각 (UTC)
+       */
+      createdAt: string
+    }
+    V2CourseListDto: {
+      items: components['schemas']['V2CourseDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    V2CourseItemDto: {
+      /** @description 자동 증가 id */
+      id: number
+      /** @description 코스 */
+      courseId: number
+      /** @description 장소 */
+      placeId: number
+      /** @description 며칠째 */
+      dayNo: number
+      /** @description 그날 순서 */
+      seq: number
+      /**
+       * @description 시작 시각
+       * @example 09:00
+       */
+      startTime: string | null
+      /** @description 추천 이유 */
+      reason: string | null
+    }
+    V2CourseItemListDto: {
+      items: components['schemas']['V2CourseItemDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    V2TestSessionCreateBody: {
+      /**
+       * @description 이름 (비우면 첫 발화)
+       * @example 강릉 카페 시나리오
+       */
+      title?: string | null
+    }
+    V2TestSessionDto: {
+      /** @description 세션 id */
+      id: number
+      /**
+       * @description 이름 (비우면 첫 발화)
+       * @example 강릉 카페 시나리오
+       */
+      title: string | null
+      /** @description 만든 관리자 (계정 이메일 또는 X-Debug-Token) */
+      createdBy: string | null
+      /**
+       * Format: date-time
+       * @description 만든 시각 (UTC)
+       */
+      createdAt: string
+      /**
+       * Format: date-time
+       * @description 마지막 발화 시각
+       */
+      lastActiveAt: string
+    }
+    V2TestSessionUpdateBody: {
+      /**
+       * @description 이름 (비우면 첫 발화)
+       * @example 강릉 카페 시나리오
+       */
+      title?: string | null
+    }
+    V2TestSessionListDto: {
+      items: components['schemas']['V2TestSessionDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
+    V2TestRunListDto: {
+      items: components['schemas']['V2TestRunDto'][]
+      pagination: components['schemas']['PaginationDto']
     }
   }
   responses: never
@@ -2789,6 +5578,7 @@ export interface operations {
           | 'ask_place'
           | 'ask_city'
           | 'usage_guide'
+          | 'ask_domain'
           | 'not_understood'
         domain?: 'hotel' | 'flight' | 'attraction' | 'none'
         /** @description 발화에 들어간 글자 */
@@ -3048,6 +5838,7 @@ export interface operations {
           | 'ask_place'
           | 'ask_city'
           | 'usage_guide'
+          | 'ask_domain'
           | 'not_understood'
         /** @description 1부터. 기본 1 */
         page?: string
@@ -3677,6 +6468,5432 @@ export interface operations {
       }
       /** @description 토큰이 없거나 틀렸거나 만료됐다 */
       401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2KakaoController_route: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description KAKAO_SKILL_TOKEN 을 설정한 경우에만 검증한다. */
+        'X-Skill-Token'?: string
+      }
+      path?: never
+      cookie?: never
+    }
+    /** @description 오픈빌더 스킬 페이로드 */
+    requestBody: {
+      content: {
+        'application/json': string
+      }
+    }
+    responses: {
+      /** @description 카카오 SkillResponse */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2RedirectController_redirect: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 응답을 만들 때 링크마다 발급한 12자 키 */
+        clickId: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 커미션 링크 또는 원본 주소로 이동 */
+      302: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 clickId */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_list: {
+    parameters: {
+      query?: {
+        verifyStatus?: 'VERIFIED' | 'AUTO' | 'REJECTED'
+        isActive?: 'true' | 'false'
+        /** @description 카테고리 코드 */
+        category?: unknown
+        /** @description 지역 id (그 지역에 바로 붙은 장소만) */
+        regionId?: unknown
+        /** @description 이름 앞부분 일치 */
+        q?: unknown
+        sort?: 'recent' | 'name' | 'popularity' | 'updated'
+        pageSize?: unknown
+        page?: unknown
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2PlaceListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_create: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2PlaceCreateBody']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2PlaceDetailDto']
+        }
+      }
+      /** @description 값이 틀렸다 (없는 지역·카테고리 포함) */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 같은 출처·출처 id 가 이미 있다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_one: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 장소 id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2PlaceDetailDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 장소 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_remove: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 장소 id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 지운 장소 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2PlaceDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 장소 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 기록이 가리키고 있다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_update: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 장소 id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2PlaceUpdateBody']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2PlaceDetailDto']
+        }
+      }
+      /** @description 값이 틀렸다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 장소 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_putStay: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 장소 id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2StayDetailBody']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2StayDetailDto']
+        }
+      }
+      /** @description 값이 틀렸거나 숙소가 아니다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 장소 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_deleteStay: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 장소 id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 지운 상세 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2StayDetailDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 장소이거나 상세가 없다 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_putAttraction: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 장소 id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2AttractionDetailBody']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2AttractionDetailDto']
+        }
+      }
+      /** @description 값이 틀렸거나 관광지가 아니다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 장소 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_deleteAttraction: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 장소 id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 지운 상세 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2AttractionDetailDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 장소이거나 상세가 없다 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_putHours: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 장소 id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2PlaceHoursBody']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2PlaceDetailDto']
+        }
+      }
+      /** @description 값이 틀렸다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 장소 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_putTags: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 장소 id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2PlaceTagsBody']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2PlaceDetailDto']
+        }
+      }
+      /** @description 값이 틀렸다 (없는 태그 포함) */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 장소 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_putFacilities: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 장소 id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2PlaceFacilitiesBody']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2PlaceDetailDto']
+        }
+      }
+      /** @description 값이 틀렸다 (없는 시설 포함) */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 장소 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_generateTags: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 장소 id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2GeneratedTagsDto']
+        }
+      }
+      /** @description OpenAI 키가 없다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 장소 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_rebuildEmbedding: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 장소 id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2PlaceEmbeddingDto']
+        }
+      }
+      /** @description OpenAI 키가 없다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 장소 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_fillEmbeddings: {
+    parameters: {
+      query?: {
+        limit?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2EmbeddingFillDto']
+        }
+      }
+      /** @description OpenAI 키가 없다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2RegionTagsAdminController_tags: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 지역 id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2RegionTagsDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 지역 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2RegionTagsAdminController_putTags: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 지역 id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2PlaceTagsBody']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2RegionTagsDto']
+        }
+      }
+      /** @description 값이 틀렸다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 지역 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2TestRunAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 1부터 */
+        page?: unknown
+        /** @description 1~100 (기본 20) */
+        pageSize?: unknown
+        /** @description 정렬. 기본 recent */
+        sort?: 'recent' | 'order'
+        /** @description utterance 앞부분 일치 */
+        q?: unknown
+        /** @description 세션 id */
+        sessionId?: unknown
+        /** @description 분석한 의도. 분석 실패면 null (null 로 비어 있는 것) */
+        intent?: unknown
+        /** @description 실행한 관리자 (null 로 비어 있는 것) */
+        createdBy?: unknown
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2TestRunListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2TestRunsAdminController_run: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2TestRunBody']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2TestRunDto']
+        }
+      }
+      /** @description 본문이 틀렸다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 세션 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2RegionAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 1부터 */
+        page?: unknown
+        /** @description 1~100 (기본 20) */
+        pageSize?: unknown
+        /** @description 정렬. 기본 name */
+        sort?: 'name' | 'id' | 'recent'
+        /** @description name 앞부분 일치 */
+        q?: unknown
+        /** @description 상위 지역 id. 나라면 null (null 로 비어 있는 것) */
+        parentId?: unknown
+        /** @description 단계 */
+        level?: 'COUNTRY' | 'STATE' | 'CITY' | 'DISTRICT'
+        /** @description ISO 3166-1 alpha-2 */
+        countryCode?: unknown
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2RegionListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2RegionAdminController_create: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2RegionCreateBody']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2RegionDto']
+        }
+      }
+      /** @description 값이 틀렸다 — message 에 칸마다 이유가 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 이미 있는 값이다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2RegionAdminController_one: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2RegionDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 지역 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2RegionAdminController_remove: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 지운 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2RegionDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 지역 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 다른 데이터가 가리키고 있어 지울 수 없다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2RegionAdminController_update: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2RegionUpdateBody']
+      }
+    }
+    responses: {
+      /** @description 고친 뒤의 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2RegionDto']
+        }
+      }
+      /** @description 값이 틀렸다 — message 에 칸마다 이유가 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 지역 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 이미 있는 값이다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2CategoryAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 1부터 */
+        page?: unknown
+        /** @description 1~100 (기본 20) */
+        pageSize?: unknown
+        /** @description 정렬. 기본 order */
+        sort?: 'order' | 'code'
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2CategoryListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2CategoryAdminController_create: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2CategoryCreateBody']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2CategoryDto']
+        }
+      }
+      /** @description 값이 틀렸다 — message 에 칸마다 이유가 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 이미 있는 값이다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2CategoryAdminController_one: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 코드 (대문자) */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2CategoryDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 카테고리 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2CategoryAdminController_remove: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 코드 (대문자) */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 지운 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2CategoryDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 카테고리 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 다른 데이터가 가리키고 있어 지울 수 없다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2CategoryAdminController_update: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 코드 (대문자) */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2CategoryUpdateBody']
+      }
+    }
+    responses: {
+      /** @description 고친 뒤의 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2CategoryDto']
+        }
+      }
+      /** @description 값이 틀렸다 — message 에 칸마다 이유가 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 카테고리 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 이미 있는 값이다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2TagTypeAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 1부터 */
+        page?: unknown
+        /** @description 1~100 (기본 20) */
+        pageSize?: unknown
+        /** @description 정렬. 기본 code */
+        sort?: 'code'
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2TagTypeListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2TagTypeAdminController_create: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2TagTypeCreateBody']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2TagTypeDto']
+        }
+      }
+      /** @description 값이 틀렸다 — message 에 칸마다 이유가 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 이미 있는 값이다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2TagTypeAdminController_one: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 코드 (대문자) */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2TagTypeDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 태그 종류 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2TagTypeAdminController_remove: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 코드 (대문자) */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 지운 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2TagTypeDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 태그 종류 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 다른 데이터가 가리키고 있어 지울 수 없다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2TagTypeAdminController_update: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 코드 (대문자) */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2TagTypeUpdateBody']
+      }
+    }
+    responses: {
+      /** @description 고친 뒤의 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2TagTypeDto']
+        }
+      }
+      /** @description 값이 틀렸다 — message 에 칸마다 이유가 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 태그 종류 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 이미 있는 값이다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2TagAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 1부터 */
+        page?: unknown
+        /** @description 1~100 (기본 20) */
+        pageSize?: unknown
+        /** @description 정렬. 기본 type */
+        sort?: 'type' | 'name' | 'id'
+        /** @description name 앞부분 일치 */
+        q?: unknown
+        /** @description 태그 종류 코드 */
+        type?: unknown
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2TagListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2TagAdminController_create: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2TagCreateBody']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2TagDto']
+        }
+      }
+      /** @description 값이 틀렸다 — message 에 칸마다 이유가 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 이미 있는 값이다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2TagAdminController_one: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2TagDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 태그 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2TagAdminController_remove: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 지운 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2TagDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 태그 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 다른 데이터가 가리키고 있어 지울 수 없다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2TagAdminController_update: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2TagUpdateBody']
+      }
+    }
+    responses: {
+      /** @description 고친 뒤의 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2TagDto']
+        }
+      }
+      /** @description 값이 틀렸다 — message 에 칸마다 이유가 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 태그 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 이미 있는 값이다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FacilityAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 1부터 */
+        page?: unknown
+        /** @description 1~100 (기본 20) */
+        pageSize?: unknown
+        /** @description 정렬. 기본 name */
+        sort?: 'name' | 'id'
+        /** @description name 앞부분 일치 */
+        q?: unknown
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FacilityListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FacilityAdminController_create: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2FacilityCreateBody']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FacilityDto']
+        }
+      }
+      /** @description 값이 틀렸다 — message 에 칸마다 이유가 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 이미 있는 값이다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FacilityAdminController_one: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FacilityDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 시설 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FacilityAdminController_remove: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 지운 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FacilityDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 시설 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 다른 데이터가 가리키고 있어 지울 수 없다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FacilityAdminController_update: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2FacilityUpdateBody']
+      }
+    }
+    responses: {
+      /** @description 고친 뒤의 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FacilityDto']
+        }
+      }
+      /** @description 값이 틀렸다 — message 에 칸마다 이유가 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 시설 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 이미 있는 값이다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlaceLinkAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 1부터 */
+        page?: unknown
+        /** @description 1~100 (기본 20) */
+        pageSize?: unknown
+        /** @description 정렬. 기본 recent */
+        sort?: 'recent' | 'id'
+        /** @description 장소 id */
+        placeId?: unknown
+        /** @description 판매처 (trip 등). 애드픽을 거쳐도 날짜·인원이 유지되는 판매처만 넣는다 */
+        merchant?: unknown
+        /** @description 응답에 쓸지 */
+        isActive?: unknown
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2PlaceLinkListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlaceLinkAdminController_create: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2PlaceLinkCreateBody']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2PlaceLinkDto']
+        }
+      }
+      /** @description 값이 틀렸다 — message 에 칸마다 이유가 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 이미 있는 값이다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlaceLinkAdminController_one: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2PlaceLinkDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 예약 링크 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlaceLinkAdminController_remove: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 지운 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2PlaceLinkDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 예약 링크 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 다른 데이터가 가리키고 있어 지울 수 없다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlaceLinkAdminController_update: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2PlaceLinkUpdateBody']
+      }
+    }
+    responses: {
+      /** @description 고친 뒤의 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2PlaceLinkDto']
+        }
+      }
+      /** @description 값이 틀렸다 — message 에 칸마다 이유가 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 예약 링크 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 이미 있는 값이다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2RoomTypeAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 1부터 */
+        page?: unknown
+        /** @description 1~100 (기본 20) */
+        pageSize?: unknown
+        /** @description 정렬. 기본 id */
+        sort?: 'id'
+        /** @description 숙소 장소 id */
+        placeId?: unknown
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2RoomTypeListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2RoomTypeAdminController_create: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2RoomTypeCreateBody']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2RoomTypeDto']
+        }
+      }
+      /** @description 값이 틀렸다 — message 에 칸마다 이유가 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 이미 있는 값이다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2RoomTypeAdminController_one: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2RoomTypeDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 객실 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2RoomTypeAdminController_remove: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 지운 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2RoomTypeDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 객실 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 다른 데이터가 가리키고 있어 지울 수 없다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2RoomTypeAdminController_update: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2RoomTypeUpdateBody']
+      }
+    }
+    responses: {
+      /** @description 고친 뒤의 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2RoomTypeDto']
+        }
+      }
+      /** @description 값이 틀렸다 — message 에 칸마다 이유가 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 객실 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 이미 있는 값이다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightCityAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 1부터 */
+        page?: unknown
+        /** @description 1~100 (기본 20) */
+        pageSize?: unknown
+        /** @description 정렬. 기본 code */
+        sort?: 'code' | 'name'
+        /** @description name 앞부분 일치 */
+        q?: unknown
+        /** @description 연결된 v2 지역 id (null 로 비어 있는 것) */
+        regionId?: unknown
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightCityListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightCityAdminController_create: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2FlightCityCreateBody']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightCityDto']
+        }
+      }
+      /** @description 값이 틀렸다 — message 에 칸마다 이유가 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 이미 있는 값이다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightCityAdminController_one: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description IATA 도시 코드 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightCityDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 항공권 도시 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightCityAdminController_remove: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description IATA 도시 코드 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 지운 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightCityDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 항공권 도시 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 다른 데이터가 가리키고 있어 지울 수 없다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightCityAdminController_update: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description IATA 도시 코드 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2FlightCityUpdateBody']
+      }
+    }
+    responses: {
+      /** @description 고친 뒤의 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightCityDto']
+        }
+      }
+      /** @description 값이 틀렸다 — message 에 칸마다 이유가 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 항공권 도시 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 이미 있는 값이다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightAirportAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 1부터 */
+        page?: unknown
+        /** @description 1~100 (기본 20) */
+        pageSize?: unknown
+        /** @description 정렬. 기본 code */
+        sort?: 'code' | 'name'
+        /** @description name 앞부분 일치 */
+        q?: unknown
+        /** @description 도시 코드 */
+        cityCode?: unknown
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightAirportListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightAirportAdminController_create: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2FlightAirportCreateBody']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightAirportDto']
+        }
+      }
+      /** @description 값이 틀렸다 — message 에 칸마다 이유가 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 이미 있는 값이다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightAirportAdminController_one: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description IATA 공항 코드 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightAirportDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 공항 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightAirportAdminController_remove: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description IATA 공항 코드 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 지운 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightAirportDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 공항 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 다른 데이터가 가리키고 있어 지울 수 없다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightAirportAdminController_update: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description IATA 공항 코드 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2FlightAirportUpdateBody']
+      }
+    }
+    responses: {
+      /** @description 고친 뒤의 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightAirportDto']
+        }
+      }
+      /** @description 값이 틀렸다 — message 에 칸마다 이유가 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 공항 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 이미 있는 값이다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightBatchRouteAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 1부터 */
+        page?: unknown
+        /** @description 1~100 (기본 20) */
+        pageSize?: unknown
+        /** @description 정렬. 기본 priority */
+        sort?: 'priority' | 'id'
+        /** @description 출발 도시 코드 */
+        originCity?: unknown
+        /** @description 도착 도시 코드 */
+        destCity?: unknown
+        /** @description 배치에 넣을지 */
+        isActive?: unknown
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightBatchRouteListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightBatchRouteAdminController_create: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2FlightBatchRouteCreateBody']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightBatchRouteDto']
+        }
+      }
+      /** @description 값이 틀렸다 — message 에 칸마다 이유가 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 이미 있는 값이다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightBatchRouteAdminController_one: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightBatchRouteDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 배치 노선 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightBatchRouteAdminController_remove: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 지운 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightBatchRouteDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 배치 노선 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 다른 데이터가 가리키고 있어 지울 수 없다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightBatchRouteAdminController_update: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2FlightBatchRouteUpdateBody']
+      }
+    }
+    responses: {
+      /** @description 고친 뒤의 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightBatchRouteDto']
+        }
+      }
+      /** @description 값이 틀렸다 — message 에 칸마다 이유가 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 배치 노선 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 이미 있는 값이다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightPriceAdminController_one: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightPriceDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 항공권 가격 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightPriceAdminController_remove: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 지운 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightPriceDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 항공권 가격 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 다른 데이터가 가리키고 있어 지울 수 없다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightPriceAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 1부터 */
+        page?: unknown
+        /** @description 1~100 (기본 20) */
+        pageSize?: unknown
+        /** @description 정렬. 기본 recent */
+        sort?: 'recent' | 'depart'
+        /** @description 출발 도시 */
+        originCity?: unknown
+        /** @description 도착 도시 */
+        destCity?: unknown
+        /** @description 가는 날 */
+        departDate?: unknown
+        /** @description 가격 출처 */
+        provider?: unknown
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightPriceListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightSearchAdminController_one: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightSearchDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 항공권 검색 기록 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightSearchAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 1부터 */
+        page?: unknown
+        /** @description 1~100 (기본 20) */
+        pageSize?: unknown
+        /** @description 정렬. 기본 recent */
+        sort?: 'recent'
+        /** @description v1 users.id (카카오 사용자 UUID). 모르면 null (null 로 비어 있는 것) */
+        userId?: unknown
+        /** @description 출발 도시 */
+        originCity?: unknown
+        /** @description 도착 도시 */
+        destCity?: unknown
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightSearchListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2OutboundLinkAdminController_one: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2OutboundLinkDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 링크 기록 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2OutboundLinkAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 1부터 */
+        page?: unknown
+        /** @description 1~100 (기본 20) */
+        pageSize?: unknown
+        /** @description 정렬. 기본 recent */
+        sort?: 'recent' | 'clicks'
+        /** @description v1 users.id (카카오 사용자 UUID). 모르면 null (null 로 비어 있는 것) */
+        userId?: unknown
+        /** @description 링크를 낸 봇 메시지 (null 로 비어 있는 것) */
+        messageId?: unknown
+        /** @description 링크 종류 */
+        kind?: 'BOOKING' | 'FLIGHT' | 'MAP' | 'OFFICIAL'
+        /** @description 장소 (null 로 비어 있는 것) */
+        placeId?: unknown
+        /** @description 항공권 검색 (null 로 비어 있는 것) */
+        flightSearchId?: unknown
+        /** @description 판매처 (null 로 비어 있는 것) */
+        merchant?: unknown
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2OutboundLinkListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2AffiliateLinkAdminController_one: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2AffiliateLinkDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 커미션 링크 캐시 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2AffiliateLinkAdminController_remove: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 지운 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2AffiliateLinkDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 커미션 링크 캐시 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 다른 데이터가 가리키고 있어 지울 수 없다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2AffiliateLinkAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 1부터 */
+        page?: unknown
+        /** @description 1~100 (기본 20) */
+        pageSize?: unknown
+        /** @description 정렬. 기본 recent */
+        sort?: 'recent'
+        /** @description 판매처 (null 로 비어 있는 것) */
+        merchant?: unknown
+        /** @description ok · failed · fallback · pending */
+        status?: unknown
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2AffiliateLinkListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlaceFillLogAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 1부터 */
+        page?: unknown
+        /** @description 1~100 (기본 20) */
+        pageSize?: unknown
+        /** @description 정렬. 기본 recent */
+        sort?: 'recent'
+        /** @description 지역 */
+        regionId?: unknown
+        /** @description 카테고리 */
+        category?: unknown
+        /** @description 상태 */
+        status?: 'RUNNING' | 'DONE' | 'FAILED'
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2PlaceFillLogListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2ChatSessionAdminController_one: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2ChatSessionDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 대화 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2ChatSessionAdminController_remove: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 지운 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2ChatSessionDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 대화 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 다른 데이터가 가리키고 있어 지울 수 없다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2ChatSessionAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 1부터 */
+        page?: unknown
+        /** @description 1~100 (기본 20) */
+        pageSize?: unknown
+        /** @description 정렬. 기본 recent */
+        sort?: 'recent' | 'created'
+        /** @description v1 users.id (카카오 사용자 UUID). 모르면 null (null 로 비어 있는 것) */
+        userId?: unknown
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2ChatSessionListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2ChatMessageAdminController_one: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2ChatMessageDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 대화 메시지 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2ChatMessageAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 1부터 */
+        page?: unknown
+        /** @description 1~100 (기본 20) */
+        pageSize?: unknown
+        /** @description 정렬. 기본 order */
+        sort?: 'order' | 'recent'
+        /** @description content 앞부분 일치 */
+        q?: unknown
+        /** @description 대화 */
+        sessionId?: unknown
+        /** @description 누가 */
+        role?: 'USER' | 'ASSISTANT'
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2ChatMessageListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2CourseAdminController_one: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2CourseDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 코스 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2CourseAdminController_remove: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 지운 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2CourseDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 코스 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 다른 데이터가 가리키고 있어 지울 수 없다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2CourseAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 1부터 */
+        page?: unknown
+        /** @description 1~100 (기본 20) */
+        pageSize?: unknown
+        /** @description 정렬. 기본 recent */
+        sort?: 'recent'
+        /** @description v1 users.id (카카오 사용자 UUID). 모르면 null (null 로 비어 있는 것) */
+        userId?: unknown
+        /** @description 지역 */
+        regionId?: unknown
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2CourseListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2CourseItemAdminController_one: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2CourseItemDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 코스 방문 순서 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2CourseItemAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 1부터 */
+        page?: unknown
+        /** @description 1~100 (기본 20) */
+        pageSize?: unknown
+        /** @description 정렬. 기본 order */
+        sort?: 'order'
+        /** @description 코스 */
+        courseId?: unknown
+        /** @description 장소 */
+        placeId?: unknown
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2CourseItemListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2TestSessionAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 1부터 */
+        page?: unknown
+        /** @description 1~100 (기본 20) */
+        pageSize?: unknown
+        /** @description 정렬. 기본 recent */
+        sort?: 'recent' | 'created'
+        /** @description title 앞부분 일치 */
+        q?: unknown
+        /** @description 만든 관리자 (계정 이메일 또는 X-Debug-Token) (null 로 비어 있는 것) */
+        createdBy?: unknown
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2TestSessionListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2TestSessionAdminController_create: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2TestSessionCreateBody']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2TestSessionDto']
+        }
+      }
+      /** @description 값이 틀렸다 — message 에 칸마다 이유가 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 이미 있는 값이다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2TestSessionAdminController_one: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 세션 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2TestSessionDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 발화 테스트 세션 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2TestSessionAdminController_remove: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 세션 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 지운 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2TestSessionDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 발화 테스트 세션 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 다른 데이터가 가리키고 있어 지울 수 없다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2TestSessionAdminController_update: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 세션 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2TestSessionUpdateBody']
+      }
+    }
+    responses: {
+      /** @description 고친 뒤의 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2TestSessionDto']
+        }
+      }
+      /** @description 값이 틀렸다 — message 에 칸마다 이유가 온다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 발화 테스트 세션 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 이미 있는 값이다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2TestRunAdminController_one: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 실행 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2TestRunDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 발화 테스트 실행 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
         headers: {
           [name: string]: unknown
         }

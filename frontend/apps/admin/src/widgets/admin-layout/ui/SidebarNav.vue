@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
 
+import { V2_RESOURCES, V2_RESOURCE_ORDER, V2_RESOURCE_ROUTES } from '@/entities/v2-resource'
+import BeakerIcon from '@/shared/assets/icons/beaker.svg?component'
 import ChartBarIcon from '@/shared/assets/icons/chart-bar.svg?component'
 import ChatEditIcon from '@/shared/assets/icons/chat-edit.svg?component'
 import ChatIcon from '@/shared/assets/icons/chat.svg?component'
@@ -33,26 +35,44 @@ interface NavItem {
   children?: NavChild[]
 }
 
+interface NavGroup {
+  /** 묶음 제목. 두 번째 묶음부터는 위에 구분선이 그어진다. */
+  title: string
+  items: NavItem[]
+}
+
 // 메뉴는 여기에 추가한다. 자식이 없으면 그냥 링크로, 자식이 있으면 펼쳐서
 // 하위 페이지를 고르는 아코디언으로 렌더된다.
-const navItems: NavItem[] = [
-  { label: '대시보드', to: AppRoute.Dashboard, icon: HomeIcon },
-  { label: '사용자', to: AppRoute.Users, icon: UsersIcon },
-  { label: '대화 로그', to: AppRoute.Messages, icon: ChatIcon },
-  { label: '인기 순위', to: AppRoute.Rankings, icon: ChartBarIcon },
-  { label: '줄 위치별 CTR', to: AppRoute.Positions, icon: QueueListIcon },
-  { label: '관광지', to: AppRoute.Attractions, icon: MapPinIcon },
-  { label: '도시 관리', to: AppRoute.Places, icon: GlobeIcon },
-  { label: '봇 문구', to: AppRoute.BotMessages, icon: ChatEditIcon },
-  // 부모 항목 예시 — 하위 페이지가 생기면 주석을 풀고 위에 아이콘도 임포트한다:
-  // {
-  //   label: '설정',
-  //   value: 'settings',
-  //   children: [
-  //     { label: '일반', to: '/settings' },
-  //     { label: '보안', to: '/settings/security' },
-  //   ],
-  // },
+//
+// v2 는 아직 운영에 쓰는 v1 과 데이터가 따로라, 섞이지 않게 아래쪽에 따로 묶는다.
+const navGroups: NavGroup[] = [
+  {
+    title: '메뉴',
+    items: [
+      { label: '대시보드', to: AppRoute.Dashboard, icon: HomeIcon },
+      { label: '사용자', to: AppRoute.Users, icon: UsersIcon },
+      { label: '대화 로그', to: AppRoute.Messages, icon: ChatIcon },
+      { label: '인기 순위', to: AppRoute.Rankings, icon: ChartBarIcon },
+      { label: '줄 위치별 CTR', to: AppRoute.Positions, icon: QueueListIcon },
+      { label: '관광지', to: AppRoute.Attractions, icon: MapPinIcon },
+      { label: '도시 관리', to: AppRoute.Places, icon: GlobeIcon },
+      { label: '봇 문구', to: AppRoute.BotMessages, icon: ChatEditIcon },
+    ],
+  },
+  {
+    title: 'V2 (새 추천 엔진)',
+    items: [
+      { label: '발화 테스트', to: AppRoute.V2TestRuns, icon: BeakerIcon },
+      {
+        label: '기준 목록',
+        value: 'v2-basics',
+        children: V2_RESOURCE_ORDER.map((key) => ({
+          label: V2_RESOURCES[key].label,
+          to: V2_RESOURCE_ROUTES[key].path,
+        })),
+      },
+    ],
+  },
 ]
 
 const emit = defineEmits<{ navigate: [] }>()
@@ -66,46 +86,55 @@ const linkActiveClass =
 
 <template>
   <nav class="flex flex-col gap-1" aria-label="주요 메뉴">
-    <p class="px-3 pb-2 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">메뉴</p>
-
-    <template v-for="item in navItems" :key="item.label">
-      <!-- 리프: 자식 없음 → 바로 링크 -->
-      <RouterLink
-        v-if="!item.children"
-        :to="item.to!"
-        :class="linkClass"
-        :active-class="item.to === AppRoute.Dashboard ? '' : linkActiveClass"
-        :exact-active-class="linkActiveClass"
-        @click="emit('navigate')"
+    <template v-for="(group, groupIndex) in navGroups" :key="group.title">
+      <p
+        :class="[
+          'px-3 pb-2 text-[11px] font-semibold tracking-wider text-slate-400 uppercase',
+          groupIndex > 0 && 'mt-5 border-t border-slate-200/80 pt-5',
+        ]"
       >
-        <component :is="item.icon" v-if="item.icon" class="h-5 w-5 shrink-0" aria-hidden="true" />
-        {{ item.label }}
-      </RouterLink>
+        {{ group.title }}
+      </p>
 
-      <!-- 부모: 자식 있음 → 아코디언 섹션 -->
-      <!-- 공용 Accordion 은 기본이 테두리 있는 카드라, 사이드바에 맞게 평평하게 눌러 준다. -->
-      <Accordion
-        v-else
-        type="single"
-        collapsible
-        class="divide-y-0 rounded-none border-0 [&_button]:rounded-lg [&_button]:px-3 [&_button]:py-2.5 [&_button]:text-slate-600"
-      >
-        <AccordionItem :value="item.value!" :title="item.label">
-          <!-- 아코디언 내용에는 이미 여백(px-4 py-3)이 있어, 여기서는 세로 구분선만 더한다. -->
-          <div class="flex flex-col gap-1 border-l border-slate-200 pl-3">
-            <RouterLink
-              v-for="child in item.children"
-              :key="child.to"
-              :to="child.to"
-              :class="linkClass"
-              :exact-active-class="linkActiveClass"
-              @click="emit('navigate')"
-            >
-              {{ child.label }}
-            </RouterLink>
-          </div>
-        </AccordionItem>
-      </Accordion>
+      <template v-for="item in group.items" :key="item.label">
+        <!-- 리프: 자식 없음 → 바로 링크 -->
+        <RouterLink
+          v-if="!item.children"
+          :to="item.to!"
+          :class="linkClass"
+          :active-class="item.to === AppRoute.Dashboard ? '' : linkActiveClass"
+          :exact-active-class="linkActiveClass"
+          @click="emit('navigate')"
+        >
+          <component :is="item.icon" v-if="item.icon" class="h-5 w-5 shrink-0" aria-hidden="true" />
+          {{ item.label }}
+        </RouterLink>
+
+        <!-- 부모: 자식 있음 → 아코디언 섹션 -->
+        <!-- 공용 Accordion 은 기본이 테두리 있는 카드라, 사이드바에 맞게 평평하게 눌러 준다. -->
+        <Accordion
+          v-else
+          type="single"
+          collapsible
+          class="divide-y-0 rounded-none border-0 [&_button]:rounded-lg [&_button]:px-3 [&_button]:py-2.5 [&_button]:text-slate-600"
+        >
+          <AccordionItem :value="item.value!" :title="item.label">
+            <!-- 아코디언 내용에는 이미 여백(px-4 py-3)이 있어, 여기서는 세로 구분선만 더한다. -->
+            <div class="flex flex-col gap-1 border-l border-slate-200 pl-3">
+              <RouterLink
+                v-for="child in item.children"
+                :key="child.to"
+                :to="child.to"
+                :class="linkClass"
+                :exact-active-class="linkActiveClass"
+                @click="emit('navigate')"
+              >
+                {{ child.label }}
+              </RouterLink>
+            </div>
+          </AccordionItem>
+        </Accordion>
+      </template>
     </template>
   </nav>
 </template>

@@ -8,6 +8,8 @@ export const OUTCOME_LABELS: Record<MessageOutcome, string> = {
   more: '더 보기',
   ask_place: '지역 질문',
   ask_city: '도시 질문',
+  // 지역만 말해서 무엇을 찾는지 되물은 경우 ("제주", "일본")
+  ask_domain: '종류 질문',
   usage_guide: '사용 안내',
   not_understood: '이해 못 함',
 }
