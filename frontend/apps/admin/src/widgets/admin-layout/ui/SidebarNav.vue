@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
 
-import { V2_RESOURCE_GROUPS, V2_RESOURCE_ROUTES, resourcesOfGroup } from '@/entities/v2-resource'
+import {
+  V2_RESOURCE_GROUPS,
+  V2_RESOURCE_ROUTES,
+  resourcesOfGroup,
+  type V2ResourceGroup,
+} from '@/entities/v2-resource'
 import BeakerIcon from '@/shared/assets/icons/beaker.svg?component'
 import ChartBarIcon from '@/shared/assets/icons/chart-bar.svg?component'
 import ChatEditIcon from '@/shared/assets/icons/chat-edit.svg?component'
@@ -41,6 +46,15 @@ interface NavGroup {
   items: NavItem[]
 }
 
+// 장소는 딸린 것(영업시간·태그·시설)이 많아 전용 화면을 쓴다 — 같은 갈래의 맨 앞에 둔다.
+function childrenOf(group: V2ResourceGroup): NavChild[] {
+  const rows = resourcesOfGroup(group).map((config) => ({
+    label: config.label,
+    to: V2_RESOURCE_ROUTES[config.key].path,
+  }))
+  return group === '장소' ? [{ label: '장소', to: AppRoute.V2Places }, ...rows] : rows
+}
+
 // 메뉴는 여기에 추가한다. 자식이 없으면 그냥 링크로, 자식이 있으면 펼쳐서
 // 하위 페이지를 고르는 아코디언으로 렌더된다.
 //
@@ -67,10 +81,7 @@ const navGroups: NavGroup[] = [
       ...V2_RESOURCE_GROUPS.map((group, index) => ({
         label: group,
         value: `v2-group-${index}`,
-        children: resourcesOfGroup(group).map((config) => ({
-          label: config.label,
-          to: V2_RESOURCE_ROUTES[config.key].path,
-        })),
+        children: childrenOf(group),
       })),
     ],
   },

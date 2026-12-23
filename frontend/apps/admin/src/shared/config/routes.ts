@@ -29,6 +29,8 @@ export enum AppRoute {
    */
   V2TestRuns = '/v2/test-runs',
   V2TestRunDetail = '/v2/test-runs/:id',
+  V2Places = '/v2/places',
+  V2PlaceDetail = '/v2/places/:id',
   V2Regions = '/v2/regions',
   V2Categories = '/v2/categories',
   V2TagTypes = '/v2/tag-types',
@@ -65,6 +67,8 @@ export enum AppRouteName {
 
   V2TestRuns = 'v2-test-runs',
   V2TestRunDetail = 'v2-test-run-detail',
+  V2Places = 'v2-places',
+  V2PlaceDetail = 'v2-place-detail',
   V2Regions = 'v2-regions',
   V2Categories = 'v2-categories',
   V2TagTypes = 'v2-tag-types',

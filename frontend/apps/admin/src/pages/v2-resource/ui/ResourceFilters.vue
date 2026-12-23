@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
 
-import type { V2ResourceConfig } from '@/entities/v2-resource'
-import { ResourceFormField } from '@/features/v2-resource-edit'
+import { ResourceFormField, type V2ResourceConfig } from '@/entities/v2-resource'
 import { Input } from '@/shared/ui'
 
 /** 주소에 그대로 올라가는 조건들. 빈 값은 화면이 보내기 전에 뺀다. */

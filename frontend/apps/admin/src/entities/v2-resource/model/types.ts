@@ -88,7 +88,7 @@ export interface ResourceField {
    * `tags` 는 쉼표로 나눠 문자열 배열로, `json` 은 적은 그대로 파싱해 보낸다
    * (판매처별 코드처럼 모양이 정해지지 않은 칸).
    */
-  type: 'text' | 'number' | 'enum' | 'tags' | 'boolean' | 'json'
+  type: 'text' | 'multiline' | 'number' | 'enum' | 'tags' | 'boolean' | 'json'
   required?: boolean
   /** 등록할 때만 받는 칸. 서버가 수정을 막는다(코드를 장소가 가리키므로). */
   immutable?: boolean

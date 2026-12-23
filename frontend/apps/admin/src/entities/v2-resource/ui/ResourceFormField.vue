@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
 
-import { useV2ResourceOptionsQuery, type ResourceField } from '@/entities/v2-resource'
 import { Input, Textarea } from '@/shared/ui'
+
+import { useV2ResourceOptionsQuery } from '../api/useV2ResourceQueries'
+
+import type { ResourceField } from '../model/types'
 
 interface Props {
   field: ResourceField
@@ -60,6 +63,15 @@ const describedBy = computed(() => (props.field.hint ? `${id}-hint` : undefined)
         </option>
       </select>
     </template>
+
+    <Textarea
+      v-else-if="field.type === 'multiline'"
+      :model-value="modelValue"
+      :label="field.required ? `${field.label} *` : field.label"
+      :rows="3"
+      :error="error"
+      @update:model-value="emit('update:modelValue', $event)"
+    />
 
     <Textarea
       v-else-if="field.type === 'json'"

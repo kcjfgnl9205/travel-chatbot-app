@@ -32,3 +32,11 @@ export {
   type ResourceOption,
 } from './api/useV2ResourceQueries'
 export { formatResourceCell } from './lib/formatCell'
+export {
+  toFormValues,
+  toResourceBody,
+  validateResourceForm,
+  type FormErrors,
+  type FormValues,
+} from './lib/form'
+export { default as ResourceFormField } from './ui/ResourceFormField.vue'

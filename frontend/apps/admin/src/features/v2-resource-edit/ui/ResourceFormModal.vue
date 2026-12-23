@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
-import type { ResourceRow, V2ResourceConfig } from '@/entities/v2-resource'
+import {
+  ResourceFormField,
+  toFormValues,
+  toResourceBody,
+  validateResourceForm,
+  type FormErrors,
+  type ResourceRow,
+  type V2ResourceConfig,
+} from '@/entities/v2-resource'
 import { Button, Modal, useToast } from '@/shared/ui'
 
 import { useV2ResourceMutations } from '../api/useV2ResourceMutations'
-import { toFormValues, toResourceBody, validateResourceForm, type FormErrors } from '../lib/form'
-
-import ResourceFormField from './ResourceFormField.vue'
 
 interface Props {
   open?: boolean

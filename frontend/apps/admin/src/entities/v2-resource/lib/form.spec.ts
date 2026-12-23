@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import type { ResourceField } from '@/entities/v2-resource'
-
 import { toFormValues, toResourceBody, validateResourceForm } from './form'
+
+import type { ResourceField } from '../model/types'
 
 const fields: ResourceField[] = [
   { key: 'code', label: '코드', type: 'text', required: true, immutable: true },
@@ -75,6 +75,11 @@ describe('toResourceBody', () => {
 
   it('비운 참/거짓 칸은 보내지 않는다 — 서버 기본값을 덮지 않는다', () => {
     expect('isActive' in toResourceBody(fields, { name: 'x', isActive: '' }, 'create')).toBe(false)
+  })
+
+  it('비운 "고른 값" 칸도 보내지 않는다 — null 은 받는 값이 아니다', () => {
+    const withEnum = [...fields, { key: 'verify', label: '검수', type: 'enum' as const }]
+    expect('verify' in toResourceBody(withEnum, { name: 'x', verify: '' }, 'create')).toBe(false)
   })
 
   it('JSON 칸은 파싱해서 보낸다', () => {

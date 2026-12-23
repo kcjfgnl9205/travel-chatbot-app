@@ -12,12 +12,13 @@ vi.mock('vue-router', async (importOriginal) => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }))
 
-const listQuery = vi.fn()
-
-vi.mock('@/entities/v2-resource', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/entities/v2-resource')>()),
-  useV2ResourceListQuery: (...args: unknown[]) => {
-    listQuery(...args)
+// 배럴이 아니라 쿼리 모듈을 가로챈다 — 배럴로 들어오든(화면) 상대 경로로 들어오든
+// (`ResourceFormField`) 같은 모듈이라 한 번만 막으면 된다.
+vi.mock('@/entities/v2-resource/api/useV2ResourceQueries', () => ({
+  v2ResourceQueryKey: (key: string) => ['v2-resource', key],
+  v2ResourceListQueryKey: (key: string, query: unknown) => ['v2-resource', key, 'list', query],
+  useV2ResourceOptionsQuery: () => ({ data: ref([]), isPending: ref(false), error: ref(null) }),
+  useV2ResourceListQuery: () => {
     return {
       data: ref({
         items: [
@@ -45,7 +46,6 @@ const open = vi.fn()
 vi.mock('@/features/v2-resource-edit', () => ({
   ResourceFormModal: { name: 'ResourceFormModal', render: () => null },
   useV2ResourceMutations: () => ({ remove: { isPending: ref(false), mutateAsync: vi.fn() } }),
-  ResourceFormField: { name: 'ResourceFormField', render: () => null },
 }))
 vi.mock('@/shared/ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/shared/ui')>()),
