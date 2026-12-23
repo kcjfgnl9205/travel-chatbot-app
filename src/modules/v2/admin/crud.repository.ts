@@ -1,0 +1,102 @@
+import { Injectable } from '@nestjs/common';
+
+import { V2Db, q } from '../db/v2-db.service';
+import { ResourceDef } from './resource';
+
+/** `?key=값` 하나. 값은 이미 DB 값으로 바뀌어 있다. */
+export type Filters = Record<string, unknown>;
+
+/**
+ * 표 정의(`ResourceDef`) 하나로 도는 SQL. 식별자는 정의에서만 오고(사람 입력이 아니다),
+ * 값은 전부 자리표시자(`?`)로 넘긴다.
+ */
+@Injectable()
+export class V2CrudRepository {
+  constructor(private readonly db: V2Db) {}
+
+  async list(
+    def: ResourceDef,
+    opts: { filters: Filters; q?: string; sort: string; limit: number; offset: number },
+  ): Promise<{ total: number; rows: Record<string, unknown>[] }> {
+    const where: string[] = [];
+    const params: unknown[] = [];
+    for (const [column, value] of Object.entries(opts.filters)) {
+      if (value === null) where.push(`${q(column)} IS NULL`);
+      else {
+        where.push(`${q(column)} = ?`);
+        params.push(value);
+      }
+    }
+    if (opts.q && def.search?.length) {
+      where.push(`(${def.search.map((c) => `${q(c)} LIKE ?`).join(' OR ')})`);
+      for (let i = 0; i < def.search.length; i += 1) params.push(`${escapeLike(opts.q)}%`);
+    }
+    const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const [count, rows] = await Promise.all([
+      this.db.one<{ n: number }>(`SELECT COUNT(*) AS n FROM ${q(def.table)} ${clause}`, params),
+      this.db.select<Record<string, unknown>>(
+        `SELECT ${columnsOf(def)} FROM ${q(def.table)} ${clause} ORDER BY ${opts.sort} LIMIT ? OFFSET ?`,
+        [...params, opts.limit, opts.offset],
+      ),
+    ]);
+    return { total: Number(count?.n ?? 0), rows };
+  }
+
+  async get(def: ResourceDef, id: unknown): Promise<Record<string, unknown> | undefined> {
+    return this.db.one(
+      `SELECT ${columnsOf(def)} FROM ${q(def.table)} WHERE ${q(pkOf(def))} = ?`,
+      [id],
+    );
+  }
+
+  /** 넣고 기본 키를 돌려준다. 자동 증가면 새 id, 아니면 넣은 값. */
+  async insert(def: ResourceDef, values: Record<string, unknown>): Promise<unknown> {
+    const columns = Object.keys(values);
+    const result = await this.db.execute(
+      `INSERT INTO ${q(def.table)} (${columns.map(q).join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
+      columns.map((c) => values[c]),
+    );
+    const pk = pkOf(def);
+    return pk in values ? values[pk] : result.insertId;
+  }
+
+  /** 고친 행 수. 0 이면 없는 id 다. */
+  async update(def: ResourceDef, id: unknown, values: Record<string, unknown>): Promise<number> {
+    const columns = Object.keys(values);
+    const result = await this.db.execute(
+      `UPDATE ${q(def.table)} SET ${columns.map((c) => `${q(c)} = ?`).join(', ')} WHERE ${q(pkOf(def))} = ?`,
+      [...columns.map((c) => values[c]), id],
+    );
+    // ⚠️ affectedRows 를 본다. changedRows 는 같은 값으로 덮으면 0 이라 "없는 id" 와 헷갈린다.
+    return result.affectedRows;
+  }
+
+  async remove(def: ResourceDef, id: unknown): Promise<number> {
+    const result = await this.db.execute(`DELETE FROM ${q(def.table)} WHERE ${q(pkOf(def))} = ?`, [id]);
+    return result.affectedRows;
+  }
+
+  /** `column = value` 인 다른 행이 있는가 (`except` 는 자기 자신). */
+  async taken(def: ResourceDef, column: string, value: unknown, except?: unknown): Promise<boolean> {
+    const pk = pkOf(def);
+    const row = await this.db.one<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM ${q(def.table)} WHERE ${q(column)} = ?${except === undefined ? '' : ` AND ${q(pk)} <> ?`}`,
+      except === undefined ? [value] : [value, except],
+    );
+    return Number(row?.n ?? 0) > 0;
+  }
+}
+
+function columnsOf(def: ResourceDef): string {
+  return def.columns.map((c) => q(c.column)).join(', ');
+}
+
+function pkOf(def: ResourceDef): string {
+  if (!def.pk) throw new Error(`${def.table} 은 기본 키 하나로 찾을 수 없다`);
+  return def.pk;
+}
+
+/** LIKE 의 `%`·`_`·`\` 를 글자 그대로 찾게 한다. */
+export function escapeLike(text: string): string {
+  return text.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}

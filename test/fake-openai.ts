@@ -19,6 +19,11 @@ export class FakeOpenAiService {
   failNext = false;
   timeoutNext = false;
   delayMs = 0;
+  /**
+   * v2 처럼 format 이 새로 생기면 테스트가 여기에 답을 단다 (`v2_query`, `v2_place_tags`).
+   * 돌려준 값은 JSON 으로 바꿔 모델의 답처럼 내보낸다.
+   */
+  readonly handlers: Record<string, (req: ResponsesRequest) => unknown> = {};
 
   async respond(req: ResponsesRequest): Promise<ResponsesResult> {
     this.calls.push(req);
@@ -59,6 +64,10 @@ export class FakeOpenAiService {
         ms: 1,
       };
     }
+    const handler = format?.name ? this.handlers[format.name] : undefined;
+    if (handler) {
+      return { text: JSON.stringify(handler(req)), searchCalls: 0, status: 'completed', ms: 1 };
+    }
     throw new Error(
       `FakeOpenAiService: 예상치 못한 요청 format=${format?.name}`,
     );
@@ -69,6 +78,7 @@ export class FakeOpenAiService {
     this.failNext = false;
     this.timeoutNext = false;
     this.delayMs = 0;
+    for (const key of Object.keys(this.handlers)) delete this.handlers[key];
   }
 }
 

@@ -1,0 +1,200 @@
+/**
+ * v2 카카오 응답. 말풍선 빌더(길이·개수 제한)는 v1 templates 를 그대로 쓴다.
+ *
+ * 카드 + 안내 + 멘션 버튼이면 outputs 3개로 꽉 찬다 (v1 과 같은 제약).
+ */
+import { AFFILIATE_NOTICE, withObjectParticle } from '../../kakao/cards';
+import * as t from '../../kakao/templates';
+import { ResolvedStay } from '../../hotel/search-url';
+import { MissingField } from '../ai/query.types';
+import { IssuedLink } from '../links/outbound-link.service';
+import { shortDate } from '../recommend/dates';
+import { FlightPlan } from '../recommend/flight.service';
+import { Meta } from '../recommend/meta.service';
+import { PlacePick, PlaceSearch } from '../recommend/place-search.service';
+import { formatDistance } from '../recommend/scoring';
+
+/** 애드픽을 거치는 판매처. 고지 문구를 붙일지 가른다. */
+const AFFILIATE_MERCHANTS = new Set(['trip', 'myrealtrip']);
+
+export const EXAMPLES = {
+  place: '강릉 바다 보이는 카페 추천해줘',
+  stay: '강릉 오션뷰 호텔 1월 12일부터 2박 2명',
+  flight: '인천에서 오사카 1월 12일 출발 3박',
+};
+
+export function helpText(botName: string | null): t.Json {
+  return t.simpleTextWithMention(
+    [
+      '지역과 찾는 것을 같이 말해 주세요.',
+      `· ${EXAMPLES.place}`,
+      `· ${EXAMPLES.stay}`,
+      `· ${EXAMPLES.flight}`,
+    ].join('\n'),
+    botName,
+  );
+}
+
+export function notUnderstoodText(botName: string | null): t.Json {
+  return t.simpleTextWithMention(
+    `질문을 이해하지 못했어요. 지역과 찾는 것을 같이 말해 주세요.\n예) ${EXAMPLES.place}`,
+    botName,
+  );
+}
+
+export function errorText(botName: string | null): t.Json {
+  return t.simpleTextWithMention('잠시 문제가 생겼어요. 조금 뒤에 다시 물어봐 주세요.', botName);
+}
+
+export function slowText(botName: string | null): t.Json {
+  return t.simpleTextWithMention('찾는 데 시간이 걸리고 있어요. 같은 질문을 한 번 더 보내 주세요.', botName);
+}
+
+export function comingSoonText(kind: 'COURSE' | 'DESTINATION', botName: string | null): t.Json {
+  const what = kind === 'COURSE' ? '여행 코스 추천은' : '여행지 추천은';
+  return t.simpleTextWithMention(
+    `${what} 준비 중이에요. 지금은 장소 추천과 항공권 검색을 도와드릴 수 있어요.\n예) ${EXAMPLES.place}`,
+    botName,
+  );
+}
+
+const FLIGHT_FIELD: Partial<Record<MissingField, string>> = {
+  'flight.origin': '출발지',
+  'flight.destination': '도착지',
+  'flight.departDate': '출발 날짜',
+  'flight.nights': '머무는 기간',
+};
+
+/** 되묻기. 무엇이 빠졌는지 한 번에 말한다. */
+export function askMissingText(missing: MissingField[], botName: string | null): t.Json {
+  if (missing.includes('region')) {
+    return t.simpleTextWithMention(`어느 지역을 찾으세요?\n예) ${EXAMPLES.place}`, botName);
+  }
+  const fields = missing.map((m) => FLIGHT_FIELD[m]).filter(Boolean);
+  return t.simpleTextWithMention(
+    `항공권을 찾으려면 ${withObjectParticle(fields.join(', '))} 알려주세요.${missing.includes('flight.nights') ? ' 편도면 편도라고 말해 주세요.' : ''}\n예) ${EXAMPLES.flight}`,
+    botName,
+  );
+}
+
+export function unknownRegionText(name: string, botName: string | null): t.Json {
+  return t.simpleTextWithMention(
+    `'${t.cut(name, 20)}' 지역은 아직 준비되지 않았어요. 다른 지역으로 물어봐 주세요.`,
+    botName,
+  );
+}
+
+export function noPlacesText(search: Extract<PlaceSearch, { kind: 'ok' }>, meta: Meta, botName: string | null): t.Json {
+  const where = search.center ? `${search.center.name} 근처` : (search.region?.name ?? '그 지역');
+  return t.simpleTextWithMention(
+    `${where}에서 ${withObjectParticle(categoryLabel(search.categories, meta))} 아직 찾지 못했어요. 다른 지역이나 종류로 물어봐 주세요.`,
+    botName,
+  );
+}
+
+export function categoryLabel(codes: string[], meta: Meta): string {
+  const all = meta.categories.filter((c) => c.code !== 'STAY').map((c) => c.code);
+  if (codes.length === all.length && all.every((c) => codes.includes(c))) return '장소';
+  const names = codes.map((c) => meta.categories.find((x) => x.code === c)?.name ?? c);
+  return names.join('·') || '장소';
+}
+
+/** 추천 장소 카드. `links` 는 `places` 와 같은 순서다. */
+export function placesCard(
+  search: Extract<PlaceSearch, { kind: 'ok' }>,
+  links: IssuedLink[],
+  meta: Meta,
+  botName: string | null,
+): t.Json {
+  const label = categoryLabel(search.categories, meta);
+  const header = search.center
+    ? `${search.center.name} 근처 ${label}`
+    : `${search.region?.name ?? ''} ${label} 추천`.trim();
+  const items = search.places.map((p, i) =>
+    t.listItem({ title: p.auto ? `${p.name} *` : p.name, description: descriptionOf(p), linkUrl: links[i]?.url }),
+  );
+  return t.listCardWithNotice({ headerTitle: header, items }, placesNotice(search, links), botName);
+}
+
+function descriptionOf(p: PlacePick): string {
+  const parts: string[] = [];
+  if (p.meters !== null) parts.push(formatDistance(p.meters));
+  if (p.unconfirmed.length) parts.push(`${p.unconfirmed.join('·')} 확인 필요`);
+  if (p.description) parts.push(p.description.replace(/\s+/g, ' '));
+  return parts.join(' · ');
+}
+
+export function placesNotice(search: Extract<PlaceSearch, { kind: 'ok' }>, links: IssuedLink[]): string {
+  const lines: string[] = [];
+  if (search.stay) lines.push(stayLine(search.stay));
+  if (search.center && search.radiusM && search.radiusM > 2000) {
+    lines.push(`가까운 곳이 적어 ${formatDistance(search.radiusM)} 안에서 찾았어요.`);
+  }
+  if (search.places.some((p) => p.unconfirmed.length)) {
+    lines.push('"확인 필요" 표시는 시설 정보가 확인되지 않은 곳이에요.');
+  }
+  if (search.places.some((p) => p.auto)) lines.push('* 표시는 아직 검수 전 정보예요.');
+  if (links.some((l) => l.merchant && AFFILIATE_MERCHANTS.has(l.merchant))) lines.push(AFFILIATE_NOTICE);
+  return lines.join('\n');
+}
+
+/** 예약 링크가 어떤 날짜·인원으로 열리는지. 말하지 않은 값은 우리가 채웠다고 밝힌다. */
+export function stayLine(stay: ResolvedStay): string {
+  const nights = Math.round((Date.parse(stay.checkOut) - Date.parse(stay.checkIn)) / 86_400_000);
+  const base = `숙소 링크는 ${shortDate(stay.checkIn)} 체크인 ${nights}박, 성인 ${stay.adults}명 기준으로 열려요.`;
+  const filled: string[] = [];
+  if (!stay.datesAsked) filled.push('날짜');
+  if (stay.adultsAsked === null) filled.push('인원');
+  const clamped = stay.adultsClamped ? ` 요청하신 ${stay.adultsAsked}명은 한 번에 검색할 수 없어 ${stay.adults}명으로 열어요.` : '';
+  return filled.length
+    ? `${base} (${withObjectParticle(filled.join('·'))} 말하지 않아 기본값이에요)${clamped}`
+    : `${base}${clamped}`;
+}
+
+/** 항공권 안내 + 판매처 버튼 (최대 3개). */
+export function flightCard(plan: Extract<FlightPlan, { kind: 'ok' }>, links: IssuedLink[], botName: string | null): t.Json {
+  const pax = [
+    `성인 ${plan.adults}명`,
+    plan.children ? `소아 ${plan.children}명` : '',
+    plan.infants ? `유아 ${plan.infants}명` : '',
+  ].filter(Boolean).join(' ');
+  const when = plan.returnDate
+    ? `${shortDate(plan.departDate)} ~ ${shortDate(plan.returnDate)} 왕복`
+    : `${shortDate(plan.departDate)} 편도`;
+  const lines = [`${when} · ${pax}`];
+  if (plan.price) {
+    lines.push(`예상가 1인 ${Math.round(plan.price.perAdult).toLocaleString('ko-KR')}${plan.price.currency === 'KRW' ? '원' : ` ${plan.price.currency}`}부터 (조회 시점 기준, 실제 가격과 다를 수 있어요)`);
+  } else if (plan.priceHidden.length) {
+    lines.push(`${plan.priceHidden.join(', ')} 조건은 판매처에서 직접 골라 주세요. 예상가는 표시하지 않았어요.`);
+  } else {
+    lines.push('가격은 판매처에서 확인해 주세요.');
+  }
+  if (links.some((l) => l.merchant && AFFILIATE_MERCHANTS.has(l.merchant))) lines.push(AFFILIATE_NOTICE);
+
+  const buttons = links.slice(0, t.MAX_TEXT_CARD_BUTTONS).map((l) => ({
+    label: t.cut(l.label ?? '보기', t.MAX_BUTTON_LABEL),
+    action: 'webLink',
+    webLinkUrl: l.url,
+  }));
+  return t.skillResponse([
+    t.textCard({ title: `${plan.origin.label} → ${plan.dest.label}`, description: lines.join('\n'), buttons }),
+    t.mentionCard(botName),
+  ]);
+}
+
+export function flightProblemText(
+  plan: Exclude<FlightPlan, { kind: 'ok' }>,
+  botName: string | null,
+): t.Json {
+  if (plan.kind === 'bad-date') {
+    return t.simpleTextWithMention(
+      `출발 날짜를 다시 알려주세요. 지난 날짜이거나 없는 날짜예요.\n예) ${EXAMPLES.flight}`,
+      botName,
+    );
+  }
+  const which = plan.which === 'origin' ? '출발지' : '도착지';
+  return t.simpleTextWithMention(
+    `${which}(${t.cut(plan.name, 20)})에 맞는 도시나 공항을 찾지 못했어요. 도시나 공항 이름으로 다시 알려주세요.`,
+    botName,
+  );
+}

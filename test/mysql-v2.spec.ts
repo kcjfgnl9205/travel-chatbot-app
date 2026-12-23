@@ -1,0 +1,393 @@
+import { join } from 'node:path';
+
+import { createConnection } from 'mysql2/promise';
+import request from 'supertest';
+
+import { runMigrations } from '../src/migrate';
+import { MYSQL_POOL_DEFAULTS } from '../src/modules/database/mysql.service';
+import { ResponsesRequest } from '../src/modules/openai/openai.service';
+import { TestApp, createApp, kakaoPayload } from './helpers';
+
+/**
+ * v2 를 **진짜 MySQL 과 HTTP 로** 끝까지 돌린다.
+ *
+ *   관리 API 로 지역·장소·태그·시설·예약 링크 등록 → 태그 생성·임베딩
+ *   → 카카오 v2 발화 → listCard → `/v2/r/{clickId}` 302 와 클릭 수
+ *   → "거기 근처" (직전 추천 장소 기준) → 항공권 링크 → 대화 기록
+ *
+ * MYSQL_TEST_HOST 가 있을 때만 돈다. ⚠️ 테스트 DB 를 통째로 비운다.
+ */
+const HOST = process.env.MYSQL_TEST_HOST;
+const suite = HOST ? describe : describe.skip;
+
+/** 분석기에 들어간 이번 발화. promptOf 가 마지막 줄 `사용자 발화: …` 로 넣는다 (위 줄은 이전 대화다). */
+const utteranceIn = (req: ResponsesRequest): string => req.input.split('\n').pop()!.replace('사용자 발화: ', '');
+
+const parsed = (over: Record<string, unknown>) => ({
+  intent: 'PLACE_RECOMMEND',
+  rewrittenQuery: '',
+  country: '대한민국',
+  region: null,
+  categories: [],
+  companion: null,
+  requiredFacilities: [],
+  explicitTags: [],
+  inferredTags: [],
+  nights: null,
+  days: null,
+  startDate: { year: null, month: null, day: null },
+  adults: null,
+  referencePlaceIds: [],
+  flight: null,
+  missing: [],
+  ...over,
+});
+
+suite('v2 추천 (MySQL·HTTP 통합)', () => {
+  const database = `${process.env.MYSQL_TEST_DATABASE ?? 'gajago_test'}_v2`;
+  const conn = () =>
+    createConnection({
+      host: HOST,
+      port: Number(process.env.MYSQL_TEST_PORT ?? 3306),
+      user: process.env.MYSQL_TEST_USER ?? 'root',
+      password: process.env.MYSQL_TEST_PASSWORD ?? '',
+      ...MYSQL_POOL_DEFAULTS,
+    });
+  const saved = { ...process.env };
+  let ctx: TestApp;
+  let sql: Awaited<ReturnType<typeof conn>>;
+
+  const auth = { 'X-Debug-Token': 'dbg-token' };
+  const http = () => request(ctx.app.getHttpServer());
+  const admin = {
+    get: (path: string) => http().get(`/api/v2/admin${path}`).set(auth),
+    post: (path: string, body?: unknown) => http().post(`/api/v2/admin${path}`).set(auth).send(body as object),
+    patch: (path: string, body: unknown) => http().patch(`/api/v2/admin${path}`).set(auth).send(body as object),
+    put: (path: string, body: unknown) => http().put(`/api/v2/admin${path}`).set(auth).send(body as object),
+    del: (path: string) => http().delete(`/api/v2/admin${path}`).set(auth),
+  };
+  const kakao = (utterance: string, userKey = 'v2-user') =>
+    http().post('/api/v2/kakao/router').send(kakaoPayload(`@가자고 ${utterance}`, { userKey }));
+  const clickIdOf = (url: string) => url.split('/v2/r/')[1];
+
+  const ids: Record<string, number> = {};
+  let tagId: Record<string, number> = {};
+  let facilityId: Record<string, number> = {};
+
+  beforeAll(async () => {
+    sql = await conn();
+    await sql.query(`DROP DATABASE IF EXISTS \`${database}\``);
+    await sql.query(`CREATE DATABASE \`${database}\``);
+    await sql.query(`USE \`${database}\``);
+    await runMigrations(sql, join(__dirname, '../db/mysql'), { log: () => undefined, warn: () => undefined });
+
+    Object.assign(process.env, {
+      MYSQL_HOST: HOST,
+      MYSQL_PORT: process.env.MYSQL_TEST_PORT ?? '3306',
+      MYSQL_USER: process.env.MYSQL_TEST_USER ?? 'root',
+      MYSQL_PASSWORD: process.env.MYSQL_TEST_PASSWORD ?? '',
+      MYSQL_DATABASE: database,
+      DEBUG_TOKEN: 'dbg-token',
+    });
+    ctx = await createApp();
+  });
+
+  afterAll(async () => {
+    await ctx?.app.close();
+    await sql?.end();
+    process.env = saved;
+  });
+
+  it('① 기준 목록 — 기본 데이터가 있고, 지역을 등록한다', async () => {
+    const tags = await admin.get('/tags?pageSize=100');
+    expect(tags.status).toBe(200);
+    expect(tags.body.pagination.total).toBe(55);
+    tagId = Object.fromEntries(tags.body.items.map((t: any) => [t.name, t.id]));
+    const facilities = await admin.get('/facilities?pageSize=100');
+    facilityId = Object.fromEntries(facilities.body.items.map((f: any) => [f.name, f.id]));
+
+    const kr = await admin.post('/regions', { level: 'COUNTRY', name: '대한민국', countryCode: 'KR', timezone: 'Asia/Seoul' });
+    expect(kr.status).toBe(201);
+    const gw = await admin.post('/regions', { parentId: kr.body.id, level: 'STATE', name: '강원', countryCode: 'KR' });
+    const gn = await admin.post('/regions', {
+      parentId: gw.body.id, level: 'CITY', name: '강릉', aliases: ['강능', 'gangneung'], countryCode: 'KR',
+    });
+    expect(gn.body).toMatchObject({ name: '강릉', aliases: ['강능', 'gangneung'], level: 'CITY' });
+    ids.kr = kr.body.id;
+    ids.gangneung = gn.body.id;
+    ids.anmok = (await admin.post('/regions', { parentId: gn.body.id, level: 'DISTRICT', name: '안목', countryCode: 'KR' })).body.id;
+
+    // 같은 이름 태그는 종류가 달라도 막는다 (LLM 에는 이름만 보낸다).
+    expect((await admin.post('/tags', { type: 'THEME', name: '연인' })).status).toBe(409);
+    // 없는 상위 지역은 FK 로 400.
+    expect((await admin.post('/regions', { parentId: 99999, level: 'CITY', name: 'x', countryCode: 'KR' })).status).toBe(400);
+  });
+
+  it('② 장소 등록 — 숙소·카페 셋, 상세·태그·시설·예약 링크', async () => {
+    const hotel = await admin.post('/places', {
+      regionId: ids.gangneung, category: 'STAY', name: '파도호텔', lat: 37.7951, lng: 128.9183,
+      description: '강릉 바다 앞 호텔. 오션뷰 객실', popularity: 0.6, verifyStatus: 'VERIFIED',
+    });
+    expect(hotel.status).toBe(201);
+    expect(hotel.body.place).toMatchObject({ name: '파도호텔', verifyStatus: 'VERIFIED', isActive: true });
+    expect(hotel.body.place.verifiedAt).not.toBeNull();
+    expect(hotel.body).toMatchObject({ stay: null, hours: [], tags: [], embedding: null, roomCount: 0 });
+    ids.hotel = hotel.body.place.id;
+
+    // 숙소 상세는 STAY 에만, 관광지 상세는 STAY 에 못 단다.
+    const stay = await admin.put(`/places/${ids.hotel}/stay`, { stayType: 'HOTEL', starRating: 4, checkinTime: '15:00' });
+    expect(stay.status).toBe(200);
+    expect(stay.body).toEqual({ stayType: 'HOTEL', starRating: 4, checkinTime: '15:00', checkoutTime: null, minPrice: null });
+    expect((await admin.put(`/places/${ids.hotel}/attraction`, { attractionType: 'NATURE' })).status).toBe(400);
+
+    const link = await admin.post('/place-links', {
+      placeId: ids.hotel, merchant: 'trip', url: 'https://kr.trip.com/hotels/detail/?hotelId=777',
+    });
+    expect(link.status).toBe(201);
+
+    const cafes: [string, string, number, number][] = [
+      ['안목바다카페', '안목 해변 앞 오션뷰 카페', 37.7720, 128.9480],
+      ['솔숲카페', '소나무 숲 속 조용한 카페', 37.7800, 128.9300],
+      ['경포로스터리', '경포호 근처 로스터리 카페', 37.7950, 128.9100],
+    ];
+    for (const [name, description, lat, lng] of cafes) {
+      const res = await admin.post('/places', {
+        regionId: ids.anmok, category: 'CAFE', name, description, lat, lng, popularity: 0.5,
+      });
+      expect(res.status).toBe(201);
+      expect(res.body.place.verifyStatus).toBe('AUTO');
+      ids[name] = res.body.place.id;
+    }
+
+    const tagged = await admin.put(`/places/${ids['안목바다카페']}/tags`, {
+      tags: [{ tagId: tagId['오션뷰'], score: 0.95 }, { tagId: tagId['연인'], score: 0.8 }],
+    });
+    expect(tagged.status).toBe(200);
+    expect(tagged.body.tags.map((t: any) => [t.name, t.score, t.source])).toEqual([
+      ['오션뷰', 0.95, 'MANUAL'],
+      ['연인', 0.8, 'MANUAL'],
+    ]);
+    expect((await admin.put(`/places/${ids['솔숲카페']}/tags`, { tags: [{ tagId: tagId['오션뷰'], score: 0.2 }] })).status).toBe(400);
+
+    const fac = await admin.put(`/places/${ids['경포로스터리']}/facilities`, {
+      facilities: [{ facilityId: facilityId['주차'], status: 'NO' }],
+    });
+    expect(fac.body.facilities).toEqual([expect.objectContaining({ name: '주차', status: 'NO', source: 'MANUAL' })]);
+
+    const hours = await admin.put(`/places/${ids['솔숲카페']}/hours`, {
+      hours: [{ dayOfWeek: 0, open: null, close: null }, { dayOfWeek: 1, open: '10:00', close: '21:00' }],
+    });
+    expect(hours.body.hours).toEqual([
+      { dayOfWeek: 0, open: null, close: null },
+      { dayOfWeek: 1, open: '10:00', close: '21:00' },
+    ]);
+
+    const list = await admin.get(`/places?category=CAFE&sort=name`);
+    expect(list.body.items.map((p: any) => p.name)).toEqual(['경포로스터리', '솔숲카페', '안목바다카페']);
+    expect((await admin.get('/places?q=안목')).body.items.map((p: any) => p.name)).toEqual(['안목바다카페']);
+  });
+
+  it('③ 태그 생성은 MANUAL 을 지키고, 임베딩을 만든다 · 빠진 임베딩 채우기', async () => {
+    ctx.openai.handlers.v2_place_tags = () => ({
+      tags: [
+        { name: '조용한', score: 0.9 },
+        { name: '오션뷰', score: 0.4 },
+        { name: '없는태그', score: 1 },
+        { name: '힐링', score: 0.2 },
+      ],
+    });
+    const gen = await admin.post(`/places/${ids['안목바다카페']}/tags/generate`);
+    expect(gen.status).toBe(200);
+    expect(gen.body.tags.map((t: any) => [t.name, t.score, t.source])).toEqual([
+      ['오션뷰', 0.95, 'MANUAL'],
+      ['조용한', 0.9, 'LLM'],
+      ['연인', 0.8, 'MANUAL'],
+    ]);
+    expect(gen.body.embedding).toMatchObject({ model: 'fake-embedding', stale: false });
+    expect(gen.body.embedding.sourceTxt).toContain('안목 카페 안목바다카페.');
+
+    const fill = await admin.post('/places/embeddings/fill?limit=10');
+    expect(fill.status).toBe(200);
+    expect(fill.body).toMatchObject({ failed: [], remaining: 0 });
+    expect(fill.body.done.sort()).toEqual([ids.hotel, ids['솔숲카페'], ids['경포로스터리']].sort());
+
+    // 설명을 고치면 임베딩이 낡았다고 알려준다.
+    await new Promise((r) => setTimeout(r, 20));
+    const edited = await admin.patch(`/places/${ids['솔숲카페']}`, { description: '소나무 숲 속 조용한 카페. 주차 가능' });
+    expect(edited.body.embedding.stale).toBe(true);
+  });
+
+  let firstClick = '';
+
+  it('④ 카카오 v2 — 분석 → 후보 → 점수 → listCard, 링크는 /v2/r', async () => {
+    ctx.openai.handlers.v2_query = (req) => {
+      const text = utteranceIn(req);
+      if (text.includes('거기 근처')) {
+        return parsed({
+          rewrittenQuery: '안목바다카페 근처 카페', categories: ['CAFE'], referencePlaceIds: [ids['안목바다카페']],
+        });
+      }
+      if (text.includes('호텔')) {
+        return parsed({
+          rewrittenQuery: '강릉 오션뷰 호텔', region: '강릉', categories: ['STAY'], explicitTags: ['오션뷰'],
+          nights: 2, startDate: { year: null, month: 1, day: 12 }, adults: 2,
+        });
+      }
+      if (text.includes('항공권')) {
+        return parsed({
+          intent: 'FLIGHT_SEARCH', rewrittenQuery: '서울 → 오사카 항공권', nights: 3,
+          flight: {
+            origin: '인천', destination: '오사카', departYear: null, departMonth: 1, departDay: 12,
+            oneWay: false, adults: 2, children: 0, infants: 0, extraConditions: [],
+          },
+        });
+      }
+      if (text.includes('부산')) return parsed({ region: '부산', categories: ['CAFE'] });
+      if (text.includes('그냥 카페')) return parsed({ categories: ['CAFE'] });
+      return parsed({
+        rewrittenQuery: '강릉 바다 보이는 연인 카페, 주차', region: '강능', categories: ['CAFE'], companion: '연인',
+        explicitTags: ['오션뷰'], requiredFacilities: ['주차'],
+      });
+    };
+
+    const res = await kakao('강능 바다 보이는 카페 연인이랑, 주차 되는 곳');
+    expect(res.status).toBe(201);
+    const [card, notice] = res.body.template.outputs;
+    expect(card.listCard.header.title).toBe('강릉 카페 추천');
+    // 주차 NO 인 경포로스터리는 빠지고, 확인 안 된 곳은 "확인 필요" 로 나온다.
+    const titles = card.listCard.items.map((i: any) => i.title);
+    expect(titles).toEqual(['안목바다카페 *', '솔숲카페 *']);
+    expect(card.listCard.items[0].description).toContain('주차 확인 필요');
+    expect(notice.simpleText.text).toContain('검수 전');
+    expect(notice.simpleText.text).not.toContain('제휴링크');
+    const url = card.listCard.items[0].link.web;
+    expect(url).toMatch(/^http:\/\/testserver\/v2\/r\/[A-Za-z0-9_-]{12}$/);
+    firstClick = clickIdOf(url);
+
+    // 분석기에는 기준 목록이 enum 으로 간다.
+    const call = ctx.openai.calls.find((c) => (c.format as any)?.name === 'v2_query')!;
+    const schema = (call.format as any).schema;
+    expect(schema.properties.categories.items.enum).toContain('CAFE');
+  });
+
+  it('⑤ /v2/r — 지도 링크는 카카오맵으로, 누를 때마다 센다', async () => {
+    const first = await http().get(`/v2/r/${firstClick}`).redirects(0);
+    expect(first.status).toBe(302);
+    expect(first.headers.location).toBe(
+      `https://map.kakao.com/link/map/${encodeURIComponent('안목바다카페')},37.772,128.948`,
+    );
+    await http().get(`/v2/r/${firstClick}`).redirects(0);
+    await new Promise((r) => setTimeout(r, 50));
+    const [rows]: any = await sql.query(
+      'SELECT kind, place_id, click_count, target_url, message_id IS NOT NULL AS has_message FROM v2_outbound_links WHERE click_id = ?',
+      [firstClick],
+    );
+    expect(rows[0]).toMatchObject({ kind: 'MAP', place_id: ids['안목바다카페'], click_count: 2, has_message: 1 });
+    expect(rows[0].target_url).toContain('map.kakao.com');
+
+    const links = await admin.get(`/outbound-links?placeId=${ids['안목바다카페']}`);
+    expect(links.status).toBe(200);
+    expect(links.body.items[0]).toMatchObject({ clickId: firstClick, clickCount: 2 });
+  });
+
+  it('⑥ "거기 근처" — 직전 추천 장소 기준으로 거리순 후보', async () => {
+    const res = await kakao('거기 근처 카페');
+    const card = res.body.template.outputs[0].listCard;
+    expect(card.header.title).toBe('안목바다카페 근처 카페');
+    expect(card.items[0].title).toBe('솔숲카페 *');
+    expect(card.items[0].description).toMatch(/^\d(\.\d)?km|^\d+m/);
+    // 분석기에 직전 추천 장소가 갔다.
+    const last = ctx.openai.calls.filter((c) => (c.format as any)?.name === 'v2_query').pop()!;
+    expect(last.input).toContain(`${ids['안목바다카페']}`);
+  });
+
+  it('⑦ 숙소 — 예약 링크에 날짜·인원이 붙고, 애드픽을 거쳐 보낸다', async () => {
+    const res = await kakao('강릉 오션뷰 호텔 1월 12일부터 2박 2명');
+    const [card, notice] = res.body.template.outputs;
+    expect(card.listCard.items.map((i: any) => i.title)).toEqual(['파도호텔']);
+    expect(notice.simpleText.text).toContain('체크인 2박, 성인 2명 기준');
+    expect(notice.simpleText.text).toContain('제휴링크');
+
+    const clickId = clickIdOf(card.listCard.items[0].link.web);
+    const [rows]: any = await sql.query('SELECT kind, merchant, source_url, identity_url FROM v2_outbound_links WHERE click_id = ?', [clickId]);
+    expect(rows[0]).toMatchObject({ kind: 'BOOKING', merchant: 'trip', identity_url: 'https://kr.trip.com/hotels/detail/?hotelId=777' });
+    expect(rows[0].source_url).toContain('hotelId=777');
+    expect(rows[0].source_url).not.toBe(rows[0].identity_url);
+
+    const go = await http().get(`/v2/r/${clickId}`).redirects(0);
+    expect(go.status).toBe(302);
+    // 테스트는 애드픽 키가 없어 링크 템플릿으로 바뀐다 (setup.ts). 어느 쪽이든 원래 주소를 싣는다.
+    expect(decodeURIComponent(go.headers.location)).toContain('hotelId=777');
+    await new Promise((r) => setTimeout(r, 50));
+    const [cache]: any = await sql.query('SELECT merchant, source_url FROM v2_affiliate_links');
+    expect(cache).toEqual([{ merchant: 'trip', source_url: rows[0].source_url }]);
+  });
+
+  it('⑧ 되묻기·모르는 지역', async () => {
+    const ask = await kakao('그냥 카페');
+    expect(ask.body.template.outputs[0].simpleText.text).toContain('어느 지역을 찾으세요?');
+    const unknown = await kakao('부산 카페');
+    expect(unknown.body.template.outputs[0].simpleText.text).toContain("'부산' 지역은 아직 준비되지 않았어요");
+  });
+
+  it('⑨ 항공권 — 도시·공항을 등록하면 판매처 버튼 셋, 검색 기록이 남는다', async () => {
+    await admin.post('/flight-cities', { code: 'SEL', name: '서울', aliases: ['인천'], providerCodes: { defaultAirport: 'ICN' } });
+    await admin.post('/flight-cities', { code: 'OSA', name: '오사카' });
+    await admin.post('/flight-airports', { code: 'ICN', cityCode: 'SEL', name: '인천국제공항' });
+    await admin.post('/flight-airports', { code: 'KIX', cityCode: 'OSA', name: '간사이' });
+
+    const res = await kakao('인천에서 오사카 항공권 1월 12일 3박 2명');
+    const card = res.body.template.outputs[0].textCard;
+    expect(card.title).toBe('서울 → 오사카');
+    expect(card.description).toContain('왕복 · 성인 2명');
+    expect(card.description).toContain('판매처에서 확인');
+    expect(card.buttons.map((b: any) => b.label)).toEqual(['트립닷컴에서 보기', '스카이스캐너에서 보기', '마이리얼트립에서 보기']);
+
+    const searches = await admin.get('/flight-searches');
+    expect(searches.body.items[0]).toMatchObject({ originCity: 'SEL', destCity: 'OSA', adults: 2 });
+    const [rows]: any = await sql.query("SELECT merchant FROM v2_outbound_links WHERE kind = 'FLIGHT' ORDER BY position");
+    expect(rows.map((r: any) => r.merchant)).toEqual(['trip', 'skyscanner', 'myrealtrip']);
+  });
+
+  it('⑩ 대화 기록 — 한 세션에 USER·ASSISTANT 가 번갈아, 분석 결과와 추천 장소가 남는다', async () => {
+    const sessions = await admin.get('/chat-sessions');
+    expect(sessions.body.pagination.total).toBe(1);
+    const messages = await admin.get(`/chat-messages?sessionId=${sessions.body.items[0].id}&pageSize=100&sort=order`);
+    expect(messages.status).toBe(200);
+    const items = messages.body.items;
+    expect(items).toHaveLength(12); // 여섯 턴 × (USER + ASSISTANT)
+    expect(items[0]).toMatchObject({ role: 'USER', rewrittenQuery: '강릉 바다 보이는 연인 카페, 주차' });
+    expect(items[0].parsedQuery).toMatchObject({ intent: 'PLACE_RECOMMEND', region: '강능' });
+    expect(items[1]).toMatchObject({ role: 'ASSISTANT', placeIds: [ids['안목바다카페'], ids['솔숲카페']] });
+
+    // v1 users 의 활동 칸도 올라간다 — 관리 화면 사용자 목록이 이 값을 쓴다.
+    const [users]: any = await sql.query(
+      'SELECT message_count, last_seen_at > first_seen_at AS seen FROM users WHERE id = ?',
+      [sessions.body.items[0].userId],
+    );
+    expect(users[0]).toMatchObject({ message_count: 6, seen: 1 });
+  });
+
+  it('⑪ 지우기 — 클릭 기록이 가리키는 장소는 409, 아니면 딸린 것까지 지운다', async () => {
+    expect((await admin.del(`/places/${ids['안목바다카페']}`)).status).toBe(409);
+    const fresh = await admin.post('/places', { regionId: ids.anmok, category: 'BEACH', name: '안목해변', lat: 37.77, lng: 128.95 });
+    const id = fresh.body.place.id;
+    await admin.put(`/places/${id}/attraction`, { attractionType: 'NATURE', admissionFee: 0 });
+    await admin.put(`/places/${id}/tags`, { tags: [{ tagId: tagId['오션뷰'], score: 0.9 }] });
+    await admin.put(`/places/${id}/hours`, { hours: [{ dayOfWeek: 1, open: '00:00', close: '24:00' }] });
+    const gone = await admin.del(`/places/${id}`);
+    expect(gone.status).toBe(200);
+    expect(gone.body.name).toBe('안목해변');
+    expect((await admin.get(`/places/${id}`)).status).toBe(404);
+    const [left]: any = await sql.query(
+      'SELECT (SELECT COUNT(*) FROM v2_place_tags WHERE place_id = ?) + (SELECT COUNT(*) FROM v2_place_hours WHERE place_id = ?) + (SELECT COUNT(*) FROM v2_attraction_details WHERE place_id = ?) AS n',
+      [id, id, id],
+    );
+    expect(Number(left[0].n)).toBe(0);
+    // 지역 태그
+    const rt = await admin.put(`/regions/${ids.gangneung}/tags`, { tags: [{ tagId: tagId['오션뷰'], score: 0.9 }] });
+    expect(rt.body.tags).toEqual([expect.objectContaining({ name: '오션뷰', score: 0.9, source: 'MANUAL' })]);
+    // 지역을 가리키는 장소가 있으면 지역은 못 지운다.
+    expect((await admin.del(`/regions/${ids.anmok}`)).status).toBe(409);
+  });
+});

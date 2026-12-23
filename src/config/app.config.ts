@@ -104,6 +104,18 @@ export interface AppConfig {
   hotelThumbnails: boolean;
   hotelThumbnailTimeoutMs: number;
   hotelThumbnailMaxBytes: number;
+
+  /** v2 질의 재작성·분석 (docs/v2/DESIGN.md 7장). */
+  v2AnalyzeModel: string;
+  v2AnalyzeEffort: string;
+  v2AnalyzeTimeoutMs: number;
+  /** v2 관리 화면의 "태그 생성" 버튼이 쓰는 모델. */
+  v2TagModel: string;
+  /** v2 장소·발화 임베딩 모델. 바꾸면 모든 장소의 임베딩을 다시 만들어야 한다. */
+  v2EmbeddingModel: string;
+  v2EmbeddingTimeoutMs: number;
+  /** 같은 사용자의 마지막 메시지에서 이만큼 지나면 새 대화(세션)로 본다. */
+  v2SessionIdleMinutes: number;
 }
 
 function str(name: string, fallback = ''): string {
@@ -284,6 +296,19 @@ export function loadConfig(): AppConfig {
     //    들어온 요청은 곧 폴백 블록이 부른 요청이므로 그게 정답이고, 블록을 다시
     //    만들어 ID 가 바뀌어도 저절로 따라간다. 설정은 그걸 덮어쓰고 싶을 때만 쓴다.
     fallbackBlockId: str('KAKAO_BLOCK_ID_FALLBACK'),
+
+    // ---------------------------------------------------------------- v2
+    // 질의 분석은 콜백(1분) 안에서 돈다. 콜백이 꺼진 블록이면 5초 안에서 돌아야 해서
+    // 기본값을 짧게 둔다 — 넘기면 한 번 더 시도하고, 그래도 안 되면 되묻기로 떨어진다.
+    v2AnalyzeModel: str('V2_ANALYZE_MODEL', 'gpt-5.6-luna'),
+    v2AnalyzeEffort: str('V2_ANALYZE_EFFORT', 'none'),
+    v2AnalyzeTimeoutMs: Math.round(num('V2_ANALYZE_TIMEOUT_SECONDS', 8) * 1000),
+    // 관리 화면 버튼으로만 돈다. 사용자를 기다리게 하지 않으므로 품질 쪽 모델을 쓴다.
+    v2TagModel: str('V2_TAG_MODEL', 'gpt-5.6-terra'),
+    // ⚠️ 발화와 장소가 **같은 모델**이어야 비교가 된다. 바꾸는 순서는 DESIGN.md 15장.
+    v2EmbeddingModel: str('V2_EMBEDDING_MODEL', 'text-embedding-3-small'),
+    v2EmbeddingTimeoutMs: Math.round(num('V2_EMBEDDING_TIMEOUT_SECONDS', 3) * 1000),
+    v2SessionIdleMinutes: num('V2_SESSION_IDLE_MINUTES', 30),
   };
 }
 
@@ -310,5 +335,9 @@ export const redirectUrl = (c: AppConfig, clickId: string): string =>
  */
 export const attractionRedirectUrl = (c: AppConfig, attractionId: number): string =>
   `${c.publicBaseUrl.replace(/\/+$/, '')}/a/${attractionId}`;
+
+/** v2 링크. `/r/{clickId}`(v1)와 테이블이 달라서 경로도 따로 둔다. */
+export const v2RedirectUrl = (c: AppConfig, clickId: string): string =>
+  `${c.publicBaseUrl.replace(/\/+$/, '')}/v2/r/${clickId}`;
 
 export const CONFIG = 'APP_CONFIG';

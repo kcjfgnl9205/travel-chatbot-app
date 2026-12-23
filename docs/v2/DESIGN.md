@@ -21,6 +21,9 @@ v1 테이블과 같은 DB에 두면서 바꾼 것이다. 왜 그렇게 정했는
 | 카카오 5초 제한 | 응답을 콜백으로 보낸다. AI 검색으로 보충한 결과는 다음 응답부터 나간다 | 2, 11 |
 | 근처 검색 | 좌표 범위로 먼저 거르는 조건과 `idx_geo` 인덱스를 추가했다 | 8 |
 | 항공권 링크 형식 | 확인되지 않은 예시 대신 v1에서 실제로 확인한 형식(`search-url.ts`)을 쓴다 | 12 |
+| 분석 출력 | `startDate`(여행 시작일), `adults`(인원)를 더했다. 숙소 예약 링크에 날짜·인원을 붙이려면 필요하다 | 7 |
+| 하위 지역 | 재귀 쿼리 대신 서버가 지역 목록(30초 캐시)에서 하위 id를 구해 `IN (?)`으로 넘긴다 | 8 |
+| 대표 공항 | 도시만 말하면 `v2_flight_cities.provider_codes.defaultAirport`의 공항으로 검색 링크를 만든다 | 12 |
 
 ## 1. 개요
 
@@ -530,6 +533,8 @@ OpenAI Structured Outputs로 형식을 고정한다. 값이 없으면 항목을 
   "inferredTags": ["로맨틱", "오션뷰"],
   "nights": 2,
   "days": 3,
+  "startDate": { "year": null, "month": null, "day": null },
+  "adults": null,
   "referencePlaceIds": [],
   "flight": null,
   "missing": []
@@ -551,6 +556,8 @@ OpenAI Structured Outputs로 형식을 고정한다. 값이 없으면 항목을 
   "inferredTags": [],
   "nights": 2,
   "days": 3,
+  "startDate": { "year": null, "month": 1, "day": 12 },
+  "adults": 3,
   "referencePlaceIds": [],
   "flight": {
     "origin": "인천",
@@ -569,6 +576,9 @@ OpenAI Structured Outputs로 형식을 고정한다. 값이 없으면 항목을 
 ```
 
 연도와 돌아오는 날짜는 LLM이 아니라 코드가 계산한다.
+
+- `startDate`는 여행 시작일(숙소 체크인)이고 `adults`는 성인 수다. 말하지 않았으면 `null`이다. 숙소 예약 링크는 말하지 않은 값을 기본값(내일 체크인, 1박, 성인 2명)으로 채우고, 카드 아래 안내에 기본값이라고 적는다.
+- `missing`은 LLM 답을 쓰지 않고 코드가 다시 정한다. 태그·시설·카테고리는 목록에 있는 값만 남기고, `referencePlaceIds`는 직전에 추천한 장소 id만 남긴다.
 
 ### 의도
 
@@ -682,6 +692,9 @@ SELECT role, content, place_ids
 ## 8. 검색과 정렬
 
 ### 후보 조회 (하위 지역 포함)
+
+구현은 아래 재귀 쿼리 대신 서버가 지역 목록(`v2_regions`, 30초 캐시)에서 하위 지역 id를 구해 `region_id IN (?)`으로 넘긴다. 지역 이름 매칭에 어차피 목록 전체가 필요하고, 쿼리가 단순해진다. 임베딩은 `LEFT JOIN`이라 아직 없는 장소도 후보에 든다(유사도 0).
+
 
 ```sql
 WITH RECURSIVE sub AS (
@@ -1010,6 +1023,8 @@ SELECT id, price_per_adult, currency, fetched_at
 
 순서는 v1 `LINK_MERCHANTS`와 같다. 만든 주소는 판매처마다 `v2_outbound_links` 행의 `source_url`이 되고, 카드에는 `/v2/r/{clickId}`만 들어간다(13장).
 
+출발·도착 이름은 공항 이름 → 항공 도시 이름 → v2 지역(연결된 항공 도시, 없으면 상위 지역의 것) 순으로 찾는다. 사용자가 공항을 말하지 않았으면 링크에 넣을 공항은 `provider_codes.defaultAirport` → 도시 코드와 같은 공항 → 코드순 첫 공항이다.
+
 ### 화면 표시
 
 ```
@@ -1172,6 +1187,7 @@ click_id 로 행을 찾고 click_count + 1, 클릭 시각 갱신 (DB 왕복 1번
 
 - 애드픽 API 클라이언트(`AdpickService`)와 취급하지 않는 판매처 목록(`ADPICK_UNSUPPORTED_MERCHANTS`)은 v1 것을 그대로 쓴다. 캐시 테이블만 `v2_affiliate_links`로 바꾼다.
 - 변환에 실패해도 원본 주소로 보낸다. 수수료는 없지만 사용자는 예약 페이지에 도착한다.
+- `merchant`가 `NULL`인 줄(지도, 공식 홈페이지)은 애드픽에 보내지 않는다. v1 `adpickCarries`는 판매처를 모르면 변환 대상으로 보므로, 호출하기 전에 `merchant`가 있는지 먼저 본다.
 
 ### 집계 예시
 
@@ -1245,7 +1261,7 @@ SELECT place_id, COUNT(*) AS shown, SUM(click_count > 0) AS clicked
 - [ ] 항공권 가격 API 선정: 한국 노선 데이터 양, 1인 기준 여부, DB 저장 허용 확인
 - [ ] 존재 여부 확인용 장소 API 선정, DB 저장 허용 범위 확인
 - [ ] 호텔 판매처를 트립닷컴 외에 늘릴지 결정. 늘리면 애드픽을 거쳐도 날짜·인원이 유지되는지 확인
-- [ ] v2 발화도 `users.last_seen_at`, `message_count`를 올릴지 결정 (관리 화면 사용자 목록이 이 값을 쓴다)
+- [x] v2 발화도 `users.last_seen_at`, `message_count`를 올린다 (사용자 발화 한 번에 1). `message_count`는 v1 `messages` 줄 수 + v2 USER 메시지 수다
 
 ### 출시 전에 필요
 
@@ -1256,3 +1272,31 @@ SELECT place_id, COUNT(*) AS shown, SUM(click_count > 0) AS clicked
 - [ ] OpenAI 장애 시 대체 응답, 사용자별 호출 제한
 - [ ] 대화 저장에 대한 개인정보 처리 방침과 보관 기간
 - [ ] 추천 결과 피드백 (좋아요, 저장) 수집. 클릭은 `v2_outbound_links`로 수집된다
+
+## 17. 구현된 엔드포인트 (3단계까지)
+
+코드는 `src/modules/v2/`에 있다. v1 경로는 그대로 둔다.
+
+| 경로 | 하는 일 |
+|---|---|
+| `POST /api/v2/kakao/router` | 카카오 스킬. 대화 저장 → 질의 분석 → 장소 추천(listCard) 또는 항공권 링크(textCard). `KAKAO_RESPONSE_BUDGET_SECONDS`를 넘기면 콜백이 켜진 블록은 `useCallback` 뒤 콜백으로 보낸다. 코스·여행지 추천은 "준비 중" 안내다 |
+| `GET /v2/r/{clickId}` | 클릭 수를 올리고 302. 호텔·항공권은 애드픽 커미션 링크로 바꾼다 (13장) |
+| `/api/v2/admin/*` | 관리 API. 관리 화면과 같은 토큰(로그인 Bearer 또는 `X-Debug-Token`)으로 연다 |
+
+관리 API:
+
+| 경로 | 동작 |
+|---|---|
+| `regions`, `categories`, `tag-types`, `tags`, `facilities`, `place-links`, `room-types`, `flight-cities`, `flight-airports`, `flight-batch-routes` | 목록·하나·등록·수정·삭제 |
+| `flight-prices`, `affiliate-links`, `chat-sessions`, `courses` | 목록·하나·삭제 (기록·캐시) |
+| `flight-searches`, `outbound-links`, `chat-messages`, `course-items`, `place-fill-logs` | 목록·하나 (기록) |
+| `places` | 목록·하나(딸린 것 전부)·등록·수정·삭제. 클릭·코스 기록이 가리키면 삭제는 409 — `isActive=false`로 뺀다 |
+| `places/{id}/stay`, `places/{id}/attraction` | 상세 저장(PUT)·삭제 |
+| `places/{id}/hours`, `places/{id}/tags`, `places/{id}/facilities` | 통째로 바꾸기(PUT) |
+| `POST places/{id}/tags/generate` | LLM 태그 다시 생성(MANUAL 유지) + 임베딩 |
+| `POST places/{id}/embedding`, `POST places/embeddings/fill` | 임베딩 다시 만들기, 빠진 것 채우기 |
+| `regions/{id}/tags` | 지역 태그 보기·바꾸기 |
+
+- 목록은 `page`, `pageSize`, `sort`, `q`(이름 앞부분)와 칸별 필터를 받는다. 응답은 `{ items, pagination }`이다.
+- 기준 목록(지역·태그·카테고리·시설·항공 도시)을 고치면 같은 서버에는 바로, 다른 서버에는 30초 안에 반영된다.
+- 서버의 nginx에 `/api/v2/kakao/`(앱이 죽었을 때 안내 말풍선)와 `/api/v2/admin/`(태그 생성용 120초) 위치를 추가했다. 서버에서 설정 파일을 복사하고 reload 해야 적용된다.

@@ -13,6 +13,7 @@ import { HealthModule } from './modules/health/health.module';
 import { KakaoModule } from './modules/kakao/kakao.module';
 import { MaintenanceModule } from './modules/maintenance/maintenance.module';
 import { RedirectModule } from './modules/redirect/redirect.module';
+import { V2Module } from './modules/v2/v2.module';
 
 /**
  * 최상위 루트 모듈.
@@ -35,6 +36,7 @@ import { RedirectModule } from './modules/redirect/redirect.module';
     UsersAdminModule,
     BotMessagesModule,
     AuthModule,
+    V2Module,
   ],
 })
 export class AppModule {}

@@ -1,0 +1,21 @@
+import { Module } from '@nestjs/common';
+
+import { OpenAiModule } from '../../openai/openai.module';
+import { V2PlaceEnrichService } from '../ai/place-enrich.service';
+import { V2CoreModule } from '../v2-core.module';
+import { crudController } from './crud.controller';
+import { V2PlacesAdminController, V2RegionTagsAdminController } from './places-admin.controller';
+import { RESOURCES } from './resources';
+
+/**
+ * v2 관리 API (`/api/v2/admin/*`). 화면은 따로 있다 (bot-admin).
+ *
+ * ⚠️ 장소 컨트롤러를 **먼저** 둔다. `/regions/:id/tags` 가 일반 표의 `/regions/:id` 보다
+ *    먼저 잡혀야 한다 (Nest 는 등록 순서대로 경로를 맞춘다).
+ */
+@Module({
+  imports: [V2CoreModule, OpenAiModule],
+  controllers: [V2PlacesAdminController, V2RegionTagsAdminController, ...RESOURCES.map(crudController)],
+  providers: [V2PlaceEnrichService],
+})
+export class V2AdminModule {}

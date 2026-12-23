@@ -12,9 +12,11 @@ import { IntentService } from '../src/modules/intent/intent.service';
 import { OpenAiService } from '../src/modules/openai/openai.service';
 import { PlacesService } from '../src/modules/places/places.service';
 import { SearchService } from '../src/modules/search/search.service';
+import { V2EmbeddingService } from '../src/modules/v2/ai/embedding.service';
 import { FakeAttractionProvider } from './fake-attraction-provider';
 import { FakeHotelProvider } from './fake-provider';
 import { FakeOpenAiService } from './fake-openai';
+import { FakeV2EmbeddingService } from './fake-v2-embedding';
 
 /** **유일한 진입점.** 호텔·항공권·관광지가 전부 여기로 온다. */
 export const ROUTER = '/api/v1/kakao/router';
@@ -52,6 +54,8 @@ export interface TestApp {
   attractionProvider: FakeAttractionProvider;
   backfill: FakeBackfillService;
   openai: FakeOpenAiService;
+  /** v2 임베딩 대역. 글자 조각으로 벡터를 만든다 — 같은 말이 많이 겹치면 가깝다. */
+  embeddings: FakeV2EmbeddingService;
   /** 캐시·별칭·의도 메모리를 한 번에 비운다. 테스트끼리 안 섞이게 하는 스위치. */
   reset(): void;
 }
@@ -67,6 +71,7 @@ export async function createApp(
   const attractionProvider = new FakeAttractionProvider();
   const backfill = new FakeBackfillService();
   const openai = new FakeOpenAiService();
+  const embeddings = new FakeV2EmbeddingService();
 
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     // 실제 OpenAI 를 부르지 않는다 — 검색(provider)도, 발화 해석(OpenAiService)도.
@@ -78,6 +83,8 @@ export async function createApp(
     .useValue(backfill)
     .overrideProvider(OpenAiService)
     .useValue(openai)
+    .overrideProvider(V2EmbeddingService)
+    .useValue(embeddings)
     .compile();
 
   const app = moduleRef.createNestApplication();
@@ -96,6 +103,7 @@ export async function createApp(
     attractionProvider,
     backfill,
     openai,
+    embeddings,
     reset() {
       backfill.reset();
       search.clearMemory();
@@ -104,6 +112,7 @@ export async function createApp(
       provider.reset();
       attractionProvider.reset();
       openai.reset();
+      embeddings.reset();
     },
   };
 }
