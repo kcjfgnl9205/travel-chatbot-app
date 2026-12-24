@@ -170,19 +170,31 @@ export class V2AnswerService {
         // 도착지를 안 말한 것은 문제가 아니다. 갈 수 있는 곳을 보여주고 고르게 한다.
         // 링크를 걸지 않으므로(줄을 누르면 발화로 돌아온다) 추적할 것도 없다.
         if (plan.kind === 'browse') {
-          return plain(cards.flightBrowseCard(plan, botName), {
-            ...emptyTrace('flight-browse'),
-            flight: {
-              origin: plan.origin.city.code,
-              originAirport: plan.origin.searchAirport,
-              destination: plan.dests.map((d) => d.city.code).join(','),
-              destinationAirport: null,
-              departDate: null,
-              returnDate: null,
-              price: null,
-              priceHidden: [],
+          // ⚠️ **`plain()` 을 쓰면 안 된다.** 목록은 listCard 라 `textOf` 가 읽지 못하고,
+          //    멘션 카드의 "…에게 이어서 말하기" 가 봇의 답으로 기록된다. 그러면 다음 턴의
+          //    "이전 대화" 가 엉뚱해지고, 못 찾은 발화 집계(12장)도 이 턴을 실패로 센다.
+          //    보여준 도시를 적어 두면 다음 턴의 "두 번째 거" 도 풀 수 있다.
+          const listed = plan.dests.map((d) => d.label).join(', ');
+          return {
+            text: listed
+              ? `항공권: ${plan.origin.label}에서 갈 수 있는 곳 — ${listed}`
+              : textOf(cards.flightBrowseCard(plan, botName)),
+            links: [],
+            render: () => cards.flightBrowseCard(plan, botName),
+            trace: {
+              ...emptyTrace('flight-browse'),
+              flight: {
+                origin: plan.origin.city.code,
+                originAirport: plan.origin.searchAirport,
+                destination: plan.dests.map((d) => d.city.code).join(','),
+                destinationAirport: null,
+                departDate: null,
+                returnDate: null,
+                price: null,
+                priceHidden: [],
+              },
             },
-          });
+          };
         }
         if (plan.kind !== 'ok') return plain(cards.flightProblemText(plan, botName), emptyTrace('flight-problem'));
         return {
