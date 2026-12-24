@@ -172,11 +172,12 @@ export function flightCard(plan: Extract<FlightPlan, { kind: 'ok' }>, links: Iss
       : `${shortDate(plan.departDate)} ${trip}`;
   const lines = [`${when} · ${pax}`];
   if (plan.price) {
-    // 날짜가 아니라 **그 달**을 찍는다. 모으는 값이 "그 달 왕복 최저가" 라서
-    // 어느 날의 가격이 아니다 (DESIGN.md 12장 "가격 조회").
+    // 기준을 같이 찍는다. 날짜별이면 바로 위 줄의 그 일정 가격이고, 월별이면 어느 날의
+    // 가격이 아니라 "그 달 왕복 최저가" 다 (DESIGN.md 12장 "가격 조회").
     const won = plan.price.currency === 'KRW' ? '원' : ` ${plan.price.currency}`;
+    const basis = plan.price.basis === 'date' ? '이 날짜 왕복' : `${monthLabel(plan.price.month)} 왕복`;
     lines.push(
-      `${monthLabel(plan.price.month)} 왕복 기준 1인 예상 최저가 ${Math.round(plan.price.perAdult).toLocaleString('ko-KR')}${won}`,
+      `${basis} 기준 1인 예상 최저가 ${Math.round(plan.price.perAdult).toLocaleString('ko-KR')}${won}`,
     );
   } else if (plan.priceHidden.length) {
     lines.push(`${plan.priceHidden.join(', ')} 조건은 판매처에서 직접 골라 주세요. 예상가는 표시하지 않았어요.`);

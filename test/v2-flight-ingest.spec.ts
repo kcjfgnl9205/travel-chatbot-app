@@ -3,7 +3,7 @@ import { ExecutionContext, NotFoundException, UnauthorizedException } from '@nes
 import { IngestTokenGuard } from '../src/common/guards/ingest-token.guard';
 import { AppConfig } from '../src/config/app.config';
 import { Meta } from '../src/modules/v2/recommend/meta.service';
-import { checkPrices, checkRuns } from '../src/modules/v2/ingest/flight-ingest.validate';
+import { checkDatedPrices, checkPrices, checkRuns } from '../src/modules/v2/ingest/flight-ingest.validate';
 
 const META: Meta = {
   categories: [],
@@ -132,6 +132,71 @@ describe('v2 항공 수집 — 받은 값 검사', () => {
       cities,
     );
     expect(runs).toEqual([{ originCity: 'SEL', destCity: 'OSA', status: 'SUCCESS' }]);
+  });
+});
+
+describe('v2 항공 수집 — 날짜별 가격 검사', () => {
+  const TODAY = '2027-01-10';
+  const dated = (over: Record<string, unknown> = {}) => ({
+    originCity: 'SEL',
+    destCity: 'OSA',
+    departDate: '2027-02-12',
+    returnDate: '2027-02-15',
+    pricePerAdult: 289000,
+    currency: 'KRW',
+    ...over,
+  });
+  const check = (items: unknown[]) => checkDatedPrices(items, META, TODAY);
+
+  it('제대로 된 건은 통과한다 — 공항은 안 보내면 비우고, 보내면 대문자로 적는다', () => {
+    const { prices, errors } = check([dated(), dated({ departDate: '2027-03-01', returnDate: '2027-03-05', originAirport: 'icn' })]);
+    expect(errors).toEqual([]);
+    expect(prices).toEqual([
+      {
+        originCity: 'SEL', destCity: 'OSA', originAirport: null, destAirport: null,
+        departDate: '2027-02-12', returnDate: '2027-02-15', pricePerAdult: 289000, currency: 'KRW',
+      },
+      expect.objectContaining({ originAirport: 'ICN', departDate: '2027-03-01' }),
+    ]);
+  });
+
+  it('같은 일정이 여러 건이면 가장 싼 것 하나만 남긴다 — 오는 날이 다르면 다른 일정이다', () => {
+    const { prices } = check([
+      dated({ pricePerAdult: 300000 }),
+      dated({ pricePerAdult: 289000 }),
+      dated({ returnDate: '2027-02-16', pricePerAdult: 250000 }),
+    ]);
+    expect(prices.map((p) => [p.returnDate, p.pricePerAdult])).toEqual([
+      ['2027-02-15', 289000],
+      ['2027-02-16', 250000],
+    ]);
+  });
+
+  it('날짜·왕복·공항 규칙을 어기면 그 건만 거른다', () => {
+    const cases: [Record<string, unknown>, string][] = [
+      [{ returnDate: undefined }, 'bad-returnDate: 왕복만'],
+      [{ departDate: '2027-02-30' }, 'bad-departDate: 있는 날짜'],
+      [{ departDate: '2027/02/12' }, 'bad-departDate: 있는 날짜'],
+      [{ departDate: '2027-01-09' }, 'bad-departDate: 2027-01-09 은 지난 날'],
+      [{ departDate: '2029-02-01', returnDate: '2029-02-03' }, 'bad-departDate: 24 개월'],
+      [{ returnDate: '2027-02-11' }, 'bad-returnDate: 가는 날보다'],
+      [{ returnDate: '2027-04-30' }, 'bad-returnDate: 60 박'],
+      [{ originAirport: 'KIX' }, 'bad-originAirport: KIX 는 SEL 의 공항이 아니다'],
+      [{ destAirport: 'XX' }, 'bad-destAirport: IATA'],
+      [{ destCity: 'TYO' }, 'unknown-city'],
+      [{ currency: 'JPY' }, 'bad-currency'],
+      [{ pricePerAdult: -1 }, 'bad-price'],
+    ];
+    for (const [over, want] of cases) {
+      const { prices, errors } = check([dated(over)]);
+      expect({ over, prices, reason: errors[0]?.reason.startsWith(want) ? want : errors[0]?.reason }).toEqual({
+        over, prices: [], reason: want,
+      });
+    }
+  });
+
+  it('오늘 출발·당일치기는 받는다', () => {
+    expect(check([dated({ departDate: TODAY, returnDate: TODAY })]).errors).toEqual([]);
   });
 });
 

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
+import { seoulToday } from '../recommend/dates';
 import { V2Db } from './v2-db.service';
 
 /** 수집 배치가 받아 가는 노선 한 줄. */
@@ -14,6 +15,16 @@ export interface BatchRouteRow {
 export interface MonthPriceRow {
   id: number;
   depart_month: string;
+  price_per_adult: number;
+  currency: string;
+  fetched_at: string;
+}
+
+/** 날짜별 예상가 한 줄 (`v2_flight_prices`). */
+export interface DatedPriceRow {
+  id: number;
+  depart_date: string;
+  return_date: string | null;
   price_per_adult: number;
   currency: string;
   fetched_at: string;
@@ -59,13 +70,28 @@ export interface IncomingMonthPrice {
   currency: string;
 }
 
+/** 수집 배치가 보내온 날짜별 가격 한 건. 왕복만 받는다. */
+export interface IncomingDatedPrice {
+  originCity: string;
+  destCity: string;
+  /** 참고값. 칸(UNIQUE)에 들어가지 않는다. */
+  originAirport: string | null;
+  destAirport: string | null;
+  departDate: string;
+  returnDate: string;
+  pricePerAdult: number;
+  currency: string;
+}
+
 /**
  * 항공권 예상가와 검색 기록 (DESIGN.md 12장).
  *
- * 예상가는 **달 단위**다 — 수집이 "그 달 왕복 최저가" 를 박수와 상관없이 모으기 때문이다.
+ * 예상가는 두 가지다.
+ * - **월별** (`v2_flight_month_prices`) — 그 달 왕복 최저가 하나. 박수와 상관없다. 평소 답변용.
+ * - **날짜별** (`v2_flight_prices`) — 가는 날·오는 날이 정해진 일정 하나의 가격. 사용자가
+ *   날짜를 말했고 그 일정이 정확히 있을 때만 쓴다. 없으면 월별로 넘어간다.
  *
- * ⚠️ 날짜별 표(`v2_flight_prices`)는 **남아 있지만 읽고 쓰는 코드가 없다.** 날짜까지
- *    정확히 보여줘야 하는 노선이 생기면 그때 쓴다. 표를 지우지 않은 것은 일부러다.
+ * 둘 다 **상태 표**다 — 같은 칸이 오면 덮어쓰고 이력을 쌓지 않는다.
  */
 @Injectable()
 export class V2FlightsRepository {
@@ -74,7 +100,7 @@ export class V2FlightsRepository {
   /**
    * 그 달의 예상가. **노선의 참고가지, 그 날짜의 가격이 아니다.**
    *
-   * 모으는 값이 "그 달 왕복 3 박 최저가" 라서 날짜가 아니라 달로 맞춘다. 사용자가
+   * 모으는 값이 "그 달 왕복 최저가" 라서 날짜가 아니라 달로 맞춘다. 사용자가
    * "1 월 12 일" 을 물으면 `2027-01` 을 찾는다. 카드도 그래서 날짜가 아니라 달을 찍는다
    * ("2027년 1월 예상 최저가").
    *
@@ -97,6 +123,32 @@ export class V2FlightsRepository {
           AND fetched_at > ?
         ORDER BY price_per_adult ASC LIMIT 1`,
       [p.originCity, p.destCity, p.month, staleBefore(p.maxAgeMs, p.now)],
+    );
+  }
+
+  /**
+   * 그 일정의 날짜별 예상가. **가는 날과 오는 날이 둘 다 같아야** 찾는다.
+   *
+   * 하루라도 어긋난 값은 쓰지 않는다. 비슷한 날짜의 가격을 보여주면 그 사람이 살 수 없는
+   * 숫자가 된다 — 그럴 땐 월별로 넘어간다. 공항은 월별과 같은 이유로 보지 않는다.
+   */
+  async datedPrice(p: {
+    originCity: string;
+    destCity: string;
+    departDate: string;
+    returnDate: string;
+    maxAgeMs: number;
+    now?: Date;
+  }): Promise<DatedPriceRow | undefined> {
+    return this.db.one<DatedPriceRow>(
+      `SELECT id, DATE_FORMAT(depart_date, '%Y-%m-%d') AS depart_date,
+              DATE_FORMAT(return_date, '%Y-%m-%d') AS return_date,
+              price_per_adult, currency, fetched_at
+         FROM v2_flight_prices
+        WHERE origin_city = ? AND dest_city = ? AND depart_date = ? AND return_key = ?
+          AND currency = 'KRW' AND fetched_at > ?
+        LIMIT 1`,
+      [p.originCity, p.destCity, p.departDate, p.returnDate, staleBefore(p.maxAgeMs, p.now)],
     );
   }
 
@@ -256,6 +308,41 @@ export class V2FlightsRepository {
     return rows.length;
   }
 
+  /**
+   * 받은 날짜별 가격을 넣는다. **같은 일정이면 덮어쓴다** — 월별과 같은 규칙이다.
+   *
+   * `fetched_date`·`expires_at` 은 0009 때부터 있던 칸이라 채워 둔다. 쓸지 말지는
+   * 읽는 쪽이 `fetched_at` 과 `maxAgeMs` 로 가른다 (한곳에서 정하려고).
+   */
+  async saveDatedPrices(rows: IncomingDatedPrice[], provider: string, now: Date, ttlMs: number): Promise<number> {
+    if (!rows.length) return 0;
+    const stamp = (d: Date) => d.toISOString().slice(0, 19).replace('T', ' ');
+    const fetchedAt = stamp(now);
+    const expiresAt = stamp(new Date(now.getTime() + ttlMs));
+    const fetchedDate = seoulToday(now);
+    await this.db.execute(
+      `INSERT INTO v2_flight_prices
+         (origin_city, dest_city, origin_airport, dest_airport, depart_date, return_date,
+          price_per_adult, currency, provider, fetched_date, fetched_at, expires_at)
+       VALUES ? AS new
+       ON DUPLICATE KEY UPDATE
+         origin_airport = new.origin_airport,
+         dest_airport = new.dest_airport,
+         price_per_adult = new.price_per_adult,
+         provider = new.provider,
+         fetched_date = new.fetched_date,
+         fetched_at = new.fetched_at,
+         expires_at = new.expires_at`,
+      [
+        rows.map((r) => [
+          r.originCity, r.destCity, r.originAirport, r.destAirport, r.departDate, r.returnDate,
+          r.pricePerAdult, r.currency, provider, fetchedDate, fetchedAt, expiresAt,
+        ]),
+      ],
+    );
+    return rows.length;
+  }
+
   /** 노선별 수집 결과를 찍는다. 없는 노선은 조용히 넘어간다. */
   async markRun(originCity: string, destCity: string, status: string, now: Date): Promise<void> {
     await this.db.execute(
@@ -278,7 +365,7 @@ export class V2FlightsRepository {
     adults: number;
     children: number;
     infants: number;
-    /** 날짜별 표(`v2_flight_prices`)를 보여줬을 때만. 지금은 늘 null 이다. */
+    /** 날짜별 표(`v2_flight_prices`)를 보여줬을 때만. 월별로 넘어갔으면 null. */
     priceId: number | null;
     /** 월별 표(`v2_flight_month_prices`)의 행. 평소 보여주는 쪽이다. */
     monthPriceId: number | null;

@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { LINK_MERCHANTS } from '../../flight/link-offers';
 import { datedSearchUrl } from '../../flight/search-url';
 import { ParsedQuery } from '../ai/query.types';
-import { DestMonthPriceRow, V2FlightsRepository } from '../db/flights.repository';
+import { DatedPriceRow, DestMonthPriceRow, MonthPriceRow, V2FlightsRepository } from '../db/flights.repository';
 import { addDays, monthOf, resolveDate } from './dates';
 import { AirportRow, FlightCityRow, Meta, RegionRow, nearest, norm, resolveRegion } from './meta.service';
 import { LinkSpec } from './link-spec';
@@ -15,6 +15,27 @@ import { LinkSpec } from './link-spec';
  * 바퀴를 거른 것이라, 그쯤이면 값이 묵은 게 아니라 배치가 멈춘 것으로 본다.
  */
 export const MONTH_PRICE_MAX_AGE_MS = 45 * 24 * 3600 * 1000;
+
+/**
+ * 받은 지 이만큼 지난 날짜별 가격은 쓰지 않는다.
+ *
+ * 날짜가 정해진 가격은 그 달 최저가보다 빨리 바뀐다 — 그 자리가 팔리면 끝이다. 월별처럼
+ * 45 일을 두면 이미 없는 값을 "이 날짜 가격" 이라고 보여주게 된다. 지나면 월별로 넘어간다.
+ */
+export const DATED_PRICE_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
+
+/**
+ * 카드에 나갈 예상가.
+ *
+ * `basis` 가 `date` 면 그 일정(가는 날·오는 날)의 가격이고, `month` 면 그 달 왕복 최저가다.
+ * `month` 는 어느 쪽이든 채운다 — 날짜별이면 가는 날의 달이다.
+ */
+export interface ShownPrice {
+  basis: 'date' | 'month';
+  perAdult: number;
+  currency: string;
+  month: string;
+}
 
 /**
  * 도착지를 안 말했을 때 목록에 올릴 목적지 수.
@@ -69,8 +90,8 @@ export type FlightPlan =
       adults: number;
       children: number;
       infants: number;
-      /** `month` 는 이 값이 **어느 달의** 최저가인지다. 카드가 그 달을 찍는다. */
-      price: { perAdult: number; currency: string; month: string } | null;
+      /** 날짜별(`basis: 'date'`)이 있으면 그것, 없으면 그 달 최저가. 카드가 기준을 같이 찍는다. */
+      price: ShownPrice | null;
       /** 예상가를 숨긴 이유. 조건이 붙었으면 예상가가 맞지 않는다 (12장 화면 표시). */
       priceHidden: string[];
       links: LinkSpec[];
@@ -88,7 +109,7 @@ export interface FlightContext {
 
 /**
  * 항공권 (12장). 예상가와 검색 링크만 준다 — 가격은 DB 에 있는 값만 쓰고, LLM·웹 검색으로
- * 찾지 않는다. 가격 API·배치는 아직 없어서 지금은 대부분 링크만 나간다.
+ * 찾지 않는다. 예상가는 수집 배치가 보낸 날짜별·월별 값이다.
  */
 @Injectable()
 export class V2FlightService {
@@ -118,18 +139,19 @@ export class V2FlightService {
     if (saidDate && (!departDate || departDate < ctx.today)) return { kind: 'bad-date' };
     const returnDate = departDate && !f.oneWay ? addDays(departDate, parsed.nights ?? 0) : null;
 
-    // ⚠️ **편도에는 예상가를 붙이지 않는다.** 모으는 건 왕복 최저가뿐이라, 그 값을 편도에
+    // ⚠️ **편도에는 예상가를 붙이지 않는다.** 모으는 건 왕복 가격뿐이라, 그 값을 편도에
     //    보여주면 두 배 가까이 틀린 숫자를 주게 된다.
     const priceHidden = [...f.extraConditions];
-    const priceRow = f.oneWay
+    const found = f.oneWay
       ? undefined
-      : await this.monthPrice(origin.city.code, dest.city.code, departDate, ctx.today, ctx.now);
-    const price =
-      priceRow && !priceHidden.length
+      : await this.findPrice(origin.city.code, dest.city.code, departDate, returnDate, ctx.today, ctx.now);
+    const price: ShownPrice | null =
+      found && !priceHidden.length
         ? {
-            perAdult: Number(priceRow.price_per_adult),
-            currency: priceRow.currency,
-            month: priceRow.depart_month,
+            basis: found.basis,
+            perAdult: Number(found.row.price_per_adult),
+            currency: found.row.currency,
+            month: found.basis === 'date' ? monthOf(found.row.depart_date) : found.row.depart_month,
           }
         : null;
 
@@ -145,8 +167,8 @@ export class V2FlightService {
       adults: f.adults,
       children: f.children,
       infants: f.infants,
-      priceId: null,
-      monthPriceId: price ? Number(priceRow!.id) : null,
+      priceId: price && found!.basis === 'date' ? Number(found!.row.id) : null,
+      monthPriceId: price && found!.basis === 'month' ? Number(found!.row.id) : null,
       shownPrice: price?.perAdult ?? null,
       shownCurrency: price?.currency ?? null,
     });
@@ -192,6 +214,32 @@ export class V2FlightService {
       priceHidden,
       links,
     };
+  }
+
+  /**
+   * 보여줄 예상가를 고른다. **날짜별이 먼저, 없으면 월별.**
+   *
+   * 날짜별은 가는 날·오는 날을 둘 다 말했을 때만 본다(박수를 말해야 오는 날이 정해진다).
+   * 그 일정이 정확히 있어야 쓰고, 하루라도 다르면 월별로 넘어간다.
+   */
+  private async findPrice(
+    originCity: string,
+    destCity: string,
+    departDate: string | null,
+    returnDate: string | null,
+    today: string,
+    now?: Date,
+  ): Promise<
+    { basis: 'date'; row: DatedPriceRow } | { basis: 'month'; row: MonthPriceRow } | undefined
+  > {
+    if (departDate && returnDate) {
+      const row = await this.repo.datedPrice({
+        originCity, destCity, departDate, returnDate, maxAgeMs: DATED_PRICE_MAX_AGE_MS, now,
+      });
+      if (row) return { basis: 'date', row };
+    }
+    const row = await this.monthPrice(originCity, destCity, departDate, today, now);
+    return row ? { basis: 'month', row } : undefined;
   }
 
   /**

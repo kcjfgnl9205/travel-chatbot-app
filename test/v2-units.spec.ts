@@ -12,7 +12,7 @@ import { categoryLabel, flightBrowseCard, flightCard, placesNotice, stayLine } f
 import { V2AnswerService, textOf } from '../src/modules/v2/kakao/answer.service';
 import { IssuedLink } from '../src/modules/v2/links/outbound-link.service';
 import { addMonths, cycleOffset, monthLabel, monthOf, addDays, resolveDate, shortDate, seoulMonth } from '../src/modules/v2/recommend/dates';
-import { MONTH_PRICE_MAX_AGE_MS, V2FlightService, defaultAirport, resolveEnd } from '../src/modules/v2/recommend/flight.service';
+import { DATED_PRICE_MAX_AGE_MS, MONTH_PRICE_MAX_AGE_MS, V2FlightService, defaultAirport, resolveEnd } from '../src/modules/v2/recommend/flight.service';
 import { Meta, RegionRow, resolveRegion, subtreeIds } from '../src/modules/v2/recommend/meta.service';
 import { categoriesOf, linkOf, pickTop, stayOfQuery } from '../src/modules/v2/recommend/place-search.service';
 import { AUTO_PENALTY, boundingBox, formatDistance, rank, tagScore, wantedTags } from '../src/modules/v2/recommend/scoring';
@@ -167,7 +167,11 @@ describe('v2 날짜', () => {
 
 describe('v2 항공 예상가 — 어느 달을 쓰나', () => {
   const ROW = { id: 7, depart_month: '2027-02', price_per_adult: 318400, currency: 'KRW', fetched_at: 'x' };
+  const DATED = {
+    id: 9, depart_date: '2027-02-10', return_date: '2027-02-13', price_per_adult: 289000, currency: 'KRW', fetched_at: 'x',
+  };
   const repo = () => ({
+    datedPrice: jest.fn().mockResolvedValue(undefined),
     monthPrice: jest.fn().mockResolvedValue(undefined),
     nearestMonthPrice: jest.fn().mockResolvedValue(undefined),
     insertSearch: jest.fn().mockResolvedValue(1),
@@ -212,6 +216,44 @@ describe('v2 항공 예상가 — 어느 달을 쓰나', () => {
     expect((plan as { links: unknown[] }).links.length).toBeGreaterThan(0);
   });
 
+  /**
+   * 날짜를 말했으면 **그 일정의 날짜별 가격이 먼저**다. 가는 날·오는 날이 둘 다 같아야 쓰고,
+   * 보여준 행은 `price_id` 로 남긴다 (월별 칸은 비운다).
+   */
+  it('날짜별 가격이 그 일정에 정확히 있으면 그것을 먼저 쓴다', async () => {
+    const r = repo();
+    r.datedPrice.mockResolvedValue(DATED);
+    r.monthPrice.mockResolvedValue(ROW);
+    const plan = await new V2FlightService(r as never).plan(parsed({ departMonth: 2, departDay: 10 }), ctx);
+    expect(r.datedPrice).toHaveBeenCalledWith(
+      expect.objectContaining({
+        originCity: 'SEL', destCity: 'OSA', departDate: '2027-02-10', returnDate: '2027-02-13',
+        maxAgeMs: DATED_PRICE_MAX_AGE_MS,
+      }),
+    );
+    expect(r.monthPrice).not.toHaveBeenCalled();
+    expect(plan).toMatchObject({ price: { basis: 'date', perAdult: 289000, month: '2027-02' } });
+    expect(r.insertSearch).toHaveBeenCalledWith(
+      expect.objectContaining({ priceId: 9, monthPriceId: null, shownPrice: 289000 }),
+    );
+  });
+
+  it('날짜별이 없으면 그 달 최저가로 넘어간다', async () => {
+    const r = repo();
+    r.monthPrice.mockResolvedValue(ROW);
+    const plan = await new V2FlightService(r as never).plan(parsed({ departMonth: 2, departDay: 10 }), ctx);
+    expect(r.datedPrice).toHaveBeenCalled();
+    expect(plan).toMatchObject({ price: { basis: 'month', perAdult: 318400, month: '2027-02' } });
+    expect(r.insertSearch).toHaveBeenCalledWith(expect.objectContaining({ priceId: null, monthPriceId: 7 }));
+  });
+
+  /** 오는 날이 정해지지 않으면(날짜 미정) 일정이 없으므로 날짜별을 찾지 않는다. */
+  it('날짜를 안 말하면 날짜별은 찾지 않는다', async () => {
+    const r = repo();
+    await new V2FlightService(r as never).plan(parsed({}, null), ctx);
+    expect(r.datedPrice).not.toHaveBeenCalled();
+  });
+
   it('말한 날짜가 지났거나 없는 날이면 그때는 되묻는다', async () => {
     const svc = new V2FlightService(repo() as never);
     expect(await svc.plan(parsed({ departMonth: 2, departDay: 30 }), ctx)).toEqual({ kind: 'bad-date' });
@@ -222,6 +264,7 @@ describe('v2 항공 예상가 — 어느 달을 쓰나', () => {
     const r = repo();
     r.nearestMonthPrice.mockResolvedValue(ROW);
     const plan = await new V2FlightService(r as never).plan(parsed({ oneWay: true }, null), ctx);
+    expect(r.datedPrice).not.toHaveBeenCalled();
     expect(r.monthPrice).not.toHaveBeenCalled();
     expect(r.nearestMonthPrice).not.toHaveBeenCalled();
     expect(plan).toMatchObject({ price: null });
@@ -657,7 +700,7 @@ describe('v2 카드', () => {
         adults: 3,
         children: 0,
         infants: 0,
-        price: { perAdult: 318400, currency: 'KRW', month: '2027-02' },
+        price: { basis: 'month', perAdult: 318400, currency: 'KRW', month: '2027-02' },
         priceHidden: [],
         links: [],
       },
@@ -667,6 +710,33 @@ describe('v2 카드', () => {
     expect(card.template.outputs[0].textCard.description).toContain(
       '2027년 2월 왕복 기준 1인 예상 최저가 318,400원',
     );
+  });
+
+  /** 날짜별 가격이면 바로 위 줄이 그 일정이다. 달 대신 "이 날짜" 를 기준으로 찍는다. */
+  it('날짜별 예상가는 "이 날짜 왕복 기준" 으로 찍는다', () => {
+    const card = flightCard(
+      {
+        kind: 'ok',
+        searchId: 1,
+        origin: { label: '서울' } as never,
+        dest: { label: '오사카' } as never,
+        departDate: '2027-02-10',
+        returnDate: '2027-02-13',
+        oneWay: false,
+        adults: 1,
+        children: 0,
+        infants: 0,
+        price: { basis: 'date', perAdult: 289000, currency: 'KRW', month: '2027-02' },
+        priceHidden: [],
+        links: [],
+      },
+      [],
+      null,
+    ) as any;
+    const text = card.template.outputs[0].textCard.description;
+    expect(text).toContain('2/10(수) ~ 2/13(토) 왕복 · 성인 1명');
+    expect(text).toContain('이 날짜 왕복 기준 1인 예상 최저가 289,000원');
+    expect(text).not.toContain('2027년 2월');
   });
 
   /**
@@ -687,7 +757,7 @@ describe('v2 카드', () => {
         adults: 1,
         children: 0,
         infants: 0,
-        price: { perAdult: 298000, currency: 'KRW', month: '2027-01' },
+        price: { basis: 'month', perAdult: 298000, currency: 'KRW', month: '2027-01' },
         priceHidden: [],
         links: [],
       },

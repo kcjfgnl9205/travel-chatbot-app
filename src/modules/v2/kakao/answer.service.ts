@@ -5,7 +5,7 @@ import { ChatTurn, ParsedQuery, RecentPlace } from '../ai/query.types';
 import { AnalyzeFailedError, V2QueryAnalyzerService } from '../ai/query-analyzer.service';
 import { V2PlacesRepository } from '../db/places.repository';
 import { IssuedLink } from '../links/outbound-link.service';
-import { FlightPlan, V2FlightService } from '../recommend/flight.service';
+import { FlightPlan, ShownPrice, V2FlightService } from '../recommend/flight.service';
 import { LinkSpec } from '../recommend/link-spec';
 import { Meta } from '../recommend/meta.service';
 import { PlaceSearchTrace, V2PlaceSearchService } from '../recommend/place-search.service';
@@ -40,7 +40,7 @@ export interface AnswerTrace {
     destinationAirport: string | null;
     departDate: string | null;
     returnDate: string | null;
-    price: { perAdult: number; currency: string; month: string } | null;
+    price: ShownPrice | null;
     priceHidden: string[];
   } | null;
 }

@@ -317,7 +317,7 @@ export const FLIGHT_BATCH_ROUTES: ResourceDef = {
   label: '배치 노선',
   description:
     '외부 수집 배치가 가격을 모을 노선 (도시 쌍). 여기 켜 둔 노선이 `GET /api/v2/flight-prices/routes` 로 나가고, ' +
-    '배치가 보낸 가격이 `flight-month-prices` 에 쌓여 카드의 예상가가 된다. 해외 출발도 넣을 수 있다 — ' +
+    '배치가 보낸 가격이 `flight-month-prices`(월별)·`flight-prices`(날짜별)에 쌓여 카드의 예상가가 된다. 해외 출발도 넣을 수 있다 — ' +
     '출발·도착 둘 다 `flight-cities` 에 있어야 한다. 도시는 `GET /flight-countries` → `GET /flight-cities?countryCode=` 로 고른다.',
   pk: 'id',
   columns: [
@@ -346,23 +346,25 @@ export const FLIGHT_PRICES: ResourceDef = {
   path: 'flight-prices',
   table: 'v2_flight_prices',
   tag: 'v2 관리 · 항공권',
-  label: '항공권 가격',
-  description: '가격 API 가 모은 1인 예상 최저가. 사람이 넣지 않는다 — 잘못된 가격은 지운다.',
+  label: '항공권 날짜별 예상가',
+  description:
+    '수집 배치가 보낸 **그 일정**(가는 날 ~ 오는 날) 왕복 1인 최저가. 사용자가 날짜를 말했고 일정이 정확히 같을 때 월별보다 먼저 카드에 나간다. ' +
+    '도시 쌍 × 가는 날 × 오는 날마다 한 행이고 같은 칸이면 덮어쓴다. 받은 지 7 일이 지나면 쓰지 않는다. 사람이 넣지 않는다 — 잘못된 가격은 지운다.',
   pk: 'id',
   columns: [
     autoId(),
     { column: 'origin_city', type: 'string', description: '출발 도시', readOnly: true, filter: true },
     { column: 'dest_city', type: 'string', description: '도착 도시', readOnly: true, filter: true },
-    { column: 'origin_airport', type: 'string', description: '출발 공항', readOnly: true },
-    { column: 'dest_airport', type: 'string', description: '도착 공항', readOnly: true },
+    { column: 'origin_airport', type: 'string', description: '출발 공항 (참고값, 안 보냈으면 비어 있다)', nullable: true, readOnly: true },
+    { column: 'dest_airport', type: 'string', description: '도착 공항 (참고값, 안 보냈으면 비어 있다)', nullable: true, readOnly: true },
     { column: 'depart_date', type: 'date', description: '가는 날', readOnly: true, filter: true },
-    { column: 'return_date', type: 'date', description: '오는 날. 편도면 null', nullable: true, readOnly: true },
+    { column: 'return_date', type: 'date', description: '오는 날. 지금은 왕복만 받는다', nullable: true, readOnly: true },
     { column: 'price_per_adult', type: 'number', description: '성인 1인 가격', readOnly: true },
     { column: 'currency', type: 'string', description: '통화', readOnly: true },
     { column: 'provider', type: 'string', description: '가격 출처', readOnly: true, filter: true },
-    { column: 'fetched_date', type: 'date', description: '조회한 날 (한국 날짜)', readOnly: true },
-    { column: 'fetched_at', type: 'datetime', description: '조회 시각 (UTC)', readOnly: true },
-    { column: 'expires_at', type: 'datetime', description: '이 시각까지 쓴다', readOnly: true },
+    { column: 'fetched_date', type: 'date', description: '받은 날 (한국 날짜)', readOnly: true },
+    { column: 'fetched_at', type: 'datetime', description: '받은 시각 (UTC)', readOnly: true },
+    { column: 'expires_at', type: 'datetime', description: '이 시각까지 쓴다 (받은 시각 + 7 일)', readOnly: true },
   ],
   sorts: { recent: 'fetched_at DESC, id DESC', depart: 'depart_date, id' },
   ops: 'read-delete',
@@ -413,8 +415,8 @@ export const FLIGHT_SEARCHES: ResourceDef = {
     { column: 'adults', type: 'int', description: '성인', readOnly: true },
     { column: 'children', type: 'int', description: '어린이', readOnly: true },
     { column: 'infants', type: 'int', description: '유아', readOnly: true },
-    { column: 'price_id', type: 'int', description: '보여준 날짜별 가격 행. 지금은 늘 null', nullable: true, readOnly: true },
-    { column: 'month_price_id', type: 'int', description: '보여준 월별 가격 행', nullable: true, readOnly: true },
+    { column: 'price_id', type: 'int', description: '보여준 날짜별 가격 행. 날짜별을 보여줬을 때만', nullable: true, readOnly: true },
+    { column: 'month_price_id', type: 'int', description: '보여준 월별 가격 행. 날짜별이 없어 월별로 넘어갔을 때만', nullable: true, readOnly: true },
     { column: 'shown_price', type: 'number', description: '보여준 1인 가격', nullable: true, readOnly: true },
     { column: 'shown_currency', type: 'string', description: '통화', nullable: true, readOnly: true },
     created,

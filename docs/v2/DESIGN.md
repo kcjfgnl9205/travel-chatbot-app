@@ -29,6 +29,7 @@ v1 테이블과 같은 DB에 두면서 바꾼 것이다. 왜 그렇게 정했는
 | 발화와 응답 | 항공권·관광지·호텔이 어떤 말에 무엇으로 답하는지, 표가 비면 무엇이 달라지는지를 한곳에 모았다 | 18 |
 | 지역 기본 데이터 | 한국 전체(시·도 → 시·군 → 여행 동네)와 항공 도시가 있는 나라를 `0018` 이 깐다. 항공 도시를 지역에 잇는다 | 4 |
 | 예상가 박수 | 3박 고정을 없앴다. 박수와 상관없이 **그 달 왕복 최저가 하나**다. `0019` 가 칸에서 `nights` 를 빼고 참고값으로 남긴다 | 12 |
+| 날짜별 예상가 | `v2_flight_prices` 를 상태 표로 바꿔(`0020`) 다시 쓴다. 날짜를 말했고 그 일정이 정확히 있으면 월별보다 먼저 보여준다 | 12 |
 
 ## 1. 개요
 
@@ -940,8 +941,8 @@ CREATE TABLE IF NOT EXISTS v2_flight_prices (
   id              BIGINT PRIMARY KEY AUTO_INCREMENT,
   origin_city     CHAR(3) NOT NULL,
   dest_city       CHAR(3) NOT NULL,
-  origin_airport  CHAR(3) NOT NULL,
-  dest_airport    CHAR(3) NOT NULL,
+  origin_airport  CHAR(3) NULL,          -- 참고값, 칸 아님 (0020)
+  dest_airport    CHAR(3) NULL,
   depart_date     DATE NOT NULL,
   return_date     DATE NULL,
   return_key      DATE AS (COALESCE(return_date, '9999-12-31')) STORED NOT NULL,
@@ -951,9 +952,8 @@ CREATE TABLE IF NOT EXISTS v2_flight_prices (
   fetched_date    DATE NOT NULL,
   fetched_at      DATETIME(3) NOT NULL,
   expires_at      DATETIME(3) NOT NULL,
-  UNIQUE KEY uk_daily (provider, origin_airport, dest_airport, depart_date,
-                       return_key, currency, fetched_date),
-  KEY idx_lookup (origin_city, dest_city, depart_date, return_key, fetched_date),
+  -- 0020: 이력(출처·조회한 날이 키)에서 상태(그 일정마다 한 행)로 바꿨다.
+  UNIQUE KEY uk_trip (origin_city, dest_city, depart_date, return_key, currency),
   KEY idx_cleanup (fetched_date),
   FOREIGN KEY (origin_city) REFERENCES v2_flight_cities(code),
   FOREIGN KEY (dest_city) REFERENCES v2_flight_cities(code),
@@ -1024,9 +1024,9 @@ CREATE TABLE IF NOT EXISTS v2_flight_batch_routes (
 | 컬럼 | 규칙 |
 |---|---|
 | `price_per_adult` | 이코노미 성인 1인 기준. 인원별로 따로 저장하지 않음 |
-| `return_date`, `return_key` | 편도는 `return_date`가 NULL, `return_key`는 9999-12-31 (자동 계산) |
-| `fetched_date` | 한국 날짜 기준 (공통 규칙의 예외) |
-| `fetched_at`, `expires_at` | UTC |
+| `return_date`, `return_key` | 편도는 `return_date`가 NULL, `return_key`는 9999-12-31 (자동 계산). 지금은 왕복만 받아 늘 채워진다 |
+| `fetched_date` | 한국 날짜 기준 (공통 규칙의 예외). 받은 날이다 |
+| `fetched_at`, `expires_at` | UTC. `expires_at` 은 받은 시각 + 7일이다 (쓸지는 읽는 쪽이 `fetched_at` 으로 가른다) |
 | `provider_codes` | 판매처(트립닷컴, 스카이스캐너, 마이리얼트립)에서 쓰는 도시·공항 코드 |
 | `origin_airport` (검색 기록) | "인천"처럼 공항을 말했을 때만 저장. "서울"이면 NULL |
 | `country_code` (항공 도시) | ISO 3166-1 alpha-2. **국내선 판정에만 쓴다.** NULL 은 모름이고, 모르면 해외로 친다 |
@@ -1034,7 +1034,17 @@ CREATE TABLE IF NOT EXISTS v2_flight_batch_routes (
 
 ### 가격 저장
 
-노선 × 달마다 한 행이고 같은 칸이 오면 덮어쓴다. 조회 시각도 `provider` 도 키에 없다 —
+예상가는 두 표에 나눠 받는다. 둘 다 같은 `POST /api/v2/flight-prices` 로 온다.
+
+| | 월별 `v2_flight_month_prices` | 날짜별 `v2_flight_prices` |
+|---|---|---|
+| 받는 값 | 그 달 왕복 최저가 하나 (박수 무관) | 그 일정(가는 날 ~ 오는 날) 왕복 최저가 |
+| 한 칸 | 도시 쌍 + 달 + 통화 | 도시 쌍 + 가는 날 + 오는 날 + 통화 |
+| 참고로만 적는 것 | `nights` | 공항 |
+| 유효 기간 | 45일 | 7일 |
+| 필수 | 평소 답변용이라 보내 달라 | 선택 |
+
+**월별.** 노선 × 달마다 한 행이고 같은 칸이 오면 덮어쓴다. 조회 시각도 `provider` 도 키에 없다 —
 이 표는 이력이 아니라 **상태**다. 그래서 날마다 받아도 표가 커지지 않는다. 노선 225 개 ×
 12 개월 = 2,700 행이 전부다.
 
@@ -1052,12 +1062,51 @@ ON DUPLICATE KEY UPDATE
   fetched_at = new.fetched_at;
 ```
 
-⚠️ **`v2_flight_prices`(날짜별)는 그대로 둔다.** 날짜까지 정확히 보여줘야 하는 노선이
-생기면 그 표를 쓴다. 지금은 아무것도 쓰지 않는다.
+**날짜별.** 일정마다 한 행이고 같은 칸이면 덮어쓴다. 월별과 같은 규칙이다. 0009 때는 출처와
+조회한 날이 키에 들어간 이력 표였는데, 쓰는 건 그 일정의 최신 값 하나뿐이라 `0020` 에서 상태
+표로 바꿨다. 공항은 월별과 같은 이유로 칸에서 뺐다 — 서울을 ICN 으로 모았는데 "김포" 를 물으면
+공항까지 맞출 때 값이 사라진다.
+
+```sql
+INSERT INTO v2_flight_prices
+  (origin_city, dest_city, origin_airport, dest_airport, depart_date, return_date,
+   price_per_adult, currency, provider, fetched_date, fetched_at, expires_at)
+VALUES (...) AS new
+ON DUPLICATE KEY UPDATE
+  origin_airport = new.origin_airport, dest_airport = new.dest_airport,
+  price_per_adult = new.price_per_adult, provider = new.provider,
+  fetched_date = new.fetched_date, fetched_at = new.fetched_at, expires_at = new.expires_at;
+```
+
+한 요청 안에 같은 칸이 여러 건이면(월별 3박·5박, 날짜별 ICN·GMP) 받는 쪽에서 가장 싼 것 하나만
+남긴 뒤 넣는다. 그대로 넣으면 마지막 건이 덮어써 최저가가 아니게 된다.
 
 ### 가격 조회
 
-**그 달의 참고가지 그 날짜의 가격이 아니다.** 수집 배치가 모으는 값은 "그 달 왕복
+**날짜별이 먼저, 없으면 월별.**
+
+| 질문 | 먼저 보는 것 | 없으면 |
+|---|---|---|
+| 날짜 + 박수를 말했다 (`1월 12일 3박`) | 날짜별 `2027-01-12 ~ 2027-01-15` (7일 안) | 월별 `2027-01` |
+| 날짜를 안 말했다 | 월별, 이번 달부터 가장 가까운 달 | 예상가 없이 링크만 |
+| 편도 | — 예상가를 붙이지 않는다 | |
+
+날짜별은 **가는 날과 오는 날이 둘 다 같아야** 쓴다. 하루라도 다르면 월별로 넘어간다. 비슷한
+날짜의 값을 보여주면 그 사람이 살 수 없는 숫자가 된다. 보여준 행은 `v2_flight_searches.price_id`
+에, 월별로 넘어갔으면 `month_price_id` 에 남는다(둘 중 하나만 찬다).
+
+```sql
+SELECT id, depart_date, return_date, price_per_adult, currency, fetched_at
+  FROM v2_flight_prices
+ WHERE origin_city = ? AND dest_city = ? AND depart_date = ? AND return_key = ?
+   AND currency = 'KRW' AND fetched_at > ?   -- 7일
+ LIMIT 1;
+```
+
+날짜별 유효 기간을 7일로 짧게 둔 것은 정해진 일정의 가격이 빨리 바뀌어서다. 그 자리가 팔리면
+끝이라, 월별처럼 45일을 두면 이미 없는 값을 "이 날짜 가격" 이라고 보여주게 된다.
+
+**월별은 그 달의 참고가지 그 날짜의 가격이 아니다.** 수집 배치가 모으는 값은 "그 달 왕복
 최저가"(박수 무관) 다(`FLIGHT-PRICE-INGEST.md`). 그래서 날짜도 공항도 보지 않고 **도시 쌍과 달로만**
 찾는다. 카드도 날짜가 아니라 달을 찍는다(`2027년 1월 왕복 기준 1인 예상 최저가 318,400원`).
 
@@ -1160,7 +1209,7 @@ SELECT json_unquote(json_extract(parsed_query, '$.flight.origin'))      AS origi
 ```
 인천 → 오사카
 1/12(화) ~ 1/15(금) 왕복 · 성인 3명
-2027년 1월 왕복 기준 1인 예상 최저가 318,400원
+이 날짜 왕복 기준 1인 예상 최저가 289,000원
 제휴링크가 포함되어 있으며, 수수료가 제공됩니다.
 [트립닷컴에서 보기] [스카이스캐너에서 보기] [마이리얼트립에서 보기]
 ```
@@ -1181,7 +1230,8 @@ SELECT json_unquote(json_extract(parsed_query, '$.flight.origin'))      AS origi
 
 | 언제 | 문구 |
 |---|---|
-| 그 달 값이 있다 | `2027년 1월 왕복 기준 1인 예상 최저가 318,400원` |
+| 그 일정의 날짜별 값이 있다 | `이 날짜 왕복 기준 1인 예상 최저가 289,000원` |
+| 날짜별은 없고 그 달 값이 있다 | `2027년 1월 왕복 기준 1인 예상 최저가 318,400원` |
 | 조건이 붙었다 | `직항만 조건은 판매처에서 직접 골라 주세요. 예상가는 표시하지 않았어요.` |
 | 값이 없다 | `가격은 판매처에서 확인해 주세요.` |
 
@@ -1202,7 +1252,7 @@ SELECT json_unquote(json_extract(parsed_query, '$.flight.origin'))      AS origi
 
 ```
 GET  /api/v2/flight-prices/routes   수집할 노선 목록
-POST /api/v2/flight-prices          최저가 적재 (같은 날 같은 조건이면 덮어쓴다)
+POST /api/v2/flight-prices          최저가 적재 — prices(월별)·datedPrices(날짜별), 같은 칸이면 덮어쓴다
 X-Ingest-Token: <FLIGHT_INGEST_TOKEN>
 ```
 
@@ -1217,7 +1267,7 @@ X-Ingest-Token: <FLIGHT_INGEST_TOKEN>
 - 모으는 건 외부 배치뿐이다. **사용자가 물을 때 즉석으로 조회하는 길은 없다.** 노선에 쓸 수 있는 가격이 없으면 예상가 없이 카드만 나간다. 카카오가 5초 안에 답을 받아야 하는데(2장) 바깥 API 를 그 안에 끼우면 말풍선 자체가 안 나가기 때문이다.
 - 하루에 달 하나씩 돌아 **12일에 1년치**를 채운다. 12개월을 날마다 다 받으면 노선 225개 기준 하루 2,700건이라 지금의 12배다. 하루 한 달씩이면 건수는 그대로다.
 - `v2_flight_batch_routes.months_ahead` 가 노선마다 몇 달까지 훑을지다. 기본 12이고, 줄이면 그 노선은 가까운 달만 돌고 나머지 차례는 쉰다.
-- **지우는 배치가 필요 없다.** 노선 × 달마다 한 행이라 표가 2,700행에서 멈춘다. 날짜별로 쌓던 `v2_flight_prices` 와 다른 점이 이것이다.
+- **지우는 배치가 필요 없다.** 월별은 노선 × 달마다 한 행이라 표가 2,700행에서 멈춘다. 날짜별도 일정마다 한 행이라 조회 기록처럼 쌓이지는 않는다 — 보낸 일정 수만큼이고, 지난 날짜 행은 읽히지 않을 뿐 남는다. 커지면 `depart_date < 오늘` 을 지우면 된다.
 - ⚠️ **한 노선의 12개 달은 서로 다른 날 조회한 값이다.** 가장 묵은 달은 11일 전 값이라 달끼리 견줄 때 그만큼 오차가 깔린다. 참고가라서 받아들이는 오차다.
 
 ## 13. 제휴 링크와 클릭 추적

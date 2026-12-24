@@ -6,6 +6,7 @@ import request from 'supertest';
 
 import { runMigrations, splitStatements } from '../src/migrate';
 import { MYSQL_POOL_DEFAULTS } from '../src/modules/database/mysql.service';
+import { addDays, monthLabel, monthOf, resolveDate, seoulToday } from '../src/modules/v2/recommend/dates';
 import { ResponsesRequest } from '../src/modules/openai/openai.service';
 import { TestApp, createApp, kakaoPayload } from './helpers';
 
@@ -89,6 +90,7 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
       MYSQL_PASSWORD: process.env.MYSQL_TEST_PASSWORD ?? '',
       MYSQL_DATABASE: database,
       DEBUG_TOKEN: 'dbg-token',
+      FLIGHT_INGEST_TOKEN: 'ingest-token',
     });
     ctx = await createApp();
   });
@@ -395,6 +397,57 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
     const osaka = await admin.get('/flight-airports?cityCode=OSA');
     expect(osaka.body.items.map((a: any) => a.code)).toContain('KIX');
     await sql.query("UPDATE v2_flight_cities SET country_code = 'JP' WHERE code = 'OSA'");
+  });
+
+  /**
+   * 수집 배치가 월별·날짜별을 같이 보낸다. 날짜를 말한 질문은 **그 일정의 날짜별이 먼저**고,
+   * 날짜별이 없어지면 그 달 최저가로 넘어간다. 카카오 대화 기록을 늘리지 않게 발화 테스트로 본다.
+   */
+  it('⑨-3 예상가 — 날짜별이 정확히 맞으면 먼저, 없으면 그 달 최저가', async () => {
+    const depart = resolveDate({ year: null, month: 1, day: 12 }, seoulToday())!;
+    const back = addDays(depart, 3);
+    const ingest = (body: unknown) =>
+      http().post('/api/v2/flight-prices').set('X-Ingest-Token', 'ingest-token').send(body as object);
+
+    const sent = await ingest({
+      provider: 'it-batch',
+      prices: [{ originCity: 'SEL', destCity: 'OSA', departMonth: monthOf(depart), nights: 4, pricePerAdult: 318400, currency: 'KRW' }],
+      datedPrices: [
+        { originCity: 'SEL', destCity: 'OSA', originAirport: 'ICN', departDate: depart, returnDate: back, pricePerAdult: 300000, currency: 'KRW' },
+        { originCity: 'SEL', destCity: 'OSA', departDate: depart, returnDate: back, pricePerAdult: 289000, currency: 'KRW' },
+        { originCity: 'SEL', destCity: 'OSA', departDate: depart, pricePerAdult: 150000, currency: 'KRW' },
+      ],
+    });
+    expect(sent.status).toBe(201);
+    expect(sent.body).toMatchObject({
+      saved: 1,
+      rejected: 0,
+      dated: { saved: 1, rejected: 1, errors: [{ index: 2, reason: expect.stringContaining('왕복만') }] },
+    });
+    // 같은 일정은 한 행이다 — 싼 쪽이 남고, 공항은 참고값이라 칸을 가르지 않는다.
+    const [dated]: any = await sql.query(
+      "SELECT id, origin_airport, price_per_adult, provider FROM v2_flight_prices WHERE origin_city = 'SEL' AND dest_city = 'OSA'",
+    );
+    expect(dated).toEqual([{ id: expect.any(Number), origin_airport: null, price_per_adult: 289000, provider: 'it-batch' }]);
+    // 다시 보내도 늘지 않는다 (덮어쓴다).
+    await ingest({ provider: 'it-batch', datedPrices: [{ originCity: 'SEL', destCity: 'OSA', departDate: depart, returnDate: back, pricePerAdult: 289000, currency: 'KRW' }] });
+    expect((await admin.get('/flight-prices?originCity=SEL')).body.pagination.total).toBe(1);
+
+    const sessions: number[] = [];
+    const ask = async () => {
+      const run = await admin.post('/test-runs', { utterance: '인천에서 오사카 항공권 1월 12일 3박 2명' });
+      sessions.push(run.body.sessionId);
+      return run.body.response.template.outputs[0].textCard.description;
+    };
+    expect(await ask()).toContain('이 날짜 왕복 기준 1인 예상 최저가 289,000원');
+
+    // 날짜별이 없어지면 그 달 최저가로 넘어간다.
+    expect((await admin.del(`/flight-prices/${dated[0].id}`)).status).toBe(200);
+    expect(await ask()).toContain(`${monthLabel(monthOf(depart))} 왕복 기준 1인 예상 최저가 318,400원`);
+
+    await sql.query("DELETE FROM v2_flight_month_prices WHERE provider = 'it-batch'");
+    // ⑪ 이 발화 테스트 기록을 센다. 여기서 만든 것은 지운다.
+    for (const id of sessions) expect((await admin.del(`/test-sessions/${id}`)).status).toBe(200);
   });
 
   it('⑩ 대화 기록 — 한 세션에 USER·ASSISTANT 가 번갈아, 분석 결과와 추천 장소가 남는다', async () => {

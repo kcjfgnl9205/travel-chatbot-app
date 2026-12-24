@@ -1,5 +1,5 @@
-import { IncomingMonthPrice } from '../db/flights.repository';
-import { addMonths } from '../recommend/dates';
+import { IncomingDatedPrice, IncomingMonthPrice } from '../db/flights.repository';
+import { addDays, addMonths } from '../recommend/dates';
 import { Meta } from '../recommend/meta.service';
 
 /** 한 건이 왜 거절됐는지. 보내는 쪽이 그 건만 고쳐 다시 보낼 수 있게 자리와 이유를 준다. */
@@ -13,6 +13,11 @@ export interface Checked {
   errors: RejectedPrice[];
 }
 
+export interface CheckedDated {
+  prices: IncomingDatedPrice[];
+  errors: RejectedPrice[];
+}
+
 /** 노선 수집 결과 보고. */
 export interface RunReport {
   originCity: string;
@@ -21,6 +26,7 @@ export interface RunReport {
 }
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const CODE = /^[A-Z]{3}$/;
 /** 사람이 입력한 값이 아니라 기계가 보낸 값이다. 말이 안 되는 금액은 받지 않는다. */
 const MAX_PRICE = 100_000_000;
@@ -121,4 +127,98 @@ export function checkRuns(raw: unknown, cities: Set<string>): RunReport[] {
     out.push({ originCity: origin, destCity: dest, status });
   }
   return out;
+}
+
+/**
+ * 날짜별 가격을 한 건씩 검사한다. 월별과 같은 규칙에 날짜 규칙이 더해진다.
+ *
+ * - **왕복만 받는다.** `returnDate` 가 없으면 거절한다. 편도 가격은 아직 보여줄 자리가 없다.
+ * - 가는 날은 오늘(한국)부터, 24 개월 안. 오는 날은 가는 날과 같거나 뒤, 60 박 안.
+ * - 공항은 안 보내도 된다. 보내면 그 도시의 공항이어야 한다 — 참고로만 적는다.
+ * - 같은 일정이 여러 건이면 가장 싼 것 하나만 남긴다.
+ */
+export function checkDatedPrices(raw: unknown, meta: Meta, today: string): CheckedDated {
+  const prices: IncomingDatedPrice[] = [];
+  const errors: RejectedPrice[] = [];
+  if (!Array.isArray(raw)) return { prices, errors };
+
+  const cities = new Set(meta.flightCities.map((c) => c.code));
+  const airportCity = new Map(meta.airports.map((a) => [a.code, a.city_code]));
+  const maxDate = `${addMonths(today.slice(0, 7), MAX_MONTHS_AHEAD)}-31`;
+
+  const slots = new Map<string, IncomingDatedPrice>();
+  raw.forEach((item, index) => {
+    const reason = datedReasonOf(item, cities, airportCity, today, maxDate);
+    if (reason) return void errors.push({ index, reason });
+    const p = normalizeDated(item as Record<string, unknown>);
+    const key = `${p.originCity}-${p.destCity}-${p.departDate}-${p.returnDate}-${p.currency}`;
+    const prev = slots.get(key);
+    if (!prev || p.pricePerAdult < prev.pricePerAdult) slots.set(key, p);
+  });
+  prices.push(...slots.values());
+  return { prices, errors };
+}
+
+/** 실제로 있는 날인지. `2027-02-30` 은 Date 가 3 월로 넘겨 버리므로 되돌려 맞춰 본다. */
+function realDate(v: unknown): string | null {
+  if (typeof v !== 'string' || !DATE.test(v)) return null;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : null;
+}
+
+function datedReasonOf(
+  item: unknown,
+  cities: Set<string>,
+  airportCity: Map<string, string>,
+  today: string,
+  maxDate: string,
+): string | null {
+  if (!item || typeof item !== 'object') return 'bad-item: 객체가 아니다';
+  const r = item as Record<string, unknown>;
+  const str = (k: string) => (typeof r[k] === 'string' ? (r[k]).toUpperCase() : '');
+
+  for (const key of ['originCity', 'destCity'] as const) {
+    const code = str(key);
+    if (!CODE.test(code)) return `bad-${key}: IATA 3자가 아니다`;
+    if (!cities.has(code)) return `unknown-city: ${code} 는 등록된 도시가 아니다`;
+  }
+  if (str('originCity') === str('destCity')) return 'bad-route: 출발과 도착이 같다';
+
+  for (const [key, city] of [['originAirport', 'originCity'], ['destAirport', 'destCity']] as const) {
+    if (r[key] == null) continue;
+    const code = str(key);
+    if (!CODE.test(code)) return `bad-${key}: IATA 3자가 아니다`;
+    if (airportCity.get(code) !== str(city)) return `bad-${key}: ${code} 는 ${str(city)} 의 공항이 아니다`;
+  }
+
+  const depart = realDate(r.departDate);
+  if (!depart) return 'bad-departDate: 있는 날짜(YYYY-MM-DD)가 아니다';
+  if (r.returnDate == null) return 'bad-returnDate: 왕복만 받는다 — 오는 날이 없다';
+  const back = realDate(r.returnDate);
+  if (!back) return 'bad-returnDate: 있는 날짜(YYYY-MM-DD)가 아니다';
+  // ⚠️ 지난 날은 살 수 없는 값이다. 오늘 출발은 받는다.
+  if (depart < today) return `bad-departDate: ${depart} 은 지난 날이다`;
+  if (depart > maxDate) return 'bad-departDate: 24 개월보다 먼 날은 받지 않는다';
+  if (back < depart) return 'bad-returnDate: 가는 날보다 앞선다';
+  if (back > addDays(depart, MAX_NIGHTS)) return `bad-returnDate: ${MAX_NIGHTS} 박을 넘는다`;
+
+  const price = r.pricePerAdult;
+  if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) return 'bad-price: 0 이하이거나 숫자가 아니다';
+  if (price > MAX_PRICE) return `bad-price: ${MAX_PRICE} 를 넘는다`;
+  if (str('currency') !== 'KRW') return 'bad-currency: 지금은 KRW 만 쓴다';
+  return null;
+}
+
+function normalizeDated(r: Record<string, unknown>): IncomingDatedPrice {
+  const up = (k: string) => (r[k] as string).toUpperCase();
+  return {
+    originCity: up('originCity'),
+    destCity: up('destCity'),
+    originAirport: r.originAirport == null ? null : up('originAirport'),
+    destAirport: r.destAirport == null ? null : up('destAirport'),
+    departDate: r.departDate as string,
+    returnDate: r.returnDate as string,
+    pricePerAdult: Math.round((r.pricePerAdult as number) * 100) / 100,
+    currency: 'KRW',
+  };
 }
