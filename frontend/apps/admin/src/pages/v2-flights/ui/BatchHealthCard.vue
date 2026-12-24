@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import {
   BATCH_STATUS_LABELS,
   STALLED_HOURS,
+  cityLabel,
   daysSince,
   summarizeRoutes,
   useBatchRoutesQuery,
@@ -12,10 +13,7 @@ import { AppRoute } from '@/shared/config/routes'
 import { formatDateTime, formatNumber } from '@/shared/lib'
 import { AsyncContent, Badge, Card, DataTable, type DataTableColumn } from '@/shared/ui'
 
-import { useCityLabel } from '../model/useCityLabel'
-
 const { data, isPending, error, refetch } = useBatchRoutesQuery()
-const cityLabel = useCityLabel()
 
 // 화면을 열어 둔 채 날짜가 넘어가도 "며칠 전" 이 틀리지 않게, 그릴 때마다 지금을 다시 읽는다.
 const summary = computed(() => summarizeRoutes(data.value ?? [], Date.now()))
@@ -99,8 +97,10 @@ function runText(iso: string | null): string {
             row-key="id"
             caption="멈춘 배치 노선"
           >
-            <template #originCity="{ row }">{{ cityLabel(row.originCity) }}</template>
-            <template #destCity="{ row }">{{ cityLabel(row.destCity) }}</template>
+            <template #originCity="{ row }">{{
+              cityLabel(row.originName, row.originCity)
+            }}</template>
+            <template #destCity="{ row }">{{ cityLabel(row.destName, row.destCity) }}</template>
             <template #lastRunAt="{ row }">{{ runText(row.lastRunAt) }}</template>
             <template #lastStatus="{ row }">
               <Badge size="sm" :variant="row.lastStatus === 'FAILED' ? 'danger' : 'neutral'">

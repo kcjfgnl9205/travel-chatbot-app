@@ -8,7 +8,9 @@ const hoursAgo = (h: number) => new Date(NOW - h * 3600_000).toISOString()
 const route = (over: Partial<FlightBatchRoute> = {}): FlightBatchRoute => ({
   id: 1,
   originCity: 'SEL',
+  originName: '서울',
   destCity: 'OSA',
+  destName: '오사카',
   monthsAhead: 3,
   priority: 0,
   isActive: true,

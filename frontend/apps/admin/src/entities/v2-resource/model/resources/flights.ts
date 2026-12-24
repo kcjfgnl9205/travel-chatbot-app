@@ -22,7 +22,7 @@ export const FLIGHT_CITIES: V2ResourceConfig = {
     { key: 'name', label: '이름' },
     { key: 'countryCode', label: '나라', format: 'country' },
     { key: 'aliases', label: '다른 이름', format: 'list' },
-    { key: 'regionId', label: '지역', labelsFrom: REGION_OPTIONS },
+    { key: 'regionId', label: '지역', nameKey: 'regionName' },
     { key: 'providerCodes', label: '판매처 코드', format: 'json', class: 'max-w-[18rem] truncate' },
   ],
   fields: [
@@ -55,6 +55,7 @@ export const FLIGHT_CITIES: V2ResourceConfig = {
     { value: 'name', label: '이름순' },
   ],
   searchable: true,
+  maxPageSize: 1000,
 }
 
 export const FLIGHT_AIRPORTS: V2ResourceConfig = {
@@ -133,4 +134,5 @@ export const FLIGHT_BATCH_ROUTES: V2ResourceConfig = {
     { value: 'id', label: 'id순' },
   ],
   searchable: false,
+  maxPageSize: 1000,
 }

@@ -131,9 +131,12 @@ export interface ResourceColumn {
   format?: 'datetime' | 'list' | 'code' | 'bool' | 'json' | 'country'
   /** 값 대신 보여 줄 이름 (CITY → 도시). 없는 값은 그대로 보인다. */
   labels?: Record<string, string>
-  /** 다른 표에서 이름을 찾아 보여 준다 (지역 id → 지역 이름). 못 찾으면 값 그대로. */
-  labelsFrom?: ResourceOptionsSource
-  /** `labelsFrom` 으로 찾은 이름 뒤에 값을 괄호로 붙인다 — "서울 (SEL)" */
+  /**
+   * 값 대신 보여 줄 이름이 든 칸 — 서버가 목록 행에 같이 실어 준다(`regionId` → `regionName`).
+   * 이름이 비면 값 그대로. 예전처럼 다른 표를 통째로 받아 짝을 맞추지 않는다.
+   */
+  nameKey?: string
+  /** `nameKey` 의 이름 뒤에 값을 괄호로 붙인다 — "서울 (SEL)" */
   withValue?: boolean
 }
 
@@ -159,6 +162,11 @@ interface ResourceBase {
   sorts: ResourceSort[]
   /** 이름 앞부분 검색(`q`)을 받나 */
   searchable: boolean
+  /**
+   * 한 장에 받을 수 있는 줄 수. 서버 기본 상한은 100 이고, 드롭다운·현황처럼 **전체**가 필요한
+   * 표만 1000 까지 열어 두었다(넘기면 400). 비우면 100.
+   */
+  maxPageSize?: number
 }
 
 /**

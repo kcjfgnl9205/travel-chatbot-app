@@ -70,6 +70,7 @@ export const REGIONS: V2ResourceConfig = {
     { value: 'recent', label: '최근 등록순' },
   ],
   searchable: true,
+  maxPageSize: 1000,
 }
 
 export const CATEGORIES: V2ResourceConfig = {

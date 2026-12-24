@@ -11,7 +11,9 @@ const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000).toISOString(
 const route = (over: Partial<FlightBatchRoute>): FlightBatchRoute => ({
   id: 1,
   originCity: 'SEL',
+  originName: '서울',
   destCity: 'OSA',
+  destName: null,
   monthsAhead: 3,
   priority: 0,
   isActive: true,
@@ -38,11 +40,6 @@ vi.mock('@/entities/v2-flight/api/useFlightQueries', () => ({
     error: ref(null),
     refetch: vi.fn(),
   }),
-}))
-
-// 도시 이름은 도시 표에서 찾는다 — 서울만 등록돼 있고 OSA 는 없다고 둔다.
-vi.mock('@/entities/v2-resource/api/useV2ResourceQueries', () => ({
-  useV2ResourceOptionsQuery: () => ({ data: ref([{ value: 'SEL', label: '서울' }]) }),
 }))
 
 describe('BatchHealthCard', () => {

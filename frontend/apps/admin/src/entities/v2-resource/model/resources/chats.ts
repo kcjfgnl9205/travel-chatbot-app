@@ -79,7 +79,7 @@ export const COURSES: V2ResourceConfig = {
     {
       key: 'regionId',
       label: '지역',
-      labelsFrom: { resource: 'regions', value: 'id', label: 'name' },
+      nameKey: 'regionName',
     },
     { key: 'days', label: '일수', align: 'right' },
     { key: 'userId', label: '사용자', format: 'code', class: 'max-w-[14rem] truncate' },

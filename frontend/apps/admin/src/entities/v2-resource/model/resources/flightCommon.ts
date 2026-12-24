@@ -21,14 +21,14 @@ export const ROUTE_COLUMNS: ResourceColumn[] = [
   {
     key: 'originCity',
     label: '출발',
-    labelsFrom: CITY_OPTIONS,
+    nameKey: 'originName',
     withValue: true,
     class: 'whitespace-nowrap',
   },
   {
     key: 'destCity',
     label: '도착',
-    labelsFrom: CITY_OPTIONS,
+    nameKey: 'destName',
     withValue: true,
     class: 'whitespace-nowrap',
   },

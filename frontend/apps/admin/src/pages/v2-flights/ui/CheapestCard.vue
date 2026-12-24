@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
-import { daysSince, isStale, useMonthPricesQuery } from '@/entities/v2-flight'
+import { cityLabel, daysSince, isStale, useMonthPricesQuery } from '@/entities/v2-flight'
 import { ResourceFormField, type ResourceField } from '@/entities/v2-resource'
 import { formatNumber } from '@/shared/lib'
 import { AsyncContent, Badge, Card, DataTable, type DataTableColumn } from '@/shared/ui'
-
-import { useCityLabel } from '../model/useCityLabel'
 
 /** 싼 곳 스무 군데까지. 더 보려면 월별 예상가 표로 간다. */
 const LIMIT = '20'
@@ -38,7 +36,6 @@ const query = computed(() => ({
 }))
 
 const { data, isPending, error, refetch } = useMonthPricesQuery(query, ready)
-const cityLabel = useCityLabel()
 
 const columns: DataTableColumn[] = [
   { key: 'destCity', label: '도착', class: 'whitespace-nowrap' },
@@ -88,7 +85,7 @@ function ageText(iso: string): string {
           row-key="id"
           caption="그 달 싼 도착지"
         >
-          <template #destCity="{ row }">{{ cityLabel(row.destCity) }}</template>
+          <template #destCity="{ row }">{{ cityLabel(row.destName, row.destCity) }}</template>
           <template #pricePerAdult="{ row }">
             {{ formatNumber(row.pricePerAdult) }} {{ row.currency }}
           </template>

@@ -1635,7 +1635,7 @@ export interface paths {
     }
     /**
      * 배치 노선 목록
-     * @description 외부 수집 배치가 가격을 모을 노선 (도시 쌍). 여기 켜 둔 노선이 `GET /api/v2/flight-prices/routes` 로 나가고, 배치가 보낸 가격이 `flight-month-prices` 에 쌓여 카드의 예상가가 된다. 해외 출발도 넣을 수 있다 — 출발·도착 둘 다 `flight-cities` 에 있어야 한다. 도시는 `GET /flight-countries` → `GET /flight-cities?countryCode=` 로 고른다.
+     * @description 외부 수집 배치가 가격을 모을 노선 (도시 쌍). 여기 켜 둔 노선이 `GET /api/v2/flight-prices/routes` 로 나가고, 배치가 보낸 가격이 `flight-month-prices`(월별)·`flight-prices`(날짜별)에 쌓여 카드의 예상가가 된다. 해외 출발도 넣을 수 있다 — 출발·도착 둘 다 `flight-cities` 에 있어야 한다. 도시는 `GET /flight-countries` → `GET /flight-cities?countryCode=` 로 고른다.
      */
     get: operations['V2FlightBatchRouteAdminController_list']
     put?: never
@@ -1676,11 +1676,11 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** 항공권 가격 하나 */
+    /** 항공권 날짜별 예상가 하나 */
     get: operations['V2FlightPriceAdminController_one']
     put?: never
     post?: never
-    /** 항공권 가격 지우기 */
+    /** 항공권 날짜별 예상가 지우기 */
     delete: operations['V2FlightPriceAdminController_remove']
     options?: never
     head?: never
@@ -1695,8 +1695,8 @@ export interface paths {
       cookie?: never
     }
     /**
-     * 항공권 가격 목록
-     * @description 가격 API 가 모은 1인 예상 최저가. 사람이 넣지 않는다 — 잘못된 가격은 지운다.
+     * 항공권 날짜별 예상가 목록
+     * @description 수집 배치가 보낸 **그 일정**(가는 날 ~ 오는 날) 왕복 1인 최저가. 사용자가 날짜를 말했고 일정이 정확히 같을 때 월별보다 먼저 카드에 나간다. 도시 쌍 × 가는 날 × 오는 날마다 한 행이고 같은 칸이면 덮어쓴다. 받은 지 7 일이 지나면 쓰지 않는다. 사람이 넣지 않는다 — 잘못된 가격은 지운다.
      */
     get: operations['V2FlightPriceAdminController_list']
     put?: never
@@ -2118,7 +2118,7 @@ export interface paths {
     put?: never
     /**
      * 최저가 적재
-     * @description 노선 × 달마다 한 행이고 같은 칸이면 덮어쓴다. 박수는 키가 아니다 — 그 달 왕복 최저가 하나면 된다. 5xx·타임아웃이면 같은 본문을 그대로 다시 보내도 안전하다.
+     * @description `prices` 는 월별(노선 × 달마다 한 행, 박수 무관), `datedPrices` 는 날짜별(노선 × 가는 날 × 오는 날마다 한 행, 왕복만)이다. 둘 중 하나만 보내도 된다. 같은 칸이면 덮어쓰므로 5xx·타임아웃이면 같은 본문을 그대로 다시 보내도 안전하다.
      */
     post: operations['V2FlightIngestController_ingest']
     delete?: never
@@ -4172,6 +4172,8 @@ export interface components {
       aliases: string[] | null
       /** @description 연결된 v2 지역 id */
       regionId: number | null
+      /** @description regionId 가 가리키는 지역 이름. 없거나 비어 있으면 null (목록용 — 보내지 않는다) */
+      regionName: string | null
       /**
        * @description 판매처별 코드와 대표 공항
        * @example {
@@ -4339,6 +4341,10 @@ export interface components {
        * @example OSA
        */
       destCity: string
+      /** @description 출발 도시 이름. 등록되지 않은 코드면 null (목록용 — 보내지 않는다) */
+      originName: string | null
+      /** @description 도착 도시 이름. 등록되지 않은 코드면 null (목록용 — 보내지 않는다) */
+      destName: string | null
       /**
        * @description 몇 달 앞까지
        * @example 3
@@ -4403,10 +4409,10 @@ export interface components {
       originCity: string
       /** @description 도착 도시 */
       destCity: string
-      /** @description 출발 공항 */
-      originAirport: string
-      /** @description 도착 공항 */
-      destAirport: string
+      /** @description 출발 공항 (참고값, 안 보냈으면 비어 있다) */
+      originAirport: string | null
+      /** @description 도착 공항 (참고값, 안 보냈으면 비어 있다) */
+      destAirport: string | null
       /**
        * Format: date
        * @description 가는 날
@@ -4414,7 +4420,7 @@ export interface components {
       departDate: string
       /**
        * Format: date
-       * @description 오는 날. 편도면 null
+       * @description 오는 날. 지금은 왕복만 받는다
        */
       returnDate: string | null
       /** @description 성인 1인 가격 */
@@ -4425,17 +4431,17 @@ export interface components {
       provider: string
       /**
        * Format: date
-       * @description 조회한 날 (한국 날짜)
+       * @description 받은 날 (한국 날짜)
        */
       fetchedDate: string
       /**
        * Format: date-time
-       * @description 조회 시각 (UTC)
+       * @description 받은 시각 (UTC)
        */
       fetchedAt: string
       /**
        * Format: date-time
-       * @description 이 시각까지 쓴다
+       * @description 이 시각까지 쓴다 (받은 시각 + 7 일)
        */
       expiresAt: string
     }
@@ -4450,6 +4456,10 @@ export interface components {
       originCity: string
       /** @description 도착 도시 */
       destCity: string
+      /** @description 출발 도시 이름. 등록되지 않은 코드면 null (목록용 — 보내지 않는다) */
+      originName: string | null
+      /** @description 도착 도시 이름. 등록되지 않은 코드면 null (목록용 — 보내지 않는다) */
+      destName: string | null
       /** @description 출발 달 (YYYY-MM) */
       departMonth: string
       /** @description 그 최저가가 몇 박 일정이었는지 (참고값, 키 아님). 안 보냈으면 비어 있다 */
@@ -4501,9 +4511,9 @@ export interface components {
       children: number
       /** @description 유아 */
       infants: number
-      /** @description 보여준 날짜별 가격 행. 지금은 늘 null */
+      /** @description 보여준 날짜별 가격 행. 날짜별을 보여줬을 때만 */
       priceId: number | null
-      /** @description 보여준 월별 가격 행 */
+      /** @description 보여준 월별 가격 행. 날짜별이 없어 월별로 넘어갔을 때만 */
       monthPriceId: number | null
       /** @description 보여준 1인 가격 */
       shownPrice: number | null
@@ -4620,6 +4630,8 @@ export interface components {
     V2PlaceFillLogDto: {
       /** @description 지역 */
       regionId: number
+      /** @description regionId 가 가리키는 지역 이름. 없거나 비어 있으면 null (목록용 — 보내지 않는다) */
+      regionName: string | null
       /** @description 카테고리 */
       category: string
       /** @description 필수 시설 (이름순) */
@@ -4700,6 +4712,8 @@ export interface components {
       userId: string | null
       /** @description 지역 */
       regionId: number
+      /** @description regionId 가 가리키는 지역 이름. 없거나 비어 있으면 null (목록용 — 보내지 않는다) */
+      regionName: string | null
       /** @description 제목 */
       title: string
       /** @description 사용자 발화 */
@@ -7811,7 +7825,7 @@ export interface operations {
       query?: {
         /** @description 1부터 */
         page?: unknown
-        /** @description 1~100 (기본 20) */
+        /** @description 1~1000 (기본 20) */
         pageSize?: unknown
         /** @description 정렬. 기본 name */
         sort?: 'name' | 'id' | 'recent'
@@ -9807,7 +9821,7 @@ export interface operations {
       query?: {
         /** @description 1부터 */
         page?: unknown
-        /** @description 1~100 (기본 20) */
+        /** @description 1~1000 (기본 20) */
         pageSize?: unknown
         /** @description 정렬. 기본 code */
         sort?: 'code' | 'name'
@@ -10381,7 +10395,7 @@ export interface operations {
       query?: {
         /** @description 1부터 */
         page?: unknown
-        /** @description 1~100 (기본 20) */
+        /** @description 1~1000 (기본 20) */
         pageSize?: unknown
         /** @description 정렬. 기본 priority */
         sort?: 'priority' | 'id'
@@ -10698,7 +10712,7 @@ export interface operations {
         }
         content?: never
       }
-      /** @description 없는 항공권 가격 */
+      /** @description 없는 항공권 날짜별 예상가 */
       404: {
         headers: {
           [name: string]: unknown
@@ -10749,7 +10763,7 @@ export interface operations {
         }
         content?: never
       }
-      /** @description 없는 항공권 가격 */
+      /** @description 없는 항공권 날짜별 예상가 */
       404: {
         headers: {
           [name: string]: unknown
@@ -12303,14 +12317,14 @@ export interface operations {
     }
     requestBody?: never
     responses: {
-      /** @description 받았다. 일부 거절됐을 수 있으니 errors 를 본다 */
-      200: {
+      /** @description 받았다. 일부 거절됐을 수 있으니 errors·dated.errors 를 본다 */
+      201: {
         headers: {
           [name: string]: unknown
         }
         content?: never
       }
-      /** @description 본문이 깨졌거나 prices 가 1000건을 넘는다 */
+      /** @description 본문이 깨졌거나 prices·datedPrices 가 각각 1000건을 넘는다 */
       400: {
         headers: {
           [name: string]: unknown

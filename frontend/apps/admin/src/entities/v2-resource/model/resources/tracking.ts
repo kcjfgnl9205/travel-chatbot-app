@@ -125,7 +125,7 @@ export const PLACE_FILL_LOGS: V2ResourceConfig = {
     {
       key: 'regionId',
       label: '지역',
-      labelsFrom: { resource: 'regions', value: 'id', label: 'name' },
+      nameKey: 'regionName',
     },
     { key: 'category', label: '종류', format: 'code' },
     { key: 'conditionKey', label: '조건' },

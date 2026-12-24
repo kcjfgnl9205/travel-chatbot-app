@@ -5,8 +5,11 @@ import { apiClient, skipErrorToast, toApiError } from '@/shared/api'
 
 import type { FlightBatchRoute, FlightMonthPrice } from '../model/types'
 
-/** 한 장이 100 줄까지다(서버 상한). 배치 노선은 225 개쯤이라 세 장이면 끝난다. */
-const PAGE_SIZE = 100
+/**
+ * 배치 노선은 서버가 한 장에 1000 줄까지 열어 두었다(다른 표는 100). 225 개쯤이라 한 장이면
+ * 끝나고, 넘쳐도 몇 장 더 받을 뿐 빠지지 않는다.
+ */
+const PAGE_SIZE = 1000
 const MAX_PAGES = 4
 
 export const flightQueryKey = ['v2-flight'] as const

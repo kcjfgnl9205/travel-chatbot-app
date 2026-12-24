@@ -49,14 +49,14 @@ export function useV2ResourceListQuery(
 }
 
 /**
- * 한 장에 받을 수 있는 가장 큰 수. 서버는 이걸 넘기면 **조용히 자르지 않고 400 으로 막는다**
- * (`common/pagination.ts`) — 넘겨 받은 줄 알고 그리면 데이터가 빠진 걸 아무도 모르기 때문이다.
+ * 한 장에 받을 수 있는 기본 상한. 서버는 이걸 넘기면 **조용히 자르지 않고 400 으로 막는다**
+ * (`common/pagination.ts`) — 표마다 더 연 곳은 설정의 `maxPageSize` 를 따른다.
  */
-const MAX_PAGE_SIZE = 100
+const DEFAULT_MAX_PAGE_SIZE = 100
 
 /**
- * 선택지로 받아 올 장 수의 한계. 지역이 500 개를 넘어 6 장으로는 모자랐다 — 넉넉히 두되,
- * 장들은 한꺼번에 받으므로 장 수가 늘어도 기다리는 시간은 거의 그대로다.
+ * 선택지로 받아 올 장 수의 한계. 큰 표(지역·도시)는 한 장에 1000 줄이라 보통 한 장이면 끝난다.
+ * 넘치면 나머지 장은 한꺼번에 받으므로 장 수가 늘어도 기다리는 시간은 거의 그대로다.
  */
 const MAX_PAGES = 20
 
@@ -76,12 +76,13 @@ export interface ResourceOption {
  * 한 장씩 차례로 받으면 장 수만큼 기다린다.
  */
 async function fetchAll(
-  path: V2ResourceConfig['path'],
+  config: V2ResourceConfig,
   query: Record<string, string> = {},
 ): Promise<ResourceRow[]> {
+  const pageSize = String(config.maxPageSize ?? DEFAULT_MAX_PAGE_SIZE)
   const fetchPage = async (page: number) => {
-    const { data, error, response } = await apiClient.GET(path, {
-      params: { query: { ...query, page: String(page), pageSize: String(MAX_PAGE_SIZE) } },
+    const { data, error, response } = await apiClient.GET(config.path, {
+      params: { query: { ...query, page: String(page), pageSize } },
       headers: skipErrorToast,
     })
     if (!data) throw toApiError(error, response.status)
@@ -129,7 +130,7 @@ export function useV2ResourceOptionsQuery(source: MaybeRefOrGetter<ResourceOptio
     enabled: computed(() => toValue(source) !== null),
     queryFn: async (): Promise<ResourceRow[]> => {
       const from = toValue(source)
-      return from ? fetchAll(V2_RESOURCES[from.resource].path, from.query) : []
+      return from ? fetchAll(V2_RESOURCES[from.resource], from.query) : []
     },
     staleTime: OPTIONS_STALE_TIME,
     refetchOnWindowFocus: false,
