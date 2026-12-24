@@ -330,21 +330,22 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
     expect(unknown.body.template.outputs[0].simpleText.text).toContain("'부산' 지역은 아직 준비되지 않았어요");
   });
 
-  it('⑨ 항공권 — 도시·공항을 등록하면 판매처 버튼 셋, 검색 기록이 남는다', async () => {
-    await admin.post('/flight-cities', { code: 'SEL', name: '서울', aliases: ['인천'], providerCodes: { defaultAirport: 'ICN' } });
-    await admin.post('/flight-cities', { code: 'OSA', name: '오사카' });
-    await admin.post('/flight-airports', { code: 'ICN', cityCode: 'SEL', name: '인천국제공항' });
-    await admin.post('/flight-airports', { code: 'KIX', cityCode: 'OSA', name: '간사이' });
+  it('⑨ 항공권 — 기본 도시·공항으로 판매처 버튼 셋, 검색 기록이 남는다', async () => {
+    // 도시·공항은 0012 시드가 깐다. 여기서 다시 등록하지 않는다 (중복이라 조용히 실패했다).
+    const icn = await admin.get('/flight-airports/ICN');
+    expect(icn.body).toMatchObject({ cityCode: 'SEL', name: '인천' });
 
     const res = await kakao('인천에서 오사카 항공권 1월 12일 3박 2명');
     const card = res.body.template.outputs[0].textCard;
-    expect(card.title).toBe('서울 → 오사카');
+    // 제목은 **사용자가 말한 쪽**이다 (DESIGN 12장). "인천" 은 공항을 고른 발화라 공항 이름이 찍힌다.
+    // 도시는 서울 그대로라 검색 기록의 originCity 는 SEL 이다.
+    expect(card.title).toBe('인천 → 오사카');
     expect(card.description).toContain('왕복 · 성인 2명');
     expect(card.description).toContain('판매처에서 확인');
     expect(card.buttons.map((b: any) => b.label)).toEqual(['트립닷컴에서 보기', '스카이스캐너에서 보기', '마이리얼트립에서 보기']);
 
     const searches = await admin.get('/flight-searches');
-    expect(searches.body.items[0]).toMatchObject({ originCity: 'SEL', destCity: 'OSA', adults: 2 });
+    expect(searches.body.items[0]).toMatchObject({ originCity: 'SEL', originAirport: 'ICN', destCity: 'OSA', adults: 2 });
     const [rows]: any = await sql.query("SELECT merchant FROM v2_outbound_links WHERE kind = 'FLIGHT' ORDER BY position");
     expect(rows.map((r: any) => r.merchant)).toEqual(['trip', 'skyscanner', 'myrealtrip']);
   });
