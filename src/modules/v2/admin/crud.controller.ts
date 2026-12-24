@@ -35,7 +35,7 @@ import {
 } from '@nestjs/swagger';
 
 import { AdminTokenGuard } from '../../../common/guards/admin-token.guard';
-import { pageOf, paginationOf } from '../../../common/pagination';
+import { MAX_PAGE_SIZE, pageOf, paginationOf } from '../../../common/pagination';
 import { BEARER_SCHEME, DEBUG_TOKEN_SCHEME } from '../../../swagger';
 import { V2MetaService } from '../recommend/meta.service';
 import { Filters, V2CrudRepository } from './crud.repository';
@@ -77,11 +77,12 @@ export function crudController(def: ResourceDef): Type<unknown> {
   const Item = responseClass(`${def.name}Dto`, def.columns);
   const List = listClass(`${def.name}ListDto`, Item);
   const pkCol = def.pk ? def.columns.find((c) => c.column === def.pk) : undefined;
-  const filterCols = def.columns.filter((c) => c.filter);
+  const filterCols = def.columns.filter((c) => c.filter && !c.lookup);
+  const maxPageSize = def.maxPageSize ?? MAX_PAGE_SIZE;
 
   const listQueries = [
     ApiQuery({ name: 'page', required: false, description: '1부터', example: 1 }),
-    ApiQuery({ name: 'pageSize', required: false, description: '1~100 (기본 20)', example: 20 }),
+    ApiQuery({ name: 'pageSize', required: false, description: `1~${maxPageSize} (기본 20)`, example: 20 }),
     ApiQuery({
       name: 'sort',
       required: false,
@@ -117,7 +118,7 @@ export function crudController(def: ResourceDef): Type<unknown> {
     @ApiOperation({ summary: `${def.label} 목록`, description: def.description })
     @applyDecorators(...listQueries)
     async list(@Query() query: Record<string, string>) {
-      const page = pageOf(query.page, query.pageSize);
+      const page = pageOf(query.page, query.pageSize, { maxSize: maxPageSize });
       const sortKey = query.sort || Object.keys(def.sorts)[0];
       const sort = def.sorts[sortKey];
       if (!sort) throw new BadRequestException(`sort 는 ${Object.keys(def.sorts).join(' · ')} 중 하나다`);

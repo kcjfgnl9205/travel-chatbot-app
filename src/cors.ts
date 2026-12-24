@@ -12,6 +12,13 @@ import { INestApplication } from '@nestjs/common';
  */
 export const ALLOWED_ORIGINS = ['https://bot-admin.puzmu.com', 'http://localhost:5173'];
 
+/**
+ * 사전 확인(OPTIONS) 결과를 브라우저가 기억하는 시간(초). 관리 화면은 요청마다 Authorization
+ * 헤더를 붙여서, 이게 없으면 요청 하나에 OPTIONS 가 하나씩 더 붙는다.
+ * 브라우저마다 상한이 있다 — 크롬은 2시간(7200)에서 자른다.
+ */
+export const PREFLIGHT_MAX_AGE_SECONDS = 86400;
+
 export function setupCors(app: INestApplication): void {
-  app.enableCors({ origin: ALLOWED_ORIGINS });
+  app.enableCors({ origin: ALLOWED_ORIGINS, maxAge: PREFLIGHT_MAX_AGE_SECONDS });
 }

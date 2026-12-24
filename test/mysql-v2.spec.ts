@@ -450,6 +450,63 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
     for (const id of sessions) expect((await admin.del(`/test-sessions/${id}`)).status).toBe(200);
   });
 
+  /**
+   * 관리 화면이 이름을 보여 주려고 다른 표를 통째로 받아 오지 않게, 목록에 이름이 같이 온다.
+   * 드롭다운·배치 현황처럼 전부 받는 표는 한 번에 1000 줄까지.
+   */
+  it('⑨-4 목록의 이름 칸 — 코드·id 옆에 이름, 없으면 null · 전부 받는 표는 1000 줄까지', async () => {
+    const [cityRows]: any = await sql.query(
+      'SELECT c.code, r.name FROM v2_flight_cities c LEFT JOIN v2_regions r ON r.id = c.region_id',
+    );
+    const cities = await admin.get('/flight-cities?pageSize=1000');
+    expect(cities.status).toBe(200);
+    expect(cities.body.pagination).toMatchObject({ total: cityRows.length, hasNext: false });
+    expect(Object.fromEntries(cities.body.items.map((c: any) => [c.code, c.regionName]))).toEqual(
+      Object.fromEntries(cityRows.map((r: any) => [r.code, r.name])),
+    );
+    expect(cities.body.items.find((c: any) => c.code === 'PUS').regionName).toBe('부산');
+
+    // 지역이 비어 있으면 null. 이름 칸은 보낼 수 없다.
+    expect((await admin.post('/flight-cities', { code: 'ZZQ', name: '테스트시', regionName: '부산' })).status).toBe(400);
+    const made = await admin.post('/flight-cities', { code: 'ZZQ', name: '테스트시' });
+    expect(made.status).toBe(201);
+    expect(made.body).toMatchObject({ regionId: null, regionName: null });
+    expect((await admin.del('/flight-cities/ZZQ')).status).toBe(200);
+
+    const [routeRows]: any = await sql.query(
+      `SELECT b.id, o.name AS origin, d.name AS dest FROM v2_flight_batch_routes b
+         JOIN v2_flight_cities o ON o.code = b.origin_city JOIN v2_flight_cities d ON d.code = b.dest_city`,
+    );
+    expect(routeRows.length).toBeGreaterThan(100);
+    const routes = await admin.get('/flight-batch-routes?pageSize=1000');
+    expect(routes.body.items.length).toBe(routeRows.length);
+    expect(Object.fromEntries(routes.body.items.map((r: any) => [r.id, [r.originName, r.destName]]))).toEqual(
+      Object.fromEntries(routeRows.map((r: any) => [r.id, [r.origin, r.dest]])),
+    );
+
+    await sql.query(
+      "INSERT INTO v2_flight_month_prices (origin_city, dest_city, depart_month, price_per_adult, currency, provider, fetched_at) VALUES ('SEL', 'OSA', '2099-01', 1000, 'KRW', 'it-names', NOW(3))",
+    );
+    const month = await admin.get('/flight-month-prices?provider=it-names');
+    expect(month.body.items).toEqual([expect.objectContaining({ originCity: 'SEL', originName: '서울', destCity: 'OSA', destName: '오사카' })]);
+    await sql.query("DELETE FROM v2_flight_month_prices WHERE provider = 'it-names'");
+
+    const [[pus]]: any = await sql.query("SELECT region_id FROM v2_flight_cities WHERE code = 'PUS'");
+    await sql.query(
+      "INSERT INTO v2_place_fill_logs (region_id, category, status, searched_at) VALUES (?, 'CAFE', 'DONE', NOW(3))",
+      [pus.region_id],
+    );
+    const logs = await admin.get(`/place-fill-logs?regionId=${pus.region_id}`);
+    expect(logs.body.items).toEqual([expect.objectContaining({ regionId: pus.region_id, regionName: '부산' })]);
+    await sql.query('DELETE FROM v2_place_fill_logs WHERE region_id = ?', [pus.region_id]);
+
+    // 상한: 지역·항공 도시·배치 노선만 1000, 나머지는 100 그대로.
+    expect((await admin.get('/regions?pageSize=1000')).status).toBe(200);
+    expect((await admin.get('/regions?pageSize=1001')).status).toBe(400);
+    expect((await admin.get('/flight-airports?pageSize=1000')).status).toBe(400);
+    expect((await admin.get('/flight-airports?pageSize=100')).status).toBe(200);
+  });
+
   it('⑩ 대화 기록 — 한 세션에 USER·ASSISTANT 가 번갈아, 분석 결과와 추천 장소가 남는다', async () => {
     const sessions = await admin.get('/chat-sessions');
     expect(sessions.body.pagination.total).toBe(1);

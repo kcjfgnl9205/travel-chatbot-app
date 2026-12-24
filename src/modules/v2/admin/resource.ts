@@ -50,6 +50,28 @@ export interface ColumnDef {
   max?: number;
   /** 목록에서 `?key=값` 으로 거를 수 있다. */
   filter?: boolean;
+  /**
+   * **이 표에 없는 칸 — 다른 표에서 이름을 찾아 붙인다.** id·코드만 있으면 관리 화면이
+   * 이름을 보여 주려고 그 표를 통째로 받아 오기 때문이다. 늘 `readOnly`·`nullable` 이고
+   * (가리키는 행이 없으면 null), 거르기·찾기·정렬에는 쓰지 않는다. 정의는 `lookupName()`.
+   */
+  lookup?: Lookup;
+}
+
+/** `SELECT {pick} FROM {table} WHERE {match} = 이 표.{from}` */
+export interface Lookup {
+  /** 이 표의 칸 (region_id, origin_city …). */
+  from: string;
+  table: string;
+  /** 그 표에서 맞춰 볼 칸 (id, code). */
+  match: string;
+  /** 가져올 칸 (name). */
+  pick: string;
+}
+
+/** 다른 표의 이름을 붙이는 읽기 전용 칸. */
+export function lookupName(column: string, lookup: Lookup, description: string): ColumnDef {
+  return { column, type: 'string', description, nullable: true, readOnly: true, lookup };
 }
 
 export type ResourceOps = 'read' | 'read-delete' | 'full';
@@ -78,6 +100,11 @@ export interface ResourceDef {
    * 태그 이름이 그렇다 — DB 고유 키는 (종류, 이름)이지만 LLM 에는 이름만 보낸다.
    */
   unique?: string[];
+  /**
+   * `?pageSize` 상한. 비우면 100. 관리 화면이 드롭다운·현황을 그리려고 **전부** 받아 가는
+   * 표만 올린다 (지역·항공 도시·배치 노선) — 100 줄씩 여러 번 부르지 않게.
+   */
+  maxPageSize?: number;
 }
 
 export const keyOf = (c: ColumnDef): string => c.key ?? camel(c.column);

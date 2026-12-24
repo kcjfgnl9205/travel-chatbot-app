@@ -1,4 +1,4 @@
-import { ColumnDef, ResourceDef } from './resource';
+import { ColumnDef, ResourceDef, lookupName } from './resource';
 
 /**
  * v2 관리 API 가 여는 표 전부. 경로는 `/api/v2/admin/{path}`.
@@ -29,6 +29,22 @@ const autoId = (description = '자동 증가 id'): ColumnDef => ({
   description,
   readOnly: true,
 });
+
+/** `region_id` 가 가리키는 지역 이름. */
+const regionName: ColumnDef = lookupName(
+  'region_name',
+  { from: 'region_id', table: 'v2_regions', match: 'id', pick: 'name' },
+  'regionId 가 가리키는 지역 이름. 없거나 비어 있으면 null (목록용 — 보내지 않는다)',
+);
+
+/** 도시 코드(`origin_city`·`dest_city`)의 항공 도시 이름. */
+const cityName = (column: string, from: string, what: string): ColumnDef =>
+  lookupName(
+    column,
+    { from, table: 'v2_flight_cities', match: 'code', pick: 'name' },
+    `${what} 도시 이름. 등록되지 않은 코드면 null (목록용 — 보내지 않는다)`,
+  );
+
 const userId: ColumnDef = {
   column: 'user_id',
   type: 'string',
@@ -101,6 +117,7 @@ export const REGIONS: ResourceDef = {
   search: ['name'],
   sorts: { name: 'name, id', id: 'id', recent: 'created_at DESC, id DESC' },
   ops: 'full',
+  maxPageSize: 1000,
 };
 
 export const CATEGORIES: ResourceDef = {
@@ -275,6 +292,7 @@ export const FLIGHT_CITIES: ResourceDef = {
     },
     { column: 'aliases', type: 'json', json: 'stringArray', description: '다른 이름들', nullable: true, example: ['seoul'] },
     { column: 'region_id', type: 'int', description: '연결된 v2 지역 id', nullable: true, filter: true },
+    regionName,
     {
       column: 'provider_codes',
       type: 'json',
@@ -287,6 +305,7 @@ export const FLIGHT_CITIES: ResourceDef = {
   search: ['name'],
   sorts: { code: 'code', name: 'name, code' },
   ops: 'full',
+  maxPageSize: 1000,
 };
 
 export const FLIGHT_AIRPORTS: ResourceDef = {
@@ -324,6 +343,8 @@ export const FLIGHT_BATCH_ROUTES: ResourceDef = {
     autoId(),
     { column: 'origin_city', type: 'string', description: '출발 도시 코드', required: true, maxLength: 3, filter: true, example: 'SEL' },
     { column: 'dest_city', type: 'string', description: '도착 도시 코드', required: true, maxLength: 3, filter: true, example: 'OSA' },
+    cityName('origin_name', 'origin_city', '출발'),
+    cityName('dest_name', 'dest_city', '도착'),
     { column: 'months_ahead', type: 'int', description: '몇 달 앞까지', min: 1, max: 12, example: 3 },
     { column: 'priority', type: 'int', description: '우선순위 (클수록 먼저)', min: -32768, max: 32767, example: 0 },
     { column: 'is_active', type: 'bool', description: '배치에 넣을지', filter: true, example: true },
@@ -339,6 +360,7 @@ export const FLIGHT_BATCH_ROUTES: ResourceDef = {
   ],
   sorts: { priority: 'priority DESC, id', id: 'id' },
   ops: 'full',
+  maxPageSize: 1000,
 };
 
 export const FLIGHT_PRICES: ResourceDef = {
@@ -383,6 +405,8 @@ export const FLIGHT_MONTH_PRICES: ResourceDef = {
     autoId(),
     { column: 'origin_city', type: 'string', description: '출발 도시', readOnly: true, filter: true },
     { column: 'dest_city', type: 'string', description: '도착 도시', readOnly: true, filter: true },
+    cityName('origin_name', 'origin_city', '출발'),
+    cityName('dest_name', 'dest_city', '도착'),
     { column: 'depart_month', type: 'string', description: '출발 달 (YYYY-MM)', readOnly: true, filter: true },
     { column: 'nights', type: 'int', description: '그 최저가가 몇 박 일정이었는지 (참고값, 키 아님). 안 보냈으면 비어 있다', nullable: true, readOnly: true },
     { column: 'price_per_adult', type: 'number', description: '성인 1인 가격', readOnly: true },
@@ -502,6 +526,7 @@ export const FILL_LOGS: ResourceDef = {
   pk: null,
   columns: [
     { column: 'region_id', type: 'int', description: '지역', readOnly: true, filter: true },
+    regionName,
     { column: 'category', type: 'string', description: '카테고리', readOnly: true, filter: true },
     { column: 'condition_key', type: 'string', description: '필수 시설 (이름순)', readOnly: true },
     { column: 'status', type: 'enum', values: ['RUNNING', 'DONE', 'FAILED'], description: '상태', readOnly: true, filter: true },
@@ -568,6 +593,7 @@ export const COURSES: ResourceDef = {
     autoId(),
     userId,
     { column: 'region_id', type: 'int', description: '지역', readOnly: true, filter: true },
+    regionName,
     { column: 'title', type: 'string', description: '제목', readOnly: true },
     { column: 'user_query', type: 'string', description: '사용자 발화', nullable: true, readOnly: true },
     { column: 'parsed_query', type: 'json', json: 'object', description: '분석 결과', nullable: true, readOnly: true },

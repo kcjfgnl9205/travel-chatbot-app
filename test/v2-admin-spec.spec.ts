@@ -72,6 +72,33 @@ describe('v2 관리 API 명세', () => {
     expect(loose).toEqual([]);
   });
 
+  it('목록에 이름 칸이 있고(읽기 전용 — 등록·수정 body 에는 없다), 전부 받는 표는 pageSize 1000 까지', () => {
+    const schemas = doc.components?.schemas as Record<string, any>;
+    const names: Record<string, string[]> = {
+      V2FlightCity: ['regionName'],
+      V2FlightBatchRoute: ['originName', 'destName'],
+      V2FlightMonthPrice: ['originName', 'destName'],
+      V2Course: ['regionName'],
+      V2PlaceFillLog: ['regionName'],
+    };
+    for (const [dto, keys] of Object.entries(names)) {
+      for (const key of keys) {
+        expect({ dto, key, prop: schemas[`${dto}Dto`].properties[key] }).toMatchObject({
+          dto,
+          key,
+          prop: { type: 'string', nullable: true },
+        });
+        for (const body of [`${dto}CreateBody`, `${dto}UpdateBody`]) {
+          expect({ body, key, has: Boolean(schemas[body]?.properties?.[key]) }).toEqual({ body, key, has: false });
+        }
+      }
+    }
+    const sizeOf = (path: string) =>
+      (doc.paths[`/api/v2/admin/${path}`] as any).get.parameters.find((p: any) => p.name === 'pageSize').description;
+    for (const path of ['regions', 'flight-cities', 'flight-batch-routes']) expect(sizeOf(path)).toContain('1~1000');
+    expect(sizeOf('flight-airports')).toContain('1~100 ');
+  });
+
   it('목록 응답에는 pagination 이 있다', () => {
     for (const { path, method, op } of operations()) {
       const where = `${method.toUpperCase()} ${path}`;

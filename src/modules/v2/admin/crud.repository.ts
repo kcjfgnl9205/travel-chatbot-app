@@ -87,8 +87,19 @@ export class V2CrudRepository {
   }
 }
 
+/**
+ * SELECT 할 칸. 이름 칸(`lookup`)은 그 자리에서 다른 표를 한 번 찾는 서브쿼리다 —
+ * JOIN 이 아니라서 WHERE·ORDER BY 의 칸 이름이 겹칠 일이 없고, 가리키는 행이 없으면 null.
+ */
 function columnsOf(def: ResourceDef): string {
-  return def.columns.map((c) => q(c.column)).join(', ');
+  const self = q(def.table);
+  return def.columns
+    .map((c) =>
+      c.lookup
+        ? `(SELECT j.${q(c.lookup.pick)} FROM ${q(c.lookup.table)} j WHERE j.${q(c.lookup.match)} = ${self}.${q(c.lookup.from)} LIMIT 1) AS ${q(c.column)}`
+        : `${self}.${q(c.column)}`,
+    )
+    .join(', ');
 }
 
 function pkOf(def: ResourceDef): string {

@@ -30,6 +30,11 @@ describe('CORS', () => {
     expect(res.headers['access-control-allow-headers']).toMatch(/authorization/i);
   });
 
+  it('사전 확인 결과를 하루 기억하게 한다 — 요청마다 OPTIONS 가 붙지 않게', async () => {
+    const res = await preflight('https://bot-admin.puzmu.com');
+    expect(res.headers['access-control-max-age']).toBe('86400');
+  });
+
   it('다른 곳은 허용 헤더가 안 붙는다 (브라우저가 막는다)', async () => {
     const res = await preflight('https://evil.example.com');
     expect(res.headers['access-control-allow-origin']).toBeUndefined();
