@@ -29,6 +29,8 @@ export enum AppRoute {
    */
   V2TestRuns = '/v2/test-runs',
   V2TestRunDetail = '/v2/test-runs/:id',
+  V2Scenarios = '/v2/scenarios',
+  V2Flights = '/v2/flights',
   V2Places = '/v2/places',
   V2PlaceDetail = '/v2/places/:id',
   V2Regions = '/v2/regions',
@@ -42,6 +44,7 @@ export enum AppRoute {
   V2FlightAirports = '/v2/flight-airports',
   V2FlightBatchRoutes = '/v2/flight-batch-routes',
   V2FlightPrices = '/v2/flight-prices',
+  V2FlightMonthPrices = '/v2/flight-month-prices',
   V2FlightSearches = '/v2/flight-searches',
   V2OutboundLinks = '/v2/outbound-links',
   V2AffiliateLinks = '/v2/affiliate-links',
@@ -67,6 +70,8 @@ export enum AppRouteName {
 
   V2TestRuns = 'v2-test-runs',
   V2TestRunDetail = 'v2-test-run-detail',
+  V2Scenarios = 'v2-scenarios',
+  V2Flights = 'v2-flights',
   V2Places = 'v2-places',
   V2PlaceDetail = 'v2-place-detail',
   V2Regions = 'v2-regions',
@@ -80,6 +85,7 @@ export enum AppRouteName {
   V2FlightAirports = 'v2-flight-airports',
   V2FlightBatchRoutes = 'v2-flight-batch-routes',
   V2FlightPrices = 'v2-flight-prices',
+  V2FlightMonthPrices = 'v2-flight-month-prices',
   V2FlightSearches = 'v2-flight-searches',
   V2OutboundLinks = 'v2-outbound-links',
   V2AffiliateLinks = 'v2-affiliate-links',

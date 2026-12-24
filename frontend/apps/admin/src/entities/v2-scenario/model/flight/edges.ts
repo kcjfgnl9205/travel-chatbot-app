@@ -1,0 +1,127 @@
+import { AFFILIATE_NOTICE, FLIGHT_EXAMPLE, MERCHANT_BUTTONS, cardReply, textReply } from './shared'
+
+import type { ScenarioGroup } from '../types'
+
+export const DATES: ScenarioGroup = {
+  id: 'flight-dates',
+  label: '날짜가 이상할 때',
+  description:
+    '연도를 말하지 않으면 오늘 이후 가장 가까운 해로 읽는다. 12월 23일에 "1월 12일"이라 하면 내년이다.',
+  cases: [
+    {
+      id: 'no-such-day',
+      title: '없는 날짜',
+      utterance: '인천에서 오사카 2월 30일 3박',
+      reply: textReply(
+        `출발 날짜를 다시 알려주세요. 지난 날짜이거나 없는 날짜예요.\n${FLIGHT_EXAMPLE}`,
+      ),
+    },
+    {
+      id: 'past',
+      title: '지난 날짜',
+      utterance: '인천에서 오사카 작년 3월 3박',
+      why: '없는 날짜와 같은 답이다 — 어느 쪽이든 그 날로는 검색할 수 없다.',
+      reply: textReply(
+        `출발 날짜를 다시 알려주세요. 지난 날짜이거나 없는 날짜예요.\n${FLIGHT_EXAMPLE}`,
+      ),
+    },
+  ],
+}
+
+export const HIDDEN: ScenarioGroup = {
+  id: 'flight-hidden',
+  label: '가격을 일부러 숨길 때',
+  description:
+    '값이 있어도 안 보여 주는 때가 있다. 틀린 숫자를 주느니 안 주는 편이 낫다. 무엇 때문에 숨겼는지 말해 줘야 사용자가 조건을 뺄지 고를 수 있다.',
+  cases: [
+    {
+      id: 'direct-only',
+      title: '직항만',
+      utterance: '직항만 인천에서 방콕 2월 10일 3박',
+      why: '최저가는 보통 경유편이라 그 값을 직항에 붙이면 틀린다.',
+      reply: cardReply({
+        title: '인천 → 방콕',
+        lines: [
+          '2/10(수) ~ 2/13(토) 왕복 · 성인 1명',
+          '직항만 조건은 판매처에서 직접 골라 주세요. 예상가는 표시하지 않았어요.',
+          AFFILIATE_NOTICE,
+        ],
+      }),
+    },
+    {
+      id: 'business',
+      title: '비즈니스석',
+      utterance: '비즈니스석으로 인천 파리 3박',
+      why: '모으는 값이 이코노미 기준이다.',
+      reply: cardReply({
+        title: '인천 → 파리',
+        lines: [
+          '날짜 미정 왕복 · 성인 1명',
+          '비즈니스석 조건은 판매처에서 직접 골라 주세요. 예상가는 표시하지 않았어요.',
+          AFFILIATE_NOTICE,
+        ],
+      }),
+    },
+  ],
+}
+
+export const EMPTY_DB: ScenarioGroup = {
+  id: 'flight-empty',
+  label: '표가 비어 있을 때 — 같은 발화, 다른 답',
+  description:
+    '여기 있는 것은 아무 데도 오류가 안 찍힌다. 카드는 멀쩡히 나가고 가격 줄만 조용히 바뀐다. "왜 예상가가 안 보이지"는 대개 이 가운데 하나다.',
+  cases: [
+    {
+      id: 'no-month-price',
+      title: '그 달 값이 없다 (또는 45일보다 묵었다)',
+      utterance: '인천에서 오사카 1월 12일 3박',
+      why: '묵은 값은 없는 것과 같이 친다. 링크는 그대로 나가므로 사용자는 아무 이상을 못 느낀다.',
+      reply: cardReply({
+        title: '인천 → 오사카',
+        lines: [
+          '1/12(화) ~ 1/15(금) 왕복 · 성인 1명',
+          '가격은 판매처에서 확인해 주세요.',
+          AFFILIATE_NOTICE,
+        ],
+      }),
+    },
+    {
+      id: 'no-airport-row',
+      title: '도시는 넣었는데 공항을 빠뜨렸다',
+      utterance: '인천에서 다낭 1월 12일 3박',
+      why: '공항 코드를 못 정하면 세 판매처가 한꺼번에 빠진다 — 셋이 같은 코드를 쓴다. 값은 보여 주면서 예약할 길이 없는 카드가 된다. 관리 화면에서 도시만 넣고 공항을 안 넣었을 때 생긴다.',
+      reply: cardReply({
+        title: '인천 → 다낭',
+        lines: [
+          '1/12(화) ~ 1/15(금) 왕복 · 성인 1명',
+          '2027년 1월 왕복 3박 기준 1인 예상 최저가 425,000원',
+        ],
+        buttons: [],
+      }),
+    },
+    {
+      id: 'no-batch-route',
+      title: '그 출발지의 배치 노선이 하나도 없다',
+      utterance: '원주에서 출발하는 항공권',
+      why: '둘러보기 목록을 배치 노선에서 고른다 — 수집이 도는 노선이 곧 예상가를 보여 줄 수 있는 노선이다.',
+      reply: textReply(
+        `원주에서 출발하는 노선을 아직 모으지 못했어요. 가고 싶은 도시를 말해 주세요.\n${FLIGHT_EXAMPLE}`,
+      ),
+    },
+    {
+      id: 'no-country-code',
+      title: '항공 도시의 나라 코드가 비어 있다',
+      utterance: '서울에서 제주 1월 5일 2박',
+      why: '비어 있으면 해외로 친다. 국내선인데 링크가 ICN 으로 나가, 편수가 몇 배인 김포 노선을 통째로 못 보여준다. 카드만 보면 멀쩡해서 알아채기 어렵다.',
+      reply: cardReply({
+        title: '서울 → 제주',
+        lines: [
+          '1/5(화) ~ 1/7(목) 왕복 · 성인 1명',
+          '2027년 1월 왕복 3박 기준 1인 예상 최저가 68,000원',
+          AFFILIATE_NOTICE,
+        ],
+        buttons: MERCHANT_BUTTONS,
+      }),
+    },
+  ],
+}

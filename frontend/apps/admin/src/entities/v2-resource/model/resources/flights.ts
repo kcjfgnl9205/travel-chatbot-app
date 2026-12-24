@@ -22,6 +22,7 @@ export const FLIGHT_CITIES: V2ResourceConfig = {
   columns: [
     { key: 'code', label: '코드', format: 'code' },
     { key: 'name', label: '이름' },
+    { key: 'countryCode', label: '나라', format: 'code' },
     { key: 'aliases', label: '다른 이름', format: 'list' },
     { key: 'regionId', label: '지역 id', align: 'right' },
     { key: 'providerCodes', label: '판매처 코드', format: 'json', class: 'max-w-[18rem] truncate' },
@@ -29,6 +30,12 @@ export const FLIGHT_CITIES: V2ResourceConfig = {
   fields: [
     { key: 'code', label: 'IATA 도시 코드', type: 'text', required: true, immutable: true },
     { key: 'name', label: '이름', type: 'text', required: true },
+    {
+      key: 'countryCode',
+      label: '나라 코드',
+      type: 'text',
+      hint: 'ISO 3166-1 두 글자 (KR). 비우면 해외로 쳐서 서울 쪽이 김포로 안 바뀐다',
+    },
     { key: 'aliases', label: '다른 이름', type: 'tags', hint: '쉼표로 나눠 적는다' },
     {
       key: 'regionId',
@@ -43,7 +50,10 @@ export const FLIGHT_CITIES: V2ResourceConfig = {
       hint: '예: {"defaultAirport":"ICN"}',
     },
   ],
-  filters: [{ key: 'regionId', label: '지역 id', type: 'number' }],
+  filters: [
+    { key: 'regionId', label: '지역 id', type: 'number' },
+    { key: 'countryCode', label: '나라 코드', type: 'text' },
+  ],
   sorts: [
     { value: 'code', label: '코드순' },
     { value: 'name', label: '이름순' },
@@ -139,7 +149,8 @@ export const FLIGHT_PRICES: V2ResourceConfig = {
   label: '항공권 가격',
   group: '항공권',
   ops: 'read-delete',
-  description: '배치가 받아 둔 예상 최저가. 사람이 만들지 않고, 잘못 받은 줄만 지운다.',
+  description:
+    '날짜별 예상 최저가. 지금 카드에 나가는 값은 달별 예상가라 이 표는 아직 쓰지 않는다 (설계서 12장).',
   path: '/api/v2/admin/flight-prices',
   itemPath: '/api/v2/admin/flight-prices/{id}',
   idKey: 'id',
@@ -165,6 +176,42 @@ export const FLIGHT_PRICES: V2ResourceConfig = {
   sorts: [
     { value: 'recent', label: '최근 조회순' },
     { value: 'depart', label: '가는 날순' },
+  ],
+  searchable: false,
+}
+
+export const FLIGHT_MONTH_PRICES: V2ResourceConfig = {
+  key: 'flight-month-prices',
+  label: '달별 예상가',
+  group: '항공권',
+  ops: 'read-delete',
+  description:
+    '수집 배치가 모은 그 달 왕복 3박 1인 최저가. 카드에 나가는 값이 이것이다. 노선 × 달마다 한 줄이라 표가 커지지 않는다. 잘못된 가격만 지운다.',
+  path: '/api/v2/admin/flight-month-prices',
+  itemPath: '/api/v2/admin/flight-month-prices/{id}',
+  idKey: 'id',
+  titleKey: 'destCity',
+  columns: [
+    { key: 'id', label: 'id', align: 'right' },
+    { key: 'originCity', label: '출발', format: 'code' },
+    { key: 'destCity', label: '도착', format: 'code' },
+    { key: 'departMonth', label: '달', class: 'whitespace-nowrap' },
+    { key: 'nights', label: '박', align: 'right' },
+    { key: 'pricePerAdult', label: '1인 가격', align: 'right' },
+    { key: 'currency', label: '통화', format: 'code' },
+    { key: 'provider', label: '출처', format: 'code' },
+    { key: 'fetchedAt', label: '받은 때', format: 'datetime', class: 'whitespace-nowrap' },
+  ],
+  fields: [],
+  filters: [
+    { key: 'originCity', label: '출발 도시', type: 'text', optionsFrom: CITY_OPTIONS },
+    { key: 'destCity', label: '도착 도시', type: 'text', optionsFrom: CITY_OPTIONS },
+    { key: 'departMonth', label: '달', type: 'text', hint: 'YYYY-MM' },
+    { key: 'provider', label: '출처', type: 'text' },
+  ],
+  sorts: [
+    { value: 'recent', label: '최근 받은 순' },
+    { value: 'cheap', label: '달·가격순' },
   ],
   searchable: false,
 }

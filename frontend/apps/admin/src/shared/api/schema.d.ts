@@ -1527,7 +1527,7 @@ export interface paths {
     }
     /**
      * 항공권 도시 목록
-     * @description 항공권 출발·도착 도시 (IATA 도시 코드). 공항이 여럿이면 `providerCodes.defaultAirport` 로 대표 공항을 정한다 (서울 → ICN). 없으면 코드순 첫 공항을 쓴다.
+     * @description 항공권 출발·도착 도시 (IATA 도시 코드). 공항이 여럿이면 `providerCodes.defaultAirport` 로 대표 공항을 정한다 (서울 → ICN). 없으면 코드순 첫 공항을 쓴다. `countryCode` 가 둘 다 KR 이면 국내선으로 보고 서울 쪽을 김포로 바꾼다.
      */
     get: operations['V2FlightCityAdminController_list']
     put?: never
@@ -1677,6 +1677,44 @@ export interface paths {
      * @description 가격 API 가 모은 1인 예상 최저가. 사람이 넣지 않는다 — 잘못된 가격은 지운다.
      */
     get: operations['V2FlightPriceAdminController_list']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/flight-month-prices/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 항공권 월별 예상가 하나 */
+    get: operations['V2FlightMonthPriceAdminController_one']
+    put?: never
+    post?: never
+    /** 항공권 월별 예상가 지우기 */
+    delete: operations['V2FlightMonthPriceAdminController_remove']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/flight-month-prices': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 항공권 월별 예상가 목록
+     * @description 수집 배치가 모은 **그 달** 왕복 3박 1인 최저가. 평소 카드에 나가는 값이다. 노선 × 달마다 한 행이고 같은 칸이면 덮어쓴다. 사람이 넣지 않는다 — 잘못된 가격은 지운다.
+     */
+    get: operations['V2FlightMonthPriceAdminController_list']
     put?: never
     post?: never
     delete?: never
@@ -2021,6 +2059,46 @@ export interface paths {
     get: operations['V2TestRunAdminController_one']
     put?: never
     post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/flight-prices/routes': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 수집할 노선 목록
+     * @description 매일 이 목록을 받아 간다. 노선과 **그날 훑을 달**이 같이 온다 — 어느 달을 모을지는 서버가 정하므로 수집 쪽이 순서를 들고 있지 않아도 된다.
+     */
+    get: operations['V2FlightIngestController_routes']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/flight-prices': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 최저가 적재
+     * @description 노선 × 달마다 한 행이고 같은 칸이면 덮어쓴다. 5xx·타임아웃이면 같은 본문을 그대로 다시 보내도 안전하다.
+     */
+    post: operations['V2FlightIngestController_ingest']
     delete?: never
     options?: never
     head?: never
@@ -4004,6 +4082,11 @@ export interface components {
        */
       name: string
       /**
+       * @description 나라 (ISO 3166-1 alpha-2). 국내선 판정에만 쓴다 — 비우면 해외로 친다
+       * @example KR
+       */
+      countryCode?: string | null
+      /**
        * @description 다른 이름들
        * @example [
        *       "seoul"
@@ -4034,6 +4117,11 @@ export interface components {
        */
       name: string
       /**
+       * @description 나라 (ISO 3166-1 alpha-2). 국내선 판정에만 쓴다 — 비우면 해외로 친다
+       * @example KR
+       */
+      countryCode: string | null
+      /**
        * @description 다른 이름들
        * @example [
        *       "seoul"
@@ -4058,6 +4146,11 @@ export interface components {
        * @example 서울
        */
       name?: string
+      /**
+       * @description 나라 (ISO 3166-1 alpha-2). 국내선 판정에만 쓴다 — 비우면 해외로 친다
+       * @example KR
+       */
+      countryCode?: string | null
       /**
        * @description 다른 이름들
        * @example [
@@ -4308,6 +4401,33 @@ export interface components {
       items: components['schemas']['V2FlightPriceDto'][]
       pagination: components['schemas']['PaginationDto']
     }
+    V2FlightMonthPriceDto: {
+      /** @description 자동 증가 id */
+      id: number
+      /** @description 출발 도시 */
+      originCity: string
+      /** @description 도착 도시 */
+      destCity: string
+      /** @description 출발 달 (YYYY-MM) */
+      departMonth: string
+      /** @description 박수. 지금은 3 박만 모은다 */
+      nights: number
+      /** @description 성인 1인 가격 */
+      pricePerAdult: number
+      /** @description 통화 */
+      currency: string
+      /** @description 가격 출처 */
+      provider: string
+      /**
+       * Format: date-time
+       * @description 받은 시각 (UTC)
+       */
+      fetchedAt: string
+    }
+    V2FlightMonthPriceListDto: {
+      items: components['schemas']['V2FlightMonthPriceDto'][]
+      pagination: components['schemas']['PaginationDto']
+    }
     V2FlightSearchDto: {
       /** @description 자동 증가 id */
       id: number
@@ -4325,9 +4445,9 @@ export interface components {
       destAirport: string | null
       /**
        * Format: date
-       * @description 가는 날
+       * @description 가는 날. 날짜를 안 말했으면 null
        */
-      departDate: string
+      departDate: string | null
       /**
        * Format: date
        * @description 오는 날
@@ -4339,8 +4459,10 @@ export interface components {
       children: number
       /** @description 유아 */
       infants: number
-      /** @description 보여준 가격 행 */
+      /** @description 보여준 날짜별 가격 행. 지금은 늘 null */
       priceId: number | null
+      /** @description 보여준 월별 가격 행 */
+      monthPriceId: number | null
       /** @description 보여준 1인 가격 */
       shownPrice: number | null
       /** @description 통화 */
@@ -9609,6 +9731,8 @@ export interface operations {
         sort?: 'code' | 'name'
         /** @description name 앞부분 일치 */
         q?: unknown
+        /** @description 나라 (ISO 3166-1 alpha-2). 국내선 판정에만 쓴다 — 비우면 해외로 친다 (null 로 비어 있는 것) */
+        countryCode?: unknown
         /** @description 연결된 v2 지역 id (null 로 비어 있는 것) */
         regionId?: unknown
       }
@@ -10596,6 +10720,169 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['V2FlightPriceListDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightMonthPriceAdminController_one: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightMonthPriceDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 항공권 월별 예상가 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightMonthPriceAdminController_remove: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 자동 증가 id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 지운 행 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightMonthPriceDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 항공권 월별 예상가 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 다른 데이터가 가리키고 있어 지울 수 없다 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightMonthPriceAdminController_list: {
+    parameters: {
+      query?: {
+        /** @description 1부터 */
+        page?: unknown
+        /** @description 1~100 (기본 20) */
+        pageSize?: unknown
+        /** @description 정렬. 기본 cheap */
+        sort?: 'cheap' | 'recent'
+        /** @description 출발 도시 */
+        originCity?: unknown
+        /** @description 도착 도시 */
+        destCity?: unknown
+        /** @description 출발 달 (YYYY-MM) */
+        departMonth?: unknown
+        /** @description 가격 출처 */
+        provider?: unknown
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightMonthPriceListDto']
         }
       }
       /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
@@ -11894,6 +12181,62 @@ export interface operations {
       }
       /** @description DB 를 쓸 수 없다 */
       503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightIngestController_routes: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description FLIGHT_INGEST_TOKEN */
+        'X-Ingest-Token': string
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description FLIGHT_INGEST_TOKEN 이 설정되지 않았다 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightIngestController_ingest: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description FLIGHT_INGEST_TOKEN */
+        'X-Ingest-Token': string
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 받았다. 일부 거절됐을 수 있으니 errors 를 본다 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 본문이 깨졌거나 prices 가 1000건을 넘는다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 토큰이 틀렸다 */
+      401: {
         headers: {
           [name: string]: unknown
         }

@@ -11,9 +11,11 @@ import { placesRoute } from '@/pages/places'
 import { rankingsRoute } from '@/pages/rankings'
 import { userDetailRoute } from '@/pages/user-detail'
 import { usersRoute } from '@/pages/users'
+import { v2FlightsRoute } from '@/pages/v2-flights'
 import { v2PlaceDetailRoute } from '@/pages/v2-place-detail'
 import { v2PlacesRoute } from '@/pages/v2-places'
 import { v2ResourceRoutes } from '@/pages/v2-resource'
+import { v2ScenariosRoute } from '@/pages/v2-scenarios'
 import { v2TestRunDetailRoute } from '@/pages/v2-test-run-detail'
 import { v2TestRunsRoute } from '@/pages/v2-test-runs'
 import { AppRoute, AppRouteName } from '@/shared/config/routes'
@@ -50,6 +52,8 @@ const routes: RouteRecordRaw[] = [
       v2TestRunDetailRoute,
       v2PlacesRoute,
       v2PlaceDetailRoute,
+      v2FlightsRoute,
+      v2ScenariosRoute,
       ...v2ResourceRoutes,
     ],
   },

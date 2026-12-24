@@ -2,7 +2,13 @@ import { AppRoute, AppRouteName } from '@/shared/config/routes'
 
 import { CATEGORIES, FACILITIES, REGIONS, TAGS, TAG_TYPES } from './basics'
 import { CHAT_MESSAGES, CHAT_SESSIONS, COURSES, COURSE_ITEMS } from './chats'
-import { FLIGHT_AIRPORTS, FLIGHT_BATCH_ROUTES, FLIGHT_CITIES, FLIGHT_PRICES } from './flights'
+import {
+  FLIGHT_AIRPORTS,
+  FLIGHT_BATCH_ROUTES,
+  FLIGHT_CITIES,
+  FLIGHT_MONTH_PRICES,
+  FLIGHT_PRICES,
+} from './flights'
 import { PLACE_LINKS, ROOM_TYPES } from './places'
 import { AFFILIATE_LINKS, FLIGHT_SEARCHES, OUTBOUND_LINKS, PLACE_FILL_LOGS } from './tracking'
 
@@ -23,6 +29,7 @@ export const V2_RESOURCES: Record<V2ResourceKey, V2ResourceConfig> = {
   'flight-airports': FLIGHT_AIRPORTS,
   'flight-batch-routes': FLIGHT_BATCH_ROUTES,
   'flight-prices': FLIGHT_PRICES,
+  'flight-month-prices': FLIGHT_MONTH_PRICES,
   'flight-searches': FLIGHT_SEARCHES,
   'outbound-links': OUTBOUND_LINKS,
   'affiliate-links': AFFILIATE_LINKS,
@@ -48,6 +55,7 @@ export const V2_RESOURCE_ORDER: V2ResourceKey[] = [
   'flight-cities',
   'flight-airports',
   'flight-batch-routes',
+  'flight-month-prices',
   'flight-prices',
   'chat-sessions',
   'chat-messages',
@@ -85,6 +93,10 @@ export const V2_RESOURCE_ROUTES: Record<V2ResourceKey, { path: AppRoute; name: A
     name: AppRouteName.V2FlightBatchRoutes,
   },
   'flight-prices': { path: AppRoute.V2FlightPrices, name: AppRouteName.V2FlightPrices },
+  'flight-month-prices': {
+    path: AppRoute.V2FlightMonthPrices,
+    name: AppRouteName.V2FlightMonthPrices,
+  },
   'flight-searches': { path: AppRoute.V2FlightSearches, name: AppRouteName.V2FlightSearches },
   'outbound-links': { path: AppRoute.V2OutboundLinks, name: AppRouteName.V2OutboundLinks },
   'affiliate-links': { path: AppRoute.V2AffiliateLinks, name: AppRouteName.V2AffiliateLinks },

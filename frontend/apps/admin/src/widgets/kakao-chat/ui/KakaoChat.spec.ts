@@ -1,0 +1,55 @@
+import { mount } from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
+
+import type { KakaoBubble } from '@/entities/v2-scenario'
+
+import KakaoChat from './KakaoChat.vue'
+
+const mountChat = (reply: KakaoBubble[], utterance = '인천에서 오사카 1월 12일 3박') =>
+  mount(KakaoChat, { props: { utterance, reply } })
+
+describe('KakaoChat', () => {
+  it('사용자가 한 말을 그대로 보여 준다', () => {
+    expect(mountChat([{ kind: 'mention' }]).text()).toContain('인천에서 오사카 1월 12일 3박')
+  })
+
+  it('카드의 제목·본문·단추를 그린다', () => {
+    const wrapper = mountChat([
+      {
+        kind: 'textCard',
+        title: '인천 → 오사카',
+        description: '1/12(화) ~ 1/15(금) 왕복 · 성인 1명\n가격은 판매처에서 확인해 주세요.',
+        buttons: [{ label: '트립닷컴에서 보기' }],
+      },
+    ])
+    expect(wrapper.text()).toContain('인천 → 오사카')
+    expect(wrapper.text()).toContain('가격은 판매처에서 확인해 주세요.')
+    expect(wrapper.text()).toContain('트립닷컴에서 보기')
+  })
+
+  // 공항 코드를 못 정하면 판매처 셋이 한꺼번에 빠진다 — 단추 줄이 통째로 없어야 한다.
+  it('단추가 없으면 단추 줄을 그리지 않는다', () => {
+    const wrapper = mountChat([
+      { kind: 'textCard', title: '인천 → 다낭', description: '가격만 있다', buttons: [] },
+    ])
+    expect(wrapper.text()).not.toContain('보기')
+  })
+
+  it('목록 카드는 줄마다 이름과 가격을 보여 준다', () => {
+    const wrapper = mountChat([
+      {
+        kind: 'listCard',
+        header: '인천에서 어디로 갈까요?',
+        items: [{ title: '오사카', description: '2027년 1월 318,400원~' }, { title: '방콕' }],
+      },
+    ])
+    expect(wrapper.text()).toContain('인천에서 어디로 갈까요?')
+    expect(wrapper.text()).toContain('2027년 1월 318,400원~')
+    expect(wrapper.text()).toContain('방콕')
+  })
+
+  it('줄바꿈이 있는 안내도 한 말풍선에 담는다', () => {
+    const wrapper = mountChat([{ kind: 'text', text: '항공권을 찾으려면\n예) 어쩌고' }])
+    expect(wrapper.text()).toContain('항공권을 찾으려면')
+  })
+})

@@ -96,6 +96,7 @@ export const FLIGHT_SEARCHES: V2ResourceConfig = {
     { key: 'returnDate', label: '오는 날', class: 'whitespace-nowrap' },
     { key: 'adults', label: '성인', align: 'right' },
     { key: 'shownPrice', label: '보여준 가격', align: 'right' },
+    { key: 'monthPriceId', label: '달 가격 id', align: 'right' },
     { key: 'userQuery', label: '발화', class: 'max-w-[20rem] truncate' },
     { key: 'createdAt', label: '물어본 때', format: 'datetime', class: 'whitespace-nowrap' },
   ],

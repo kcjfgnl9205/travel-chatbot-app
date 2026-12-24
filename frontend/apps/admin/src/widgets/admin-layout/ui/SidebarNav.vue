@@ -46,13 +46,22 @@ interface NavGroup {
   items: NavItem[]
 }
 
-// 장소는 딸린 것(영업시간·태그·시설)이 많아 전용 화면을 쓴다 — 같은 갈래의 맨 앞에 둔다.
+/**
+ * 표만으로는 안 되는 갈래에 전용 화면을 맨 앞에 끼운다 — 장소는 딸린 것(영업시간·태그·시설)이
+ * 많아서, 항공권은 배치가 도는지를 표 하나로는 알 수 없어서다.
+ */
+const LEADS: Partial<Record<V2ResourceGroup, NavChild>> = {
+  장소: { label: '장소', to: AppRoute.V2Places },
+  항공권: { label: '현황', to: AppRoute.V2Flights },
+}
+
 function childrenOf(group: V2ResourceGroup): NavChild[] {
   const rows = resourcesOfGroup(group).map((config) => ({
     label: config.label,
     to: V2_RESOURCE_ROUTES[config.key].path,
   }))
-  return group === '장소' ? [{ label: '장소', to: AppRoute.V2Places }, ...rows] : rows
+  const lead = LEADS[group]
+  return lead ? [lead, ...rows] : rows
 }
 
 // 메뉴는 여기에 추가한다. 자식이 없으면 그냥 링크로, 자식이 있으면 펼쳐서
@@ -76,6 +85,7 @@ const navGroups: NavGroup[] = [
   {
     title: 'V2 (새 추천 엔진)',
     items: [
+      { label: '발화 사례', to: AppRoute.V2Scenarios, icon: ChatIcon },
       { label: '발화 테스트', to: AppRoute.V2TestRuns, icon: BeakerIcon },
       // 표가 열아홉이라 갈래로 접어 둔다. 갈래는 설정이 정한다(`entities/v2-resource`).
       ...V2_RESOURCE_GROUPS.map((group, index) => ({

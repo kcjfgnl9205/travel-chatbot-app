@@ -19,6 +19,7 @@ export type V2ResourceKey =
   | 'flight-airports'
   | 'flight-batch-routes'
   | 'flight-prices'
+  | 'flight-month-prices'
   // 기록 — 봇이 남긴다
   | 'flight-searches'
   | 'outbound-links'
@@ -63,6 +64,7 @@ export type V2CrudItemPath = `${V2CrudPath}/{id}`
 /** 삭제만 열린 표까지 포함한 한 줄 경로. */
 export type V2DeletePath = `/api/v2/admin/${
   | 'flight-prices'
+  | 'flight-month-prices'
   | 'affiliate-links'
   | 'chat-sessions'
   | 'courses'}/{id}`
