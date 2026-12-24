@@ -54,30 +54,45 @@ export function useV2ResourceListQuery(
  */
 const MAX_PAGE_SIZE = 100
 
-/** 선택지로 받아 올 장 수의 한계. 항공 도시가 226 개라 한 장으로는 모자란다. */
-const MAX_PAGES = 6
+/**
+ * 선택지로 받아 올 장 수의 한계. 지역이 500 개를 넘어 6 장으로는 모자랐다 — 넉넉히 두되,
+ * 장들은 한꺼번에 받으므로 장 수가 늘어도 기다리는 시간은 거의 그대로다.
+ */
+const MAX_PAGES = 20
+
+/**
+ * 메타데이터는 사람이 가끔 고치는 값이고, 고치면 `v2ResourceQueryKey` 로 무효화된다.
+ * 그래서 창에 돌아올 때마다·쪽을 넘길 때마다 다시 받을 까닭이 없다.
+ */
+const OPTIONS_STALE_TIME = 5 * 60_000
 
 export interface ResourceOption {
   value: string
   label: string
 }
 
-/** 메타데이터 한 표를 끝까지 받는다. 장 수는 `MAX_PAGES` 에서 끊는다. */
+/**
+ * 메타데이터 한 표를 끝까지 받는다. 첫 장에서 전체 장 수를 알면 나머지는 한꺼번에 받는다 —
+ * 한 장씩 차례로 받으면 장 수만큼 기다린다.
+ */
 async function fetchAll(
   path: V2ResourceConfig['path'],
   query: Record<string, string> = {},
 ): Promise<ResourceRow[]> {
-  const rows: ResourceRow[] = []
-  for (let page = 1; page <= MAX_PAGES; page += 1) {
+  const fetchPage = async (page: number) => {
     const { data, error, response } = await apiClient.GET(path, {
       params: { query: { ...query, page: String(page), pageSize: String(MAX_PAGE_SIZE) } },
       headers: skipErrorToast,
     })
     if (!data) throw toApiError(error, response.status)
-    rows.push(...(data.items as ResourceRow[]))
-    if (!data.pagination.hasNext) break
+    return data
   }
-  return rows
+  const first = await fetchPage(1)
+  const last = Math.min(first.pagination.totalPages, MAX_PAGES)
+  const rest = await Promise.all(
+    Array.from({ length: Math.max(last - 1, 0) }, (_, i) => fetchPage(i + 2)),
+  )
+  return [first, ...rest].flatMap((page) => page.items as ResourceRow[])
 }
 
 /**
@@ -98,17 +113,30 @@ function toOptions(rows: ResourceRow[], from: ResourceOptionsSource): ResourceOp
 /**
  * 다른 표에서 고르는 칸(태그의 종류, 지역의 상위 지역)의 선택지.
  * 설정이 없으면(`null`) 아무것도 부르지 않는다.
+ *
+ * ⚠️ **캐시는 선택지가 아니라 표의 행 단위다.** 나라·도시처럼 같은 표에서 모양만 다른
+ *    선택지를 뽑아도 한 번만 받는다. 키가 표의 뿌리(`v2ResourceQueryKey`) 아래라 그 표를
+ *    고치면 선택지도 함께 새로 받는다.
  */
 export function useV2ResourceOptionsQuery(source: MaybeRefOrGetter<ResourceOptionsSource | null>) {
-  return useQuery({
-    queryKey: computed(() => ['v2-resource', 'options', toValue(source)] as const),
-    enabled: computed(() => toValue(source) !== null),
-    queryFn: async (): Promise<ResourceOption[]> => {
+  const query = useQuery({
+    queryKey: computed(() => {
       const from = toValue(source)
-      if (!from) return []
-      const rows = await fetchAll(V2_RESOURCES[from.resource].path, from.query)
-      return toOptions(rows, from)
+      return from
+        ? ([...v2ResourceQueryKey(from.resource), 'all', from.query ?? {}] as const)
+        : (['v2-resource', 'none'] as const)
+    }),
+    enabled: computed(() => toValue(source) !== null),
+    queryFn: async (): Promise<ResourceRow[]> => {
+      const from = toValue(source)
+      return from ? fetchAll(V2_RESOURCES[from.resource].path, from.query) : []
     },
-    staleTime: 30_000,
+    staleTime: OPTIONS_STALE_TIME,
+    refetchOnWindowFocus: false,
   })
+  const data = computed(() => {
+    const from = toValue(source)
+    return query.data.value && from ? toOptions(query.data.value, from) : undefined
+  })
+  return { ...query, data }
 }
