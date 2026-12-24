@@ -16,7 +16,6 @@ import { v2PlaceDetailRoute } from '@/pages/v2-place-detail'
 import { v2PlacesRoute } from '@/pages/v2-places'
 import { v2ResourceRoutes } from '@/pages/v2-resource'
 import { v2ScenariosRoute } from '@/pages/v2-scenarios'
-import { v2TestRunDetailRoute } from '@/pages/v2-test-run-detail'
 import { v2TestRunsRoute } from '@/pages/v2-test-runs'
 import { AppRoute, AppRouteName } from '@/shared/config/routes'
 import { useAuthStore } from '@/shared/stores'
@@ -49,7 +48,6 @@ const routes: RouteRecordRaw[] = [
 
       // v2 — 새 추천 엔진. 같은 레이아웃 안에서 `/v2/*` 로 모인다.
       v2TestRunsRoute,
-      v2TestRunDetailRoute,
       v2PlacesRoute,
       v2PlaceDetailRoute,
       v2FlightsRoute,

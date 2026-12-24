@@ -28,7 +28,6 @@ export enum AppRoute {
    * 기준 목록 다섯 개는 생김새가 같아 화면 하나(`pages/v2-resource`)가 함께 쓴다.
    */
   V2TestRuns = '/v2/test-runs',
-  V2TestRunDetail = '/v2/test-runs/:id',
   V2Scenarios = '/v2/scenarios',
   V2Flights = '/v2/flights',
   V2Places = '/v2/places',
@@ -68,7 +67,6 @@ export enum AppRouteName {
   BotMessages = 'bot-messages',
 
   V2TestRuns = 'v2-test-runs',
-  V2TestRunDetail = 'v2-test-run-detail',
   V2Scenarios = 'v2-scenarios',
   V2Flights = 'v2-flights',
   V2Places = 'v2-places',

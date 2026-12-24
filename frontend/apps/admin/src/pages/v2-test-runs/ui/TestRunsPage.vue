@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 
 import {
   INTENT_LABELS,
@@ -13,19 +12,21 @@ import {
   type TestRun,
 } from '@/entities/v2-test-run'
 import { TestRunForm } from '@/features/v2-test-run'
-import { AppRouteName } from '@/shared/config/routes'
 import { formatDateTime } from '@/shared/lib'
 import {
   AsyncContent,
   Badge,
+  Button,
   Card,
-  DataTable,
   PaginationBar,
   usePaginationQuery,
-  type DataTableColumn,
+  useModal,
 } from '@/shared/ui'
+import { KakaoChat, fromKakaoResponse } from '@/widgets/kakao-chat'
 
-const router = useRouter()
+import TestRunDetailModal from './TestRunDetailModal.vue'
+
+const modal = useModal()
 
 const sessionId = ref('')
 const total = ref(0)
@@ -40,7 +41,7 @@ const { data: sessions } = useTestSessionsQuery({ pageSize: 50, sort: 'recent' }
 const { data, isPending, error, refetch } = useTestRunsQuery(() => ({
   page: String(page.value),
   pageSize: String(pageSize.value),
-  // 묶음을 고르면 말한 차례대로(`order`), 아니면 최근 것부터 본다.
+  // 묶음을 고르면 말한 차례대로(`order`) — 위에서 아래로 대화처럼 읽힌다. 아니면 최근 것부터.
   sort: sessionId.value ? 'order' : 'recent',
   ...(sessionId.value ? { sessionId: sessionId.value } : {}),
 }))
@@ -54,23 +55,16 @@ watch(
 )
 watch(sessionId, () => setPage(1))
 
-const columns: DataTableColumn[] = [
-  { key: 'utterance', label: '발화' },
-  { key: 'intent', label: '의도', class: 'whitespace-nowrap' },
-  { key: 'stage', label: '끝난 곳', class: 'whitespace-nowrap' },
-  { key: 'places', label: '추천', align: 'right' },
-  { key: 'totalMs', label: '시간', align: 'right', class: 'whitespace-nowrap' },
-  { key: 'createdAt', label: '실행', class: 'whitespace-nowrap' },
-]
-
 const stageOf = (run: TestRun) => traceOf(run)?.stage ?? null
 
-function openRun(run: TestRun) {
-  void router.push({ name: AppRouteName.V2TestRunDetail, params: { id: String(run.id) } })
+/** 카카오 응답이 비었으면(분석 실패 등) 봇이 한 말이라도 보여 준다. */
+function replyOf(run: TestRun) {
+  const bubbles = fromKakaoResponse(run.response)
+  if (bubbles.length || !run.replyText) return bubbles
+  return [{ kind: 'text' as const, text: run.replyText }]
 }
 
-/** 새로 돌린 결과는 바로 상세로 — 과정을 보려고 돌리는 화면이다. */
-const onRan = (run: TestRun) => openRun(run)
+const openDetail = (run: TestRun) => modal.open(TestRunDetailModal, { run }, { once: false })
 
 const sessionTitle = computed(
   () => sessions.value?.items.find((s) => String(s.id) === sessionId.value)?.title ?? null,
@@ -83,7 +77,7 @@ const sessionTitle = computed(
       title="발화 테스트"
       description="카카오와 같은 코드로 분석·검색·카드를 만들고 과정을 돌려줍니다. 카카오 대화·링크 기록에는 남지 않습니다."
     >
-      <TestRunForm @ran="onRan" />
+      <TestRunForm />
     </Card>
 
     <Card title="실행 기록" :description="sessionTitle ? `묶음: ${sessionTitle}` : '최근 것부터'">
@@ -110,31 +104,36 @@ const sessionTitle = computed(
           :skeleton-rows="6"
           @retry="refetch()"
         >
-          <DataTable
-            v-if="data"
-            :columns="columns"
-            :rows="data.items"
-            row-key="id"
-            caption="발화 테스트 실행 기록"
-            clickable-rows
-            @row-click="openRun"
-          >
-            <template #utterance="{ row }">
-              <p class="font-medium text-slate-900">{{ row.utterance }}</p>
-              <p class="truncate text-xs text-slate-400">{{ row.replyText }}</p>
-            </template>
-            <template #intent="{ row }">{{ labelOf(INTENT_LABELS, row.intent) }}</template>
-            <template #stage="{ row }">
-              <Badge size="sm" :variant="isProblemStage(stageOf(row)) ? 'warning' : 'neutral'">
-                {{ labelOf(STAGE_LABELS, stageOf(row)) }}
-              </Badge>
-            </template>
-            <template #places="{ row }">{{ row.placeIds?.length ?? 0 }}</template>
-            <template #totalMs="{ row }">{{ row.totalMs }}ms</template>
-            <template #createdAt="{ row }">
-              <span class="text-slate-500">{{ formatDateTime(row.createdAt) }}</span>
-            </template>
-          </DataTable>
+          <ul v-if="data" class="divide-y divide-slate-100">
+            <li
+              v-for="run in data.items"
+              :key="run.id"
+              class="flex flex-col gap-3 py-5 first:pt-0 last:pb-0 lg:flex-row lg:items-start lg:gap-6"
+            >
+              <KakaoChat
+                :utterance="run.utterance"
+                :reply="replyOf(run)"
+                class="lg:w-[26rem] lg:shrink-0"
+              />
+
+              <div class="flex flex-1 flex-col items-start gap-2 text-sm text-slate-500">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <Badge size="sm" variant="primary">{{
+                    labelOf(INTENT_LABELS, run.intent)
+                  }}</Badge>
+                  <Badge size="sm" :variant="isProblemStage(stageOf(run)) ? 'warning' : 'neutral'">
+                    {{ labelOf(STAGE_LABELS, stageOf(run)) }}
+                  </Badge>
+                </div>
+                <p>추천 {{ run.placeIds?.length ?? 0 }}곳 · {{ run.totalMs }}ms</p>
+                <p>#{{ run.sessionId }} 묶음 · {{ formatDateTime(run.createdAt) }}</p>
+                <p v-if="run.error" role="alert" class="text-rose-600">
+                  분석 실패: {{ run.error }}
+                </p>
+                <Button size="sm" variant="ghost" @click="openDetail(run)">상세보기</Button>
+              </div>
+            </li>
+          </ul>
         </AsyncContent>
 
         <PaginationBar
