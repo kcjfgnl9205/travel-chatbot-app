@@ -19,7 +19,7 @@ function assertOps(config: V2ResourceConfig, allowed: V2ResourceConfig['ops'][])
 }
 
 /**
- * 기준 목록 등록·수정·삭제. 실패 알림은 중앙 인터셉터가 띄우고(`rules/60`),
+ * 메타데이터 등록·수정·삭제. 실패 알림은 중앙 인터셉터가 띄우고(`rules/60`),
  * 성공 문구는 부른 쪽이 띄운다.
  */
 export function useV2ResourceMutations(config: MaybeRefOrGetter<V2ResourceConfig>) {

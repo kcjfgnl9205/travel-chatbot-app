@@ -53,7 +53,7 @@ vi.mock('@/entities/v2-place/api/usePlaceQueries', () => ({
   }),
 }))
 
-// 조건 줄의 지역·종류 선택지는 기준 목록에서 온다 — 쿼리 클라이언트 없이 마운트되게 막는다.
+// 조건 줄의 지역·종류 선택지는 메타데이터에서 온다 — 쿼리 클라이언트 없이 마운트되게 막는다.
 vi.mock('@/entities/v2-resource/api/useV2ResourceQueries', () => ({
   v2ResourceQueryKey: (key: string) => ['v2-resource', key],
   v2ResourceListQueryKey: (key: string, query: unknown) => ['v2-resource', key, 'list', query],

@@ -35,7 +35,7 @@ export const V2_RESOURCES: Record<V2ResourceKey, V2ResourceConfig> = {
 }
 
 /**
- * 사이드바와 라우트 차례. 사람이 채우는 것(기준 목록 → 장소 → 항공권)이 먼저고,
+ * 사이드바와 라우트 차례. 사람이 채우는 것(메타데이터 → 장소 → 항공권)이 먼저고,
  * 봇이 남긴 기록이 뒤다.
  */
 export const V2_RESOURCE_ORDER: V2ResourceKey[] = [
@@ -61,7 +61,7 @@ export const V2_RESOURCE_ORDER: V2ResourceKey[] = [
 ]
 
 /** 사이드바 묶음 차례. */
-export const V2_RESOURCE_GROUPS: V2ResourceGroup[] = ['기준 목록', '장소', '항공권', '기록']
+export const V2_RESOURCE_GROUPS: V2ResourceGroup[] = ['메타데이터', '장소', '항공권', '기록']
 
 /** 한 묶음에 든 표들을 `V2_RESOURCE_ORDER` 차례로 준다. */
 export function resourcesOfGroup(group: V2ResourceGroup): V2ResourceConfig[] {

@@ -1,11 +1,11 @@
 import type { components } from '@/shared/api'
 
 /**
- * v2 관리 API 가 여는 표 중 **목록·등록·수정·삭제가 모두 열린** 기준 목록들
+ * v2 관리 API 가 여는 표 중 **목록·등록·수정·삭제가 모두 열린** 메타데이터들
  * (서버 `resources.ts` 의 `ops: 'full'`). 생김새가 같아 화면 하나가 함께 쓴다.
  */
 export type V2ResourceKey =
-  // 기준 목록 — 사람이 채운다
+  // 메타데이터 — 사람이 채운다
   | 'regions'
   | 'categories'
   | 'tag-types'
@@ -30,7 +30,7 @@ export type V2ResourceKey =
   | 'course-items'
 
 /** 사이드바에서 묶이는 갈래. */
-export type V2ResourceGroup = '기준 목록' | '장소' | '항공권' | '기록'
+export type V2ResourceGroup = '메타데이터' | '장소' | '항공권' | '기록'
 
 /**
  * 그 표에 열린 동작. 서버 `resources.ts` 의 `ops` 와 같다.

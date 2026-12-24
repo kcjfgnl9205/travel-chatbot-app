@@ -25,7 +25,7 @@ export enum AppRoute {
 
   /**
    * v2 — 새 추천 엔진(`/api/v2/admin/*`). v1 화면과 섞이지 않게 경로를 `/v2` 아래로 모은다.
-   * 기준 목록 다섯 개는 생김새가 같아 화면 하나(`pages/v2-resource`)가 함께 쓴다.
+   * 메타데이터 다섯 개는 생김새가 같아 화면 하나(`pages/v2-resource`)가 함께 쓴다.
    */
   V2TestRuns = '/v2/test-runs',
   V2Scenarios = '/v2/scenarios',

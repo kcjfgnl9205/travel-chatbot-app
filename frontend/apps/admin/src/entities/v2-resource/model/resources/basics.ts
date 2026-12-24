@@ -21,7 +21,7 @@ const TAG_TYPE_OPTIONS: ResourceOptionsSource = {
 export const REGIONS: V2ResourceConfig = {
   key: 'regions',
   label: '지역',
-  group: '기준 목록',
+  group: '메타데이터',
   ops: 'full',
   description:
     '나라 > 도(주) > 도시 > 구역. 장소는 지역 아래에 들어간다. 별칭은 사용자가 부르는 다른 이름이다(강능, gangneung).',
@@ -75,7 +75,7 @@ export const REGIONS: V2ResourceConfig = {
 export const CATEGORIES: V2ResourceConfig = {
   key: 'categories',
   label: '카테고리',
-  group: '기준 목록',
+  group: '메타데이터',
   ops: 'full',
   description:
     '장소 종류. 코드는 대문자로 쓰고 한 번 정하면 바꿀 수 없다 — 장소가 코드로 가리킨다.',
@@ -104,7 +104,7 @@ export const CATEGORIES: V2ResourceConfig = {
 export const TAG_TYPES: V2ResourceConfig = {
   key: 'tag-types',
   label: '태그 종류',
-  group: '기준 목록',
+  group: '메타데이터',
   ops: 'full',
   description: '태그를 묶는 갈래 (분위기, 동행 따위). 코드는 대문자로 쓴다.',
   path: '/api/v2/admin/tag-types',
@@ -127,7 +127,7 @@ export const TAG_TYPES: V2ResourceConfig = {
 export const TAGS: V2ResourceConfig = {
   key: 'tags',
   label: '태그',
-  group: '기준 목록',
+  group: '메타데이터',
   ops: 'full',
   description: '장소와 지역에 붙는 느낌·동행 표시. 추천 점수를 매길 때 쓴다.',
   path: '/api/v2/admin/tags',
@@ -155,7 +155,7 @@ export const TAGS: V2ResourceConfig = {
 export const FACILITIES: V2ResourceConfig = {
   key: 'facilities',
   label: '시설',
-  group: '기준 목록',
+  group: '메타데이터',
   ops: 'full',
   description:
     '장소에 있고 없음을 확인하는 것 (주차, 반려동물). 사용자가 조건으로 말하면 없는 곳을 뺀다.',

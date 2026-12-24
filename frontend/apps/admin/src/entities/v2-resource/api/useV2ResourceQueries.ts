@@ -26,7 +26,7 @@ interface ResourcePage {
 }
 
 /**
- * 기준 목록 한 쪽. 조회 실패는 화면 안에 보여 주므로 토스트를 끈다(`rules/60`).
+ * 메타데이터 한 쪽. 조회 실패는 화면 안에 보여 주므로 토스트를 끈다(`rules/60`).
  *
  * 응답의 행 모양은 표마다 다른데 화면은 설정(`columns`)으로만 읽는다 — 공통 모양으로 눕힌다.
  */
@@ -62,7 +62,7 @@ export interface ResourceOption {
   label: string
 }
 
-/** 기준 목록 한 표를 끝까지 받는다. 장 수는 `MAX_PAGES` 에서 끊는다. */
+/** 메타데이터 한 표를 끝까지 받는다. 장 수는 `MAX_PAGES` 에서 끊는다. */
 async function fetchAll(
   path: V2ResourceConfig['path'],
   query: Record<string, string> = {},
