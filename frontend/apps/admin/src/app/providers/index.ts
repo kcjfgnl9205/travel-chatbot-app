@@ -8,6 +8,8 @@ import { configureLogger } from '@/shared/lib'
 import { useAuthStore } from '@/shared/stores'
 import { useToast } from '@/shared/ui'
 
+import { queryClientConfig } from './queryClient'
+
 import type { App } from 'vue'
 
 /**
@@ -24,7 +26,7 @@ export function registerProviders(app: App): App {
   const pinia = createPinia()
   app.use(pinia)
   app.use(router)
-  app.use(VueQueryPlugin)
+  app.use(VueQueryPlugin, { queryClientConfig })
 
   // Wire the API interceptor (`shared/api/middleware`): it knows *how* to attach a
   // token and react to 401, the app decides *where* those come from. Passing the
