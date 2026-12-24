@@ -1,0 +1,663 @@
+-- =============================================================================
+-- 지역 기본 데이터 — 한국 전체(시·도 → 시·군 → 여행 동네)와 항공 도시가 있는 나라.
+--
+-- KR CITY 159, KR COUNTRY 1, KR DISTRICT 51, KR STATE 17, 해외 CITY 226, 해외 COUNTRY 61. 모두 515행.
+--
+-- 왜 이 범위인가
+--   - 한국은 장소 추천의 본바탕이라 깊게 넣는다. 사람들은 시·군보다 "해운대", "성수",
+--     "애월" 같은 동네 이름으로 묻기 때문에 많이 묻는 동네를 DISTRICT 로 둔다.
+--   - 해외는 항공 도시가 있는 나라와 그 항공 도시만. 장소가 없는 지역은 "준비되지 않았어요"
+--     가 "찾지 못했어요" 로 바뀔 뿐이고, 이름이 늘수록 오타 교정이 엉뚱한 곳을 집을 일만 는다.
+--
+-- ⚠️ **이미 있는 지역은 새로 만들지 않는다.** 같은 나라에 이름·별칭이 하나라도 겹치는
+--    지역이 있으면 그 행을 쓰고(이름·별칭·상위는 건드리지 않는다), 그 아래 지역도 그 행에
+--    붙인다. 관리 화면에서 먼저 넣은 지역과 둘이 되지 않게 하려는 것이다.
+-- ⚠️ **해외 지역의 별칭은 항공 도시 별칭을 그대로 옮기지 않았다.** 항공 도시에는 "교토 →
+--    오사카(간사이 공항)" 처럼 주변 여행지가 별칭으로 들어 있다. 항공권에는 맞지만 장소
+--    추천에서 "교토 카페" 가 오사카로 가면 틀린다. 주변 여행지는 자기 지역으로 따로 뒀다.
+--    광저우의 "광주시", 칭다오의 "청도" 도 뺐다 — 경기 광주시·경북 청도군과 겹친다.
+-- ⚠️ 이름·별칭은 **나라를 넘어서도 겹치지 않는다.** `resolveRegion` 은 나라를 보지 않는다.
+--    같은 이름 시·군은 하나만 그 이름을 받는다: "광주" 는 광역시(경기는 "경기 광주"),
+--    "고성" 은 강원(경남은 "경남 고성"). "광주시" 도 광역시가 받는다 — 안 넣으면 자모로 "공주시" 와
+--    비겨 아무 데도 못 간다. test/v2-regions-seed.spec.ts 가 지킨다.
+-- ⚠️ 시간대·통화는 나라 행에만 넣었다. 항공 도시끼리 시간대가 갈리는 나라(미국·캐나다·호주·
+--    멕시코·러시아·인도네시아)는 시간대를 비웠다.
+--
+-- 항공 도시를 지역에 잇는다(`v2_flight_cities.region_id`, 비어 있을 때만). 그러면
+-- "해운대 항공권" 이 해운대 → 부산 → PUS 로 풀린다. 홍콩·싱가포르처럼 도시가 곧 나라인
+-- 곳은 도시 행을 따로 두지 않고 나라 행에 잇는다.
+--
+-- 고칠 때는 이 파일이 아니라 새 번호 파일로 고친다 (적용된 마이그레이션을 고치면 운영에
+-- 반영되지 않는다). 지역은 관리 화면(/api/v2/admin/regions)에서 늘리고 고쳐도 된다.
+-- =============================================================================
+
+drop table if exists v2_seed_regions;
+
+create table if not exists v2_seed_regions (
+    seq          int          not null,
+    depth        tinyint      not null,
+    parent_seq   int          null,
+    level        enum('COUNTRY', 'STATE', 'CITY', 'DISTRICT') not null,
+    name         varchar(50)  not null,
+    aliases      json         null,
+    country_code char(2)      not null,
+    timezone     varchar(40)  null,
+    currency     char(3)      null,
+    flight_code  char(3)      null,
+    region_id    int          null,
+    primary key (seq),
+    key v2_seed_regions_depth_idx (depth)
+) engine = InnoDB default charset = utf8mb4 collate = utf8mb4_0900_bin;
+
+insert into v2_seed_regions
+    (seq, depth, parent_seq, level, name, aliases, country_code, timezone, currency, flight_code) values
+    (1, 0, null, 'COUNTRY', '대한민국', json_array('한국', '남한', 'korea', 'southkorea'), 'KR', 'Asia/Seoul', 'KRW', null),
+    (2, 0, null, 'COUNTRY', '아랍에미리트', json_array('uae', '아랍에미레이트', 'unitedarabemirates'), 'AE', 'Asia/Dubai', 'AED', null),
+    (3, 0, null, 'COUNTRY', '아르헨티나', json_array('argentina'), 'AR', 'America/Argentina/Buenos_Aires', 'ARS', null),
+    (4, 0, null, 'COUNTRY', '오스트리아', json_array('austria'), 'AT', 'Europe/Vienna', 'EUR', null),
+    (5, 0, null, 'COUNTRY', '호주', json_array('오스트레일리아', 'australia'), 'AU', null, 'AUD', null),
+    (6, 0, null, 'COUNTRY', '벨기에', json_array('belgium'), 'BE', 'Europe/Brussels', 'EUR', null),
+    (7, 0, null, 'COUNTRY', '브라질', json_array('brazil'), 'BR', 'America/Sao_Paulo', 'BRL', null),
+    (8, 0, null, 'COUNTRY', '캐나다', json_array('canada'), 'CA', null, 'CAD', null),
+    (9, 0, null, 'COUNTRY', '스위스', json_array('switzerland'), 'CH', 'Europe/Zurich', 'CHF', null),
+    (10, 0, null, 'COUNTRY', '칠레', json_array('chile'), 'CL', 'America/Santiago', 'CLP', null),
+    (11, 0, null, 'COUNTRY', '중국', json_array('china'), 'CN', 'Asia/Shanghai', 'CNY', null),
+    (12, 0, null, 'COUNTRY', '체코', json_array('czechia', 'czech'), 'CZ', 'Europe/Prague', 'CZK', null),
+    (13, 0, null, 'COUNTRY', '독일', json_array('germany'), 'DE', 'Europe/Berlin', 'EUR', null),
+    (14, 0, null, 'COUNTRY', '덴마크', json_array('denmark'), 'DK', 'Europe/Copenhagen', 'DKK', null),
+    (15, 0, null, 'COUNTRY', '에스토니아', json_array('estonia'), 'EE', 'Europe/Tallinn', 'EUR', null),
+    (16, 0, null, 'COUNTRY', '이집트', json_array('egypt'), 'EG', 'Africa/Cairo', 'EGP', null),
+    (17, 0, null, 'COUNTRY', '스페인', json_array('spain'), 'ES', 'Europe/Madrid', 'EUR', null),
+    (18, 0, null, 'COUNTRY', '핀란드', json_array('finland'), 'FI', 'Europe/Helsinki', 'EUR', null),
+    (19, 0, null, 'COUNTRY', '프랑스', json_array('france'), 'FR', 'Europe/Paris', 'EUR', null),
+    (20, 0, null, 'COUNTRY', '영국', json_array('uk', 'england', 'unitedkingdom'), 'GB', 'Europe/London', 'GBP', null),
+    (21, 0, null, 'COUNTRY', '그리스', json_array('greece'), 'GR', 'Europe/Athens', 'EUR', null),
+    (22, 0, null, 'COUNTRY', '홍콩', json_array('hong-kong', 'hongkong'), 'HK', 'Asia/Hong_Kong', 'HKD', 'HKG'),
+    (23, 0, null, 'COUNTRY', '크로아티아', json_array('croatia'), 'HR', 'Europe/Zagreb', 'EUR', null),
+    (24, 0, null, 'COUNTRY', '헝가리', json_array('hungary'), 'HU', 'Europe/Budapest', 'HUF', null),
+    (25, 0, null, 'COUNTRY', '인도네시아', json_array('indonesia'), 'ID', null, 'IDR', null),
+    (26, 0, null, 'COUNTRY', '아일랜드', json_array('ireland'), 'IE', 'Europe/Dublin', 'EUR', null),
+    (27, 0, null, 'COUNTRY', '이스라엘', json_array('israel'), 'IL', 'Asia/Jerusalem', 'ILS', null),
+    (28, 0, null, 'COUNTRY', '인도', json_array('india'), 'IN', 'Asia/Kolkata', 'INR', null),
+    (29, 0, null, 'COUNTRY', '아이슬란드', json_array('iceland'), 'IS', 'Atlantic/Reykjavik', 'ISK', null),
+    (30, 0, null, 'COUNTRY', '이탈리아', json_array('italy'), 'IT', 'Europe/Rome', 'EUR', null),
+    (31, 0, null, 'COUNTRY', '일본', json_array('japan'), 'JP', 'Asia/Tokyo', 'JPY', null),
+    (32, 0, null, 'COUNTRY', '캄보디아', json_array('cambodia'), 'KH', 'Asia/Phnom_Penh', 'KHR', null),
+    (33, 0, null, 'COUNTRY', '카자흐스탄', json_array('kazakhstan'), 'KZ', 'Asia/Almaty', 'KZT', null),
+    (34, 0, null, 'COUNTRY', '라오스', json_array('laos'), 'LA', 'Asia/Vientiane', 'LAK', null),
+    (35, 0, null, 'COUNTRY', '스리랑카', json_array('srilanka'), 'LK', 'Asia/Colombo', 'LKR', null),
+    (36, 0, null, 'COUNTRY', '룩셈부르크', json_array('luxembourg'), 'LU', 'Europe/Luxembourg', 'EUR', 'LUX'),
+    (37, 0, null, 'COUNTRY', '모로코', json_array('morocco'), 'MA', 'Africa/Casablanca', 'MAD', null),
+    (38, 0, null, 'COUNTRY', '미얀마', json_array('myanmar'), 'MM', 'Asia/Yangon', 'MMK', null),
+    (39, 0, null, 'COUNTRY', '몽골', json_array('mongolia'), 'MN', 'Asia/Ulaanbaatar', 'MNT', null),
+    (40, 0, null, 'COUNTRY', '마카오', json_array('macao', 'macau'), 'MO', 'Asia/Macau', 'MOP', 'MFM'),
+    (41, 0, null, 'COUNTRY', '몰타', json_array('malta'), 'MT', 'Europe/Malta', 'EUR', 'MLA'),
+    (42, 0, null, 'COUNTRY', '몰디브', json_array('maldives'), 'MV', 'Indian/Maldives', 'MVR', 'MLE'),
+    (43, 0, null, 'COUNTRY', '멕시코', json_array('mexico'), 'MX', null, 'MXN', null),
+    (44, 0, null, 'COUNTRY', '말레이시아', json_array('malaysia'), 'MY', 'Asia/Kuala_Lumpur', 'MYR', null),
+    (45, 0, null, 'COUNTRY', '네덜란드', json_array('netherlands', 'holland'), 'NL', 'Europe/Amsterdam', 'EUR', null),
+    (46, 0, null, 'COUNTRY', '노르웨이', json_array('norway'), 'NO', 'Europe/Oslo', 'NOK', null),
+    (47, 0, null, 'COUNTRY', '네팔', json_array('nepal'), 'NP', 'Asia/Kathmandu', 'NPR', null),
+    (48, 0, null, 'COUNTRY', '뉴질랜드', json_array('newzealand'), 'NZ', 'Pacific/Auckland', 'NZD', null),
+    (49, 0, null, 'COUNTRY', '페루', json_array('peru'), 'PE', 'America/Lima', 'PEN', null),
+    (50, 0, null, 'COUNTRY', '필리핀', json_array('philippines'), 'PH', 'Asia/Manila', 'PHP', null),
+    (51, 0, null, 'COUNTRY', '폴란드', json_array('poland'), 'PL', 'Europe/Warsaw', 'PLN', null),
+    (52, 0, null, 'COUNTRY', '포르투갈', json_array('portugal'), 'PT', 'Europe/Lisbon', 'EUR', null),
+    (53, 0, null, 'COUNTRY', '카타르', json_array('qatar'), 'QA', 'Asia/Qatar', 'QAR', null),
+    (54, 0, null, 'COUNTRY', '러시아', json_array('russia'), 'RU', null, 'RUB', null),
+    (55, 0, null, 'COUNTRY', '스웨덴', json_array('sweden'), 'SE', 'Europe/Stockholm', 'SEK', null),
+    (56, 0, null, 'COUNTRY', '싱가포르', json_array('싱가폴', 'singapore'), 'SG', 'Asia/Singapore', 'SGD', 'SIN'),
+    (57, 0, null, 'COUNTRY', '태국', json_array('타이', 'thailand'), 'TH', 'Asia/Bangkok', 'THB', null),
+    (58, 0, null, 'COUNTRY', '튀르키예', json_array('터키', 'turkey', 'turkiye'), 'TR', 'Europe/Istanbul', 'TRY', null),
+    (59, 0, null, 'COUNTRY', '대만', json_array('타이완', 'taiwan'), 'TW', 'Asia/Taipei', 'TWD', null),
+    (60, 0, null, 'COUNTRY', '미국', json_array('usa', 'america', 'unitedstates'), 'US', null, 'USD', null),
+    (61, 0, null, 'COUNTRY', '우즈베키스탄', json_array('uzbekistan'), 'UZ', 'Asia/Tashkent', 'UZS', null),
+    (62, 0, null, 'COUNTRY', '베트남', json_array('vietnam'), 'VN', 'Asia/Ho_Chi_Minh', 'VND', null),
+    (63, 1, 1, 'STATE', '서울', json_array('서울시', '서울특별시', 'seoul'), 'KR', null, null, 'SEL'),
+    (64, 1, 1, 'STATE', '부산', json_array('부산시', '부산광역시', 'busan', 'pusan'), 'KR', null, null, 'PUS'),
+    (65, 1, 1, 'STATE', '대구', json_array('대구시', '대구광역시', 'daegu'), 'KR', null, null, 'TAE'),
+    (66, 1, 1, 'STATE', '인천', json_array('인천시', '인천광역시', 'incheon'), 'KR', null, null, null),
+    (67, 1, 1, 'STATE', '광주', json_array('광주광역시', '광주시', 'gwangju'), 'KR', null, null, 'KWJ'),
+    (68, 1, 1, 'STATE', '대전', json_array('대전시', '대전광역시', 'daejeon'), 'KR', null, null, null),
+    (69, 1, 1, 'STATE', '울산', json_array('울산시', '울산광역시', 'ulsan'), 'KR', null, null, 'USN'),
+    (70, 1, 1, 'STATE', '세종', json_array('세종시', '세종특별자치시', 'sejong'), 'KR', null, null, null),
+    (71, 1, 1, 'STATE', '경기', json_array('경기도', 'gyeonggi'), 'KR', null, null, null),
+    (72, 1, 1, 'STATE', '강원', json_array('강원도', '강원특별자치도', 'gangwon'), 'KR', null, null, null),
+    (73, 1, 1, 'STATE', '충북', json_array('충청북도', 'chungbuk'), 'KR', null, null, null),
+    (74, 1, 1, 'STATE', '충남', json_array('충청남도', 'chungnam'), 'KR', null, null, null),
+    (75, 1, 1, 'STATE', '전북', json_array('전라북도', '전북특별자치도', 'jeonbuk'), 'KR', null, null, null),
+    (76, 1, 1, 'STATE', '전남', json_array('전라남도', 'jeonnam'), 'KR', null, null, null),
+    (77, 1, 1, 'STATE', '경북', json_array('경상북도', 'gyeongbuk'), 'KR', null, null, null),
+    (78, 1, 1, 'STATE', '경남', json_array('경상남도', 'gyeongnam'), 'KR', null, null, null),
+    (79, 1, 1, 'STATE', '제주', json_array('제주도', '제주특별자치도', 'jeju'), 'KR', null, null, 'CJU'),
+    (80, 1, 2, 'CITY', '두바이', json_array('dubai'), 'AE', null, null, 'DXB'),
+    (81, 1, 2, 'CITY', '아부다비', json_array('abu-dhabi', 'abudhabi'), 'AE', null, null, 'AUH'),
+    (82, 1, 3, 'CITY', '부에노스아이레스', json_array('buenos-aires', 'buenosaires'), 'AR', null, null, 'BUE'),
+    (83, 1, 4, 'CITY', '빈', json_array('비엔나', 'wien', 'vienna'), 'AT', null, null, 'VIE'),
+    (84, 1, 4, 'CITY', '인스브루크', json_array('innsbruck'), 'AT', null, null, 'INN'),
+    (85, 1, 4, 'CITY', '잘츠부르크', json_array('짤츠부르크', 'salzburg'), 'AT', null, null, 'SZG'),
+    (86, 1, 5, 'CITY', '골드코스트', json_array('gold-coast', 'goldcoast'), 'AU', null, null, 'OOL'),
+    (87, 1, 5, 'CITY', '멜버른', json_array('멜번', 'melbourne'), 'AU', null, null, 'MEL'),
+    (88, 1, 5, 'CITY', '브리즈번', json_array('brisbane'), 'AU', null, null, 'BNE'),
+    (89, 1, 5, 'CITY', '시드니', json_array('sydney'), 'AU', null, null, 'SYD'),
+    (90, 1, 5, 'CITY', '애들레이드', json_array('adelaide'), 'AU', null, null, 'ADL'),
+    (91, 1, 5, 'CITY', '케언스', json_array('cairns'), 'AU', null, null, 'CNS'),
+    (92, 1, 5, 'CITY', '퍼스', json_array('perth'), 'AU', null, null, 'PER'),
+    (93, 1, 6, 'CITY', '브뤼셀', json_array('brussels'), 'BE', null, null, 'BRU'),
+    (94, 1, 7, 'CITY', '리우데자네이루', json_array('리우', 'rio-de-janeiro', 'riodejaneiro'), 'BR', null, null, 'GIG'),
+    (95, 1, 7, 'CITY', '상파울루', json_array('상파울로', 'sao-paulo', 'saopaulo'), 'BR', null, null, 'SAO'),
+    (96, 1, 8, 'CITY', '몬트리올', json_array('montreal'), 'CA', null, null, 'YUL'),
+    (97, 1, 8, 'CITY', '밴쿠버', json_array('벤쿠버', 'vancouver'), 'CA', null, null, 'YVR'),
+    (98, 1, 8, 'CITY', '오타와', json_array('ottawa'), 'CA', null, null, 'YOW'),
+    (99, 1, 8, 'CITY', '캘거리', json_array('켈거리', 'calgary'), 'CA', null, null, 'YYC'),
+    (100, 1, 8, 'CITY', '퀘벡', json_array('quebec'), 'CA', null, null, 'YQB'),
+    (101, 1, 8, 'CITY', '토론토', json_array('toronto'), 'CA', null, null, 'YYZ'),
+    (102, 1, 9, 'CITY', '제네바', json_array('geneva'), 'CH', null, null, 'GVA'),
+    (103, 1, 9, 'CITY', '취리히', json_array('쮜리히', 'zurich'), 'CH', null, null, 'ZRH'),
+    (104, 1, 10, 'CITY', '산티아고', json_array('santiago'), 'CL', null, null, 'SCL'),
+    (105, 1, 11, 'CITY', '광저우', json_array('guangzhou'), 'CN', null, null, 'CAN'),
+    (106, 1, 11, 'CITY', '난닝', json_array('남녕', 'nanning'), 'CN', null, null, 'NNG'),
+    (107, 1, 11, 'CITY', '난징', json_array('남경', 'nanjing'), 'CN', null, null, 'NKG'),
+    (108, 1, 11, 'CITY', '다롄', json_array('대련', 'dalian'), 'CN', null, null, 'DLC'),
+    (109, 1, 11, 'CITY', '베이징', json_array('북경', 'beijing'), 'CN', null, null, 'BJS'),
+    (110, 1, 11, 'CITY', '상하이', json_array('상해', 'shanghai'), 'CN', null, null, 'SHA'),
+    (111, 1, 11, 'CITY', '샤먼', json_array('하문', 'xiamen'), 'CN', null, null, 'XMN'),
+    (112, 1, 11, 'CITY', '선양', json_array('심양', 'shenyang'), 'CN', null, null, 'SHE'),
+    (113, 1, 11, 'CITY', '선전', json_array('심천', 'shenzhen'), 'CN', null, null, 'SZX'),
+    (114, 1, 11, 'CITY', '시안', json_array('xian'), 'CN', null, null, 'XIY'),
+    (115, 1, 11, 'CITY', '옌타이', json_array('연태', 'yantai'), 'CN', null, null, 'YNT'),
+    (116, 1, 11, 'CITY', '우한', json_array('wuhan'), 'CN', null, null, 'WUH'),
+    (117, 1, 11, 'CITY', '웨이하이', json_array('weihai'), 'CN', null, null, 'WEH'),
+    (118, 1, 11, 'CITY', '창사', json_array('changsha'), 'CN', null, null, 'CSX'),
+    (119, 1, 11, 'CITY', '청두', json_array('chengdu'), 'CN', null, null, 'CTU'),
+    (120, 1, 11, 'CITY', '충칭', json_array('chongqing'), 'CN', null, null, 'CKG'),
+    (121, 1, 11, 'CITY', '칭다오', json_array('qingdao'), 'CN', null, null, 'TAO'),
+    (122, 1, 11, 'CITY', '쿤밍', json_array('곤명', 'kunming'), 'CN', null, null, 'KMG'),
+    (123, 1, 11, 'CITY', '톈진', json_array('천진', 'tianjin'), 'CN', null, null, 'TSN'),
+    (124, 1, 11, 'CITY', '하얼빈', json_array('harbin'), 'CN', null, null, 'HRB'),
+    (125, 1, 11, 'CITY', '항저우', json_array('항주', 'hangzhou'), 'CN', null, null, 'HGH'),
+    (126, 1, 12, 'CITY', '프라하', json_array('praha', 'prague'), 'CZ', null, null, 'PRG'),
+    (127, 1, 13, 'CITY', '드레스덴', json_array('dresden'), 'DE', null, null, 'DRS'),
+    (128, 1, 13, 'CITY', '뮌헨', json_array('munich'), 'DE', null, null, 'MUC'),
+    (129, 1, 13, 'CITY', '베를린', json_array('berlin'), 'DE', null, null, 'BER'),
+    (130, 1, 13, 'CITY', '쾰른', json_array('cologne'), 'DE', null, null, 'CGN'),
+    (131, 1, 13, 'CITY', '프랑크푸르트', json_array('frankfurt'), 'DE', null, null, 'FRA'),
+    (132, 1, 13, 'CITY', '함부르크', json_array('hamburg'), 'DE', null, null, 'HAM'),
+    (133, 1, 14, 'CITY', '코펜하겐', json_array('copenhagen'), 'DK', null, null, 'CPH'),
+    (134, 1, 15, 'CITY', '탈린', json_array('tallinn'), 'EE', null, null, 'TLL'),
+    (135, 1, 16, 'CITY', '카이로', json_array('cairo'), 'EG', null, null, 'CAI'),
+    (136, 1, 17, 'CITY', '그라나다', json_array('granada'), 'ES', null, null, 'GRX'),
+    (137, 1, 17, 'CITY', '마드리드', json_array('madrid'), 'ES', null, null, 'MAD'),
+    (138, 1, 17, 'CITY', '바르셀로나', json_array('barcelona'), 'ES', null, null, 'BCN'),
+    (139, 1, 17, 'CITY', '발렌시아', json_array('valencia'), 'ES', null, null, 'VLC'),
+    (140, 1, 17, 'CITY', '세비야', json_array('seville'), 'ES', null, null, 'SVQ'),
+    (141, 1, 18, 'CITY', '헬싱키', json_array('helsinki'), 'FI', null, null, 'HEL'),
+    (142, 1, 19, 'CITY', '니스', json_array('nice'), 'FR', null, null, 'NCE'),
+    (143, 1, 19, 'CITY', '리옹', json_array('lyon'), 'FR', null, null, 'LYS'),
+    (144, 1, 19, 'CITY', '마르세유', json_array('marseille'), 'FR', null, null, 'MRS'),
+    (145, 1, 19, 'CITY', '보르도', json_array('bordeaux'), 'FR', null, null, 'BOD'),
+    (146, 1, 19, 'CITY', '스트라스부르', json_array('strasbourg'), 'FR', null, null, 'SXB'),
+    (147, 1, 19, 'CITY', '파리', json_array('paris'), 'FR', null, null, 'PAR'),
+    (148, 1, 20, 'CITY', '런던', json_array('london'), 'GB', null, null, 'LON'),
+    (149, 1, 20, 'CITY', '맨체스터', json_array('manchester'), 'GB', null, null, 'MAN'),
+    (150, 1, 20, 'CITY', '에든버러', json_array('에딘버러', 'edinburgh'), 'GB', null, null, 'EDI'),
+    (151, 1, 21, 'CITY', '미코노스', json_array('mykonos'), 'GR', null, null, 'JMK'),
+    (152, 1, 21, 'CITY', '산토리니', json_array('santorini'), 'GR', null, null, 'JTR'),
+    (153, 1, 21, 'CITY', '아테네', json_array('athens'), 'GR', null, null, 'ATH'),
+    (154, 1, 23, 'CITY', '두브로브니크', json_array('dubrovnik'), 'HR', null, null, 'DBV'),
+    (155, 1, 23, 'CITY', '자그레브', json_array('zagreb'), 'HR', null, null, 'ZAG'),
+    (156, 1, 24, 'CITY', '부다페스트', json_array('budapest'), 'HU', null, null, 'BUD'),
+    (157, 1, 25, 'CITY', '롬복', json_array('lombok'), 'ID', null, null, 'LOP'),
+    (158, 1, 25, 'CITY', '발리', json_array('덴파사르', 'bali'), 'ID', null, null, 'DPS'),
+    (159, 1, 25, 'CITY', '자카르타', json_array('jakarta'), 'ID', null, null, 'JKT'),
+    (160, 1, 25, 'CITY', '족자카르타', json_array('욕야카르타', 'yogyakarta'), 'ID', null, null, 'YIA'),
+    (161, 1, 26, 'CITY', '더블린', json_array('dublin'), 'IE', null, null, 'DUB'),
+    (162, 1, 27, 'CITY', '텔아비브', json_array('tel-aviv', 'telaviv'), 'IL', null, null, 'TLV'),
+    (163, 1, 28, 'CITY', '델리', json_array('뉴델리', 'delhi'), 'IN', null, null, 'DEL'),
+    (164, 1, 28, 'CITY', '뭄바이', json_array('mumbai'), 'IN', null, null, 'BOM'),
+    (165, 1, 29, 'CITY', '레이캬비크', json_array('레이캬빅', 'reykjavik'), 'IS', null, null, 'KEF'),
+    (166, 1, 30, 'CITY', '나폴리', json_array('naples'), 'IT', null, null, 'NAP'),
+    (167, 1, 30, 'CITY', '로마', json_array('roma', 'rome'), 'IT', null, null, 'ROM'),
+    (168, 1, 30, 'CITY', '밀라노', json_array('밀란', 'milan'), 'IT', null, null, 'MIL'),
+    (169, 1, 30, 'CITY', '베네치아', json_array('베니스', 'venice'), 'IT', null, null, 'VCE'),
+    (170, 1, 30, 'CITY', '베로나', json_array('verona'), 'IT', null, null, 'VRN'),
+    (171, 1, 30, 'CITY', '볼로냐', json_array('bologna'), 'IT', null, null, 'BLQ'),
+    (172, 1, 30, 'CITY', '시칠리아', json_array('시실리', 'sicily'), 'IT', null, null, 'CTA'),
+    (173, 1, 30, 'CITY', '피렌체', json_array('플로렌스', 'florence'), 'IT', null, null, 'FLR'),
+    (174, 1, 30, 'CITY', '피사', json_array('pisa'), 'IT', null, null, 'PSA'),
+    (175, 1, 31, 'CITY', '가고시마', json_array('카고시마', 'kagoshima'), 'JP', null, null, 'KOJ'),
+    (176, 1, 31, 'CITY', '가나자와', json_array('카나자와', 'kanazawa'), 'JP', null, null, 'KMQ'),
+    (177, 1, 31, 'CITY', '고베', json_array('코베', 'kobe'), 'JP', null, null, 'UKB'),
+    (178, 1, 31, 'CITY', '구마모토', json_array('쿠마모토', 'kumamoto'), 'JP', null, null, 'KMJ'),
+    (179, 1, 31, 'CITY', '기타큐슈', json_array('kitakyushu'), 'JP', null, null, 'KKJ'),
+    (180, 1, 31, 'CITY', '나가사키', json_array('nagasaki'), 'JP', null, null, 'NGS'),
+    (181, 1, 31, 'CITY', '나고야', json_array('nagoya'), 'JP', null, null, 'NGO'),
+    (182, 1, 31, 'CITY', '니가타', json_array('niigata'), 'JP', null, null, 'KIJ'),
+    (183, 1, 31, 'CITY', '다카마쓰', json_array('다카마츠', 'takamatsu'), 'JP', null, null, 'TAK'),
+    (184, 1, 31, 'CITY', '도야마', json_array('toyama'), 'JP', null, null, 'TOY'),
+    (185, 1, 31, 'CITY', '도쿄', json_array('토쿄', '동경', 'tokyo', '도쿄디즈니', '도쿄디즈니랜드', '동경디즈니', 'tokyo-disney', 'tokyodisney'), 'JP', null, null, 'TYO'),
+    (186, 1, 31, 'CITY', '마쓰야마', json_array('마츠야마', 'matsuyama'), 'JP', null, null, 'MYJ'),
+    (187, 1, 31, 'CITY', '미야자키', json_array('miyazaki'), 'JP', null, null, 'KMI'),
+    (188, 1, 31, 'CITY', '미야코지마', json_array('미야코', 'miyakojima'), 'JP', null, null, 'MMY'),
+    (189, 1, 31, 'CITY', '삿포로', json_array('삽포로', 'sapporo'), 'JP', null, null, 'CTS'),
+    (190, 1, 31, 'CITY', '센다이', json_array('sendai'), 'JP', null, null, 'SDJ'),
+    (191, 1, 31, 'CITY', '시즈오카', json_array('shizuoka'), 'JP', null, null, 'FSZ'),
+    (192, 1, 31, 'CITY', '아사히카와', json_array('asahikawa'), 'JP', null, null, 'AKJ'),
+    (193, 1, 31, 'CITY', '아오모리', json_array('aomori'), 'JP', null, null, 'AOJ'),
+    (194, 1, 31, 'CITY', '오사카', json_array('오오사카', 'osaka'), 'JP', null, null, 'OSA'),
+    (195, 1, 31, 'CITY', '오이타', json_array('oita'), 'JP', null, null, 'OIT'),
+    (196, 1, 31, 'CITY', '오키나와', json_array('오끼나와', '나하', 'okinawa'), 'JP', null, null, 'OKA'),
+    (197, 1, 31, 'CITY', '요나고', json_array('yonago'), 'JP', null, null, 'YGJ'),
+    (198, 1, 31, 'CITY', '이시가키', json_array('이시가키지마', 'ishigaki'), 'JP', null, null, 'ISG'),
+    (199, 1, 31, 'CITY', '하코다테', json_array('hakodate'), 'JP', null, null, 'HKD'),
+    (200, 1, 31, 'CITY', '후쿠오카', json_array('후쿠오까', 'fukuoka'), 'JP', null, null, 'FUK'),
+    (201, 1, 31, 'CITY', '히로시마', json_array('hiroshima'), 'JP', null, null, 'HIJ'),
+    (202, 1, 32, 'CITY', '시엠립', json_array('씨엠립', '앙코르와트', 'siem-reap', 'siemreap'), 'KH', null, null, 'SAI'),
+    (203, 1, 32, 'CITY', '프놈펜', json_array('프놈뻰', 'phnom-penh', 'phnompenh'), 'KH', null, null, 'PNH'),
+    (204, 1, 33, 'CITY', '알마티', json_array('almaty'), 'KZ', null, null, 'ALA'),
+    (205, 1, 34, 'CITY', '루앙프라방', json_array('luang-prabang', 'luangprabang'), 'LA', null, null, 'LPQ'),
+    (206, 1, 34, 'CITY', '비엔티안', json_array('vientiane'), 'LA', null, null, 'VTE'),
+    (207, 1, 35, 'CITY', '콜롬보', json_array('colombo'), 'LK', null, null, 'CMB'),
+    (208, 1, 37, 'CITY', '마라케시', json_array('마라케쉬', 'marrakesh'), 'MA', null, null, 'RAK'),
+    (209, 1, 38, 'CITY', '양곤', json_array('yangon'), 'MM', null, null, 'RGN'),
+    (210, 1, 39, 'CITY', '울란바토르', json_array('울란바타르', 'ulaanbaatar'), 'MN', null, null, 'UBN'),
+    (211, 1, 43, 'CITY', '멕시코시티', json_array('mexico-city', 'mexicocity'), 'MX', null, null, 'MEX'),
+    (212, 1, 43, 'CITY', '칸쿤', json_array('cancun'), 'MX', null, null, 'CUN'),
+    (213, 1, 44, 'CITY', '랑카위', json_array('langkawi'), 'MY', null, null, 'LGK'),
+    (214, 1, 44, 'CITY', '조호르바루', json_array('johor-bahru', 'johorbahru'), 'MY', null, null, 'JHB'),
+    (215, 1, 44, 'CITY', '코타키나발루', json_array('코타키나바루', 'kota-kinabalu', 'kotakinabalu'), 'MY', null, null, 'BKI'),
+    (216, 1, 44, 'CITY', '쿠알라룸푸르', json_array('쿠알라룸프르', 'kuala-lumpur', 'kualalumpur'), 'MY', null, null, 'KUL'),
+    (217, 1, 44, 'CITY', '페낭', json_array('penang'), 'MY', null, null, 'PEN'),
+    (218, 1, 45, 'CITY', '암스테르담', json_array('암스텔담', 'amsterdam'), 'NL', null, null, 'AMS'),
+    (219, 1, 46, 'CITY', '오슬로', json_array('oslo'), 'NO', null, null, 'OSL'),
+    (220, 1, 47, 'CITY', '카트만두', json_array('kathmandu'), 'NP', null, null, 'KTM'),
+    (221, 1, 48, 'CITY', '오클랜드', json_array('auckland'), 'NZ', null, null, 'AKL'),
+    (222, 1, 48, 'CITY', '웰링턴', json_array('wellington'), 'NZ', null, null, 'WLG'),
+    (223, 1, 48, 'CITY', '퀸스타운', json_array('queenstown'), 'NZ', null, null, 'ZQN'),
+    (224, 1, 48, 'CITY', '크라이스트처치', json_array('크라이스트쳐치', 'christchurch'), 'NZ', null, null, 'CHC'),
+    (225, 1, 49, 'CITY', '리마', json_array('lima'), 'PE', null, null, 'LIM'),
+    (226, 1, 49, 'CITY', '쿠스코', json_array('cusco'), 'PE', null, null, 'CUZ'),
+    (227, 1, 50, 'CITY', '마닐라', json_array('manila'), 'PH', null, null, 'MNL'),
+    (228, 1, 50, 'CITY', '보라카이', json_array('boracay'), 'PH', null, null, 'MPH'),
+    (229, 1, 50, 'CITY', '보홀', json_array('bohol'), 'PH', null, null, 'TAG'),
+    (230, 1, 50, 'CITY', '세부', json_array('cebu'), 'PH', null, null, 'CEB'),
+    (231, 1, 50, 'CITY', '클락', json_array('clark'), 'PH', null, null, 'CRK'),
+    (232, 1, 50, 'CITY', '팔라완', json_array('palawan'), 'PH', null, null, 'PPS'),
+    (233, 1, 51, 'CITY', '바르샤바', json_array('warsaw'), 'PL', null, null, 'WAW'),
+    (234, 1, 51, 'CITY', '크라쿠프', json_array('크라코프', 'krakow'), 'PL', null, null, 'KRK'),
+    (235, 1, 52, 'CITY', '리스본', json_array('리스보아', 'lisbon'), 'PT', null, null, 'LIS'),
+    (236, 1, 52, 'CITY', '포르투', json_array('porto'), 'PT', null, null, 'OPO'),
+    (237, 1, 53, 'CITY', '도하', json_array('doha'), 'QA', null, null, 'DOH'),
+    (238, 1, 54, 'CITY', '모스크바', json_array('moscow'), 'RU', null, null, 'MOW'),
+    (239, 1, 54, 'CITY', '블라디보스토크', json_array('블라디', 'vladivostok'), 'RU', null, null, 'VVO'),
+    (240, 1, 55, 'CITY', '스톡홀름', json_array('stockholm'), 'SE', null, null, 'ARN'),
+    (241, 1, 57, 'CITY', '방콕', json_array('bangkok'), 'TH', null, null, 'BKK'),
+    (242, 1, 57, 'CITY', '치앙마이', json_array('chiang-mai', 'chiangmai'), 'TH', null, null, 'CNX'),
+    (243, 1, 57, 'CITY', '코사무이', json_array('사무이', 'koh-samui', 'kohsamui'), 'TH', null, null, 'USM'),
+    (244, 1, 57, 'CITY', '크라비', json_array('krabi'), 'TH', null, null, 'KBV'),
+    (245, 1, 57, 'CITY', '파타야', json_array('pattaya'), 'TH', null, null, 'UTP'),
+    (246, 1, 57, 'CITY', '푸껫', json_array('푸켓', 'phuket'), 'TH', null, null, 'HKT'),
+    (247, 1, 57, 'CITY', '후아힌', json_array('hua-hin', 'huahin'), 'TH', null, null, 'HHQ'),
+    (248, 1, 58, 'CITY', '이스탄불', json_array('istanbul'), 'TR', null, null, 'IST'),
+    (249, 1, 59, 'CITY', '가오슝', json_array('카오슝', 'kaohsiung'), 'TW', null, null, 'KHH'),
+    (250, 1, 59, 'CITY', '타이난', json_array('tainan'), 'TW', null, null, 'TNN'),
+    (251, 1, 59, 'CITY', '타이베이', json_array('타이페이', '대북', 'taipei'), 'TW', null, null, 'TPE'),
+    (252, 1, 59, 'CITY', '타이중', json_array('taichung'), 'TW', null, null, 'RMQ'),
+    (253, 1, 59, 'CITY', '화롄', json_array('화련', 'hualien'), 'TW', null, null, 'HUN'),
+    (254, 1, 60, 'CITY', '괌', json_array('guam'), 'US', null, null, 'GUM'),
+    (255, 1, 60, 'CITY', '뉴올리언스', json_array('new-orleans', 'neworleans'), 'US', null, null, 'MSY'),
+    (256, 1, 60, 'CITY', '뉴욕', json_array('new-york', 'newyork'), 'US', null, null, 'NYC'),
+    (257, 1, 60, 'CITY', '댈러스', json_array('달라스', 'dallas'), 'US', null, null, 'DFW'),
+    (258, 1, 60, 'CITY', '덴버', json_array('denver'), 'US', null, null, 'DEN'),
+    (259, 1, 60, 'CITY', '디트로이트', json_array('detroit'), 'US', null, null, 'DTT'),
+    (260, 1, 60, 'CITY', '라스베이거스', json_array('라스베가스', 'las-vegas', 'lasvegas'), 'US', null, null, 'LAS'),
+    (261, 1, 60, 'CITY', '로스앤젤레스', json_array('로스엔젤레스', '엘에이', 'los-angeles', 'losangeles'), 'US', null, null, 'LAX'),
+    (262, 1, 60, 'CITY', '마이애미', json_array('miami'), 'US', null, null, 'MIA'),
+    (263, 1, 60, 'CITY', '미니애폴리스', json_array('미네아폴리스', 'minneapolis'), 'US', null, null, 'MSP'),
+    (264, 1, 60, 'CITY', '보스턴', json_array('보스톤', 'boston'), 'US', null, null, 'BOS'),
+    (265, 1, 60, 'CITY', '사이판', json_array('saipan'), 'US', null, null, 'SPN'),
+    (266, 1, 60, 'CITY', '샌디에이고', json_array('san-diego', 'sandiego'), 'US', null, null, 'SAN'),
+    (267, 1, 60, 'CITY', '샌프란시스코', json_array('샌프란', 'san-francisco', 'sanfrancisco'), 'US', null, null, 'SFO'),
+    (268, 1, 60, 'CITY', '시애틀', json_array('seattle'), 'US', null, null, 'SEA'),
+    (269, 1, 60, 'CITY', '시카고', json_array('chicago'), 'US', null, null, 'CHI'),
+    (270, 1, 60, 'CITY', '애틀랜타', json_array('애틀란타', 'atlanta'), 'US', null, null, 'ATL'),
+    (271, 1, 60, 'CITY', '앵커리지', json_array('anchorage'), 'US', null, null, 'ANC'),
+    (272, 1, 60, 'CITY', '오스틴', json_array('austin'), 'US', null, null, 'AUS'),
+    (273, 1, 60, 'CITY', '올랜도', json_array('올란도', 'orlando'), 'US', null, null, 'MCO'),
+    (274, 1, 60, 'CITY', '워싱턴', json_array('washington'), 'US', null, null, 'WAS'),
+    (275, 1, 60, 'CITY', '포틀랜드', json_array('portland'), 'US', null, null, 'PDX'),
+    (276, 1, 60, 'CITY', '필라델피아', json_array('philadelphia'), 'US', null, null, 'PHL'),
+    (277, 1, 60, 'CITY', '하와이', json_array('호놀룰루', 'hawaii'), 'US', null, null, 'HNL'),
+    (278, 1, 60, 'CITY', '휴스턴', json_array('houston'), 'US', null, null, 'IAH'),
+    (279, 1, 61, 'CITY', '타슈켄트', json_array('tashkent'), 'UZ', null, null, 'TAS'),
+    (280, 1, 62, 'CITY', '나트랑', json_array('냐짱', 'nha-trang', 'nhatrang'), 'VN', null, null, 'CXR'),
+    (281, 1, 62, 'CITY', '다낭', json_array('다당', 'danang'), 'VN', null, null, 'DAD'),
+    (282, 1, 62, 'CITY', '달랏', json_array('다랏', 'da-lat', 'dalat'), 'VN', null, null, 'DLI'),
+    (283, 1, 62, 'CITY', '푸꾸옥', json_array('푸꾸억', 'phu-quoc', 'phuquoc'), 'VN', null, null, 'PQC'),
+    (284, 1, 62, 'CITY', '하노이', json_array('hanoi'), 'VN', null, null, 'HAN'),
+    (285, 1, 62, 'CITY', '호치민', json_array('호찌민', '사이공', 'ho-chi-minh', 'hochiminh'), 'VN', null, null, 'SGN'),
+    (286, 1, 31, 'CITY', '교토', json_array('쿄토', 'kyoto'), 'JP', null, null, null),
+    (287, 1, 31, 'CITY', '오타루', json_array('otaru'), 'JP', null, null, null),
+    (288, 1, 31, 'CITY', '후라노', json_array('furano'), 'JP', null, null, null),
+    (289, 1, 31, 'CITY', '비에이', json_array('biei'), 'JP', null, null, null),
+    (290, 1, 31, 'CITY', '요코하마', json_array('yokohama'), 'JP', null, null, null),
+    (291, 1, 31, 'CITY', '하코네', json_array('hakone'), 'JP', null, null, null),
+    (292, 1, 31, 'CITY', '닛코', json_array('닛꼬', 'nikko'), 'JP', null, null, null),
+    (293, 1, 31, 'CITY', '가와구치코', json_array('가와구치', 'kawaguchiko'), 'JP', null, null, null),
+    (294, 1, 31, 'CITY', '벳푸', json_array('벳부', 'beppu'), 'JP', null, null, null),
+    (295, 1, 31, 'CITY', '유후인', json_array('yufuin'), 'JP', null, null, null),
+    (296, 1, 31, 'CITY', '시모노세키', json_array('shimonoseki'), 'JP', null, null, null),
+    (297, 1, 31, 'CITY', '돗토리', json_array('tottori'), 'JP', null, null, null),
+    (298, 1, 62, 'CITY', '호이안', json_array('hoi-an', 'hoian'), 'VN', null, null, null),
+    (299, 1, 62, 'CITY', '하롱베이', json_array('하롱', 'ha-long', 'halong'), 'VN', null, null, null),
+    (300, 1, 6, 'CITY', '브뤼헤', json_array('bruges'), 'BE', null, null, null),
+    (301, 1, 30, 'CITY', '친퀘테레', json_array('cinque-terre', 'cinqueterre'), 'IT', null, null, null),
+    (302, 1, 4, 'CITY', '할슈타트', json_array('hallstatt'), 'AT', null, null, null),
+    (303, 1, 9, 'CITY', '인터라켄', json_array('interlaken'), 'CH', null, null, null),
+    (304, 1, 9, 'CITY', '루체른', json_array('루쩨른', 'lucerne'), 'CH', null, null, null),
+    (305, 1, 9, 'CITY', '체르마트', json_array('마터호른', 'zermatt'), 'CH', null, null, null),
+    (306, 2, 64, 'CITY', '기장', json_array('기장군'), 'KR', null, null, null),
+    (307, 2, 65, 'CITY', '달성', json_array('달성군'), 'KR', null, null, null),
+    (308, 2, 65, 'CITY', '군위', json_array('군위군'), 'KR', null, null, null),
+    (309, 2, 66, 'CITY', '강화', json_array('강화군', '강화도', 'ganghwa'), 'KR', null, null, null),
+    (310, 2, 66, 'CITY', '옹진', json_array('옹진군'), 'KR', null, null, null),
+    (311, 2, 69, 'CITY', '울주', json_array('울주군'), 'KR', null, null, null),
+    (312, 2, 71, 'CITY', '수원', json_array('수원시', 'suwon'), 'KR', null, null, null),
+    (313, 2, 71, 'CITY', '성남', json_array('성남시'), 'KR', null, null, null),
+    (314, 2, 71, 'CITY', '고양', json_array('고양시', '일산'), 'KR', null, null, null),
+    (315, 2, 71, 'CITY', '용인', json_array('용인시'), 'KR', null, null, null),
+    (316, 2, 71, 'CITY', '부천', json_array('부천시'), 'KR', null, null, null),
+    (317, 2, 71, 'CITY', '안산', json_array('안산시'), 'KR', null, null, null),
+    (318, 2, 71, 'CITY', '안양', json_array('안양시'), 'KR', null, null, null),
+    (319, 2, 71, 'CITY', '남양주', json_array('남양주시'), 'KR', null, null, null),
+    (320, 2, 71, 'CITY', '화성', json_array('화성시'), 'KR', null, null, null),
+    (321, 2, 71, 'CITY', '평택', json_array('평택시'), 'KR', null, null, null),
+    (322, 2, 71, 'CITY', '의정부', json_array('의정부시'), 'KR', null, null, null),
+    (323, 2, 71, 'CITY', '시흥', json_array('시흥시'), 'KR', null, null, null),
+    (324, 2, 71, 'CITY', '파주', json_array('파주시', 'paju'), 'KR', null, null, null),
+    (325, 2, 71, 'CITY', '광명', json_array('광명시'), 'KR', null, null, null),
+    (326, 2, 71, 'CITY', '김포', json_array('김포시'), 'KR', null, null, null),
+    (327, 2, 71, 'CITY', '군포', json_array('군포시'), 'KR', null, null, null),
+    (328, 2, 71, 'CITY', '경기 광주', json_array('경기도광주'), 'KR', null, null, null),
+    (329, 2, 71, 'CITY', '이천', json_array('이천시'), 'KR', null, null, null),
+    (330, 2, 71, 'CITY', '양주', json_array('양주시'), 'KR', null, null, null),
+    (331, 2, 71, 'CITY', '오산', json_array('오산시'), 'KR', null, null, null),
+    (332, 2, 71, 'CITY', '구리', json_array('구리시'), 'KR', null, null, null),
+    (333, 2, 71, 'CITY', '안성', json_array('안성시'), 'KR', null, null, null),
+    (334, 2, 71, 'CITY', '포천', json_array('포천시'), 'KR', null, null, null),
+    (335, 2, 71, 'CITY', '의왕', json_array('의왕시'), 'KR', null, null, null),
+    (336, 2, 71, 'CITY', '하남', json_array('하남시'), 'KR', null, null, null),
+    (337, 2, 71, 'CITY', '여주', json_array('여주시'), 'KR', null, null, null),
+    (338, 2, 71, 'CITY', '동두천', json_array('동두천시'), 'KR', null, null, null),
+    (339, 2, 71, 'CITY', '과천', json_array('과천시'), 'KR', null, null, null),
+    (340, 2, 71, 'CITY', '가평', json_array('가평군', 'gapyeong'), 'KR', null, null, null),
+    (341, 2, 71, 'CITY', '양평', json_array('양평군', 'yangpyeong'), 'KR', null, null, null),
+    (342, 2, 71, 'CITY', '연천', json_array('연천군'), 'KR', null, null, null),
+    (343, 2, 72, 'CITY', '춘천', json_array('춘천시', 'chuncheon'), 'KR', null, null, null),
+    (344, 2, 72, 'CITY', '원주', json_array('원주시'), 'KR', null, null, 'WJU'),
+    (345, 2, 72, 'CITY', '강릉', json_array('강릉시', 'gangneung'), 'KR', null, null, null),
+    (346, 2, 72, 'CITY', '동해', json_array('동해시'), 'KR', null, null, null),
+    (347, 2, 72, 'CITY', '태백', json_array('태백시'), 'KR', null, null, null),
+    (348, 2, 72, 'CITY', '속초', json_array('속초시', 'sokcho'), 'KR', null, null, null),
+    (349, 2, 72, 'CITY', '삼척', json_array('삼척시'), 'KR', null, null, null),
+    (350, 2, 72, 'CITY', '홍천', json_array('홍천군'), 'KR', null, null, null),
+    (351, 2, 72, 'CITY', '횡성', json_array('횡성군'), 'KR', null, null, null),
+    (352, 2, 72, 'CITY', '영월', json_array('영월군'), 'KR', null, null, null),
+    (353, 2, 72, 'CITY', '평창', json_array('평창군', 'pyeongchang'), 'KR', null, null, null),
+    (354, 2, 72, 'CITY', '정선', json_array('정선군'), 'KR', null, null, null),
+    (355, 2, 72, 'CITY', '철원', json_array('철원군'), 'KR', null, null, null),
+    (356, 2, 72, 'CITY', '화천', json_array('화천군'), 'KR', null, null, null),
+    (357, 2, 72, 'CITY', '양구', json_array('양구군'), 'KR', null, null, null),
+    (358, 2, 72, 'CITY', '인제', json_array('인제군'), 'KR', null, null, null),
+    (359, 2, 72, 'CITY', '고성', json_array('고성군', '강원고성'), 'KR', null, null, null),
+    (360, 2, 72, 'CITY', '양양', json_array('양양군', 'yangyang'), 'KR', null, null, 'YNY'),
+    (361, 2, 73, 'CITY', '청주', json_array('청주시'), 'KR', null, null, 'CJJ'),
+    (362, 2, 73, 'CITY', '충주', json_array('충주시'), 'KR', null, null, null),
+    (363, 2, 73, 'CITY', '제천', json_array('제천시'), 'KR', null, null, null),
+    (364, 2, 73, 'CITY', '보은', json_array('보은군'), 'KR', null, null, null),
+    (365, 2, 73, 'CITY', '옥천', json_array('옥천군'), 'KR', null, null, null),
+    (366, 2, 73, 'CITY', '영동', json_array('영동군'), 'KR', null, null, null),
+    (367, 2, 73, 'CITY', '증평', json_array('증평군'), 'KR', null, null, null),
+    (368, 2, 73, 'CITY', '진천', json_array('진천군'), 'KR', null, null, null),
+    (369, 2, 73, 'CITY', '괴산', json_array('괴산군'), 'KR', null, null, null),
+    (370, 2, 73, 'CITY', '음성', json_array('음성군'), 'KR', null, null, null),
+    (371, 2, 73, 'CITY', '단양', json_array('단양군', 'danyang'), 'KR', null, null, null),
+    (372, 2, 74, 'CITY', '천안', json_array('천안시'), 'KR', null, null, null),
+    (373, 2, 74, 'CITY', '공주', json_array('공주시'), 'KR', null, null, null),
+    (374, 2, 74, 'CITY', '보령', json_array('보령시', '대천'), 'KR', null, null, null),
+    (375, 2, 74, 'CITY', '아산', json_array('아산시'), 'KR', null, null, null),
+    (376, 2, 74, 'CITY', '서산', json_array('서산시'), 'KR', null, null, null),
+    (377, 2, 74, 'CITY', '논산', json_array('논산시'), 'KR', null, null, null),
+    (378, 2, 74, 'CITY', '계룡', json_array('계룡시'), 'KR', null, null, null),
+    (379, 2, 74, 'CITY', '당진', json_array('당진시'), 'KR', null, null, null),
+    (380, 2, 74, 'CITY', '금산', json_array('금산군'), 'KR', null, null, null),
+    (381, 2, 74, 'CITY', '부여', json_array('부여군'), 'KR', null, null, null),
+    (382, 2, 74, 'CITY', '서천', json_array('서천군'), 'KR', null, null, null),
+    (383, 2, 74, 'CITY', '청양', json_array('청양군'), 'KR', null, null, null),
+    (384, 2, 74, 'CITY', '홍성', json_array('홍성군'), 'KR', null, null, null),
+    (385, 2, 74, 'CITY', '예산', json_array('예산군'), 'KR', null, null, null),
+    (386, 2, 74, 'CITY', '태안', json_array('태안군', '안면도'), 'KR', null, null, null),
+    (387, 2, 75, 'CITY', '전주', json_array('전주시', 'jeonju'), 'KR', null, null, null),
+    (388, 2, 75, 'CITY', '군산', json_array('군산시'), 'KR', null, null, 'KUV'),
+    (389, 2, 75, 'CITY', '익산', json_array('익산시'), 'KR', null, null, null),
+    (390, 2, 75, 'CITY', '정읍', json_array('정읍시'), 'KR', null, null, null),
+    (391, 2, 75, 'CITY', '남원', json_array('남원시'), 'KR', null, null, null),
+    (392, 2, 75, 'CITY', '김제', json_array('김제시'), 'KR', null, null, null),
+    (393, 2, 75, 'CITY', '완주', json_array('완주군'), 'KR', null, null, null),
+    (394, 2, 75, 'CITY', '진안', json_array('진안군'), 'KR', null, null, null),
+    (395, 2, 75, 'CITY', '무주', json_array('무주군'), 'KR', null, null, null),
+    (396, 2, 75, 'CITY', '장수', json_array('장수군'), 'KR', null, null, null),
+    (397, 2, 75, 'CITY', '임실', json_array('임실군'), 'KR', null, null, null),
+    (398, 2, 75, 'CITY', '순창', json_array('순창군'), 'KR', null, null, null),
+    (399, 2, 75, 'CITY', '고창', json_array('고창군'), 'KR', null, null, null),
+    (400, 2, 75, 'CITY', '부안', json_array('부안군'), 'KR', null, null, null),
+    (401, 2, 76, 'CITY', '목포', json_array('목포시', 'mokpo'), 'KR', null, null, null),
+    (402, 2, 76, 'CITY', '여수', json_array('여수시', 'yeosu'), 'KR', null, null, 'RSU'),
+    (403, 2, 76, 'CITY', '순천', json_array('순천시', 'suncheon'), 'KR', null, null, null),
+    (404, 2, 76, 'CITY', '나주', json_array('나주시'), 'KR', null, null, null),
+    (405, 2, 76, 'CITY', '광양', json_array('광양시'), 'KR', null, null, null),
+    (406, 2, 76, 'CITY', '담양', json_array('담양군', 'damyang'), 'KR', null, null, null),
+    (407, 2, 76, 'CITY', '곡성', json_array('곡성군'), 'KR', null, null, null),
+    (408, 2, 76, 'CITY', '구례', json_array('구례군'), 'KR', null, null, null),
+    (409, 2, 76, 'CITY', '고흥', json_array('고흥군'), 'KR', null, null, null),
+    (410, 2, 76, 'CITY', '보성', json_array('보성군'), 'KR', null, null, null),
+    (411, 2, 76, 'CITY', '화순', json_array('화순군'), 'KR', null, null, null),
+    (412, 2, 76, 'CITY', '장흥', json_array('장흥군'), 'KR', null, null, null),
+    (413, 2, 76, 'CITY', '강진', json_array('강진군'), 'KR', null, null, null),
+    (414, 2, 76, 'CITY', '해남', json_array('해남군'), 'KR', null, null, null),
+    (415, 2, 76, 'CITY', '영암', json_array('영암군'), 'KR', null, null, null),
+    (416, 2, 76, 'CITY', '무안', json_array('무안군'), 'KR', null, null, 'MWX'),
+    (417, 2, 76, 'CITY', '함평', json_array('함평군'), 'KR', null, null, null),
+    (418, 2, 76, 'CITY', '영광', json_array('영광군'), 'KR', null, null, null),
+    (419, 2, 76, 'CITY', '장성', json_array('장성군'), 'KR', null, null, null),
+    (420, 2, 76, 'CITY', '완도', json_array('완도군'), 'KR', null, null, null),
+    (421, 2, 76, 'CITY', '진도', json_array('진도군'), 'KR', null, null, null),
+    (422, 2, 76, 'CITY', '신안', json_array('신안군'), 'KR', null, null, null),
+    (423, 2, 77, 'CITY', '포항', json_array('포항시', 'pohang'), 'KR', null, null, 'KPO'),
+    (424, 2, 77, 'CITY', '경주', json_array('경주시', 'gyeongju'), 'KR', null, null, null),
+    (425, 2, 77, 'CITY', '김천', json_array('김천시'), 'KR', null, null, null),
+    (426, 2, 77, 'CITY', '안동', json_array('안동시', 'andong'), 'KR', null, null, null),
+    (427, 2, 77, 'CITY', '구미', json_array('구미시'), 'KR', null, null, null),
+    (428, 2, 77, 'CITY', '영주', json_array('영주시'), 'KR', null, null, null),
+    (429, 2, 77, 'CITY', '영천', json_array('영천시'), 'KR', null, null, null),
+    (430, 2, 77, 'CITY', '상주', json_array('상주시'), 'KR', null, null, null),
+    (431, 2, 77, 'CITY', '문경', json_array('문경시'), 'KR', null, null, null),
+    (432, 2, 77, 'CITY', '경산', json_array('경산시'), 'KR', null, null, null),
+    (433, 2, 77, 'CITY', '의성', json_array('의성군'), 'KR', null, null, null),
+    (434, 2, 77, 'CITY', '청송', json_array('청송군'), 'KR', null, null, null),
+    (435, 2, 77, 'CITY', '영양', json_array('영양군'), 'KR', null, null, null),
+    (436, 2, 77, 'CITY', '영덕', json_array('영덕군'), 'KR', null, null, null),
+    (437, 2, 77, 'CITY', '청도', json_array('청도군'), 'KR', null, null, null),
+    (438, 2, 77, 'CITY', '고령', json_array('고령군'), 'KR', null, null, null),
+    (439, 2, 77, 'CITY', '성주', json_array('성주군'), 'KR', null, null, null),
+    (440, 2, 77, 'CITY', '칠곡', json_array('칠곡군'), 'KR', null, null, null),
+    (441, 2, 77, 'CITY', '예천', json_array('예천군'), 'KR', null, null, null),
+    (442, 2, 77, 'CITY', '봉화', json_array('봉화군'), 'KR', null, null, null),
+    (443, 2, 77, 'CITY', '울진', json_array('울진군'), 'KR', null, null, null),
+    (444, 2, 77, 'CITY', '울릉', json_array('울릉군', '울릉도'), 'KR', null, null, null),
+    (445, 2, 78, 'CITY', '창원', json_array('창원시', '마산', '진해'), 'KR', null, null, null),
+    (446, 2, 78, 'CITY', '진주', json_array('진주시'), 'KR', null, null, 'HIN'),
+    (447, 2, 78, 'CITY', '통영', json_array('통영시', 'tongyeong'), 'KR', null, null, null),
+    (448, 2, 78, 'CITY', '사천', json_array('사천시'), 'KR', null, null, null),
+    (449, 2, 78, 'CITY', '김해', json_array('김해시'), 'KR', null, null, null),
+    (450, 2, 78, 'CITY', '밀양', json_array('밀양시'), 'KR', null, null, null),
+    (451, 2, 78, 'CITY', '거제', json_array('거제시', '거제도', 'geoje'), 'KR', null, null, null),
+    (452, 2, 78, 'CITY', '양산', json_array('양산시'), 'KR', null, null, null),
+    (453, 2, 78, 'CITY', '의령', json_array('의령군'), 'KR', null, null, null),
+    (454, 2, 78, 'CITY', '함안', json_array('함안군'), 'KR', null, null, null),
+    (455, 2, 78, 'CITY', '창녕', json_array('창녕군'), 'KR', null, null, null),
+    (456, 2, 78, 'CITY', '경남 고성', null, 'KR', null, null, null),
+    (457, 2, 78, 'CITY', '남해', json_array('남해군', 'namhae'), 'KR', null, null, null),
+    (458, 2, 78, 'CITY', '하동', json_array('하동군'), 'KR', null, null, null),
+    (459, 2, 78, 'CITY', '산청', json_array('산청군'), 'KR', null, null, null),
+    (460, 2, 78, 'CITY', '함양', json_array('함양군'), 'KR', null, null, null),
+    (461, 2, 78, 'CITY', '거창', json_array('거창군'), 'KR', null, null, null),
+    (462, 2, 78, 'CITY', '합천', json_array('합천군'), 'KR', null, null, null),
+    (463, 2, 79, 'CITY', '제주시', null, 'KR', null, null, null),
+    (464, 2, 79, 'CITY', '서귀포', json_array('서귀포시', 'seogwipo'), 'KR', null, null, null),
+    (465, 2, 63, 'DISTRICT', '홍대', json_array('홍대입구', '홍대앞', '홍익대'), 'KR', null, null, null),
+    (466, 2, 63, 'DISTRICT', '연남', json_array('연남동'), 'KR', null, null, null),
+    (467, 2, 63, 'DISTRICT', '망원', json_array('망원동'), 'KR', null, null, null),
+    (468, 2, 63, 'DISTRICT', '성수', json_array('성수동'), 'KR', null, null, null),
+    (469, 2, 63, 'DISTRICT', '이태원', json_array('이태원동'), 'KR', null, null, null),
+    (470, 2, 63, 'DISTRICT', '한남', json_array('한남동'), 'KR', null, null, null),
+    (471, 2, 63, 'DISTRICT', '명동', null, 'KR', null, null, null),
+    (472, 2, 63, 'DISTRICT', '종로', json_array('종로구'), 'KR', null, null, null),
+    (473, 2, 63, 'DISTRICT', '인사동', null, 'KR', null, null, null),
+    (474, 2, 63, 'DISTRICT', '익선동', null, 'KR', null, null, null),
+    (475, 2, 63, 'DISTRICT', '북촌', json_array('북촌한옥마을'), 'KR', null, null, null),
+    (476, 2, 63, 'DISTRICT', '삼청동', null, 'KR', null, null, null),
+    (477, 2, 63, 'DISTRICT', '을지로', json_array('힙지로'), 'KR', null, null, null),
+    (478, 2, 63, 'DISTRICT', '강남', json_array('강남역', '강남구'), 'KR', null, null, null),
+    (479, 2, 63, 'DISTRICT', '신사', json_array('신사동', '가로수길'), 'KR', null, null, null),
+    (480, 2, 63, 'DISTRICT', '압구정', json_array('압구정동', '압구정로데오'), 'KR', null, null, null),
+    (481, 2, 63, 'DISTRICT', '청담', json_array('청담동'), 'KR', null, null, null),
+    (482, 2, 63, 'DISTRICT', '잠실', json_array('잠실동'), 'KR', null, null, null),
+    (483, 2, 63, 'DISTRICT', '여의도', null, 'KR', null, null, null),
+    (484, 2, 64, 'DISTRICT', '해운대', json_array('해운대구', '해운대해수욕장'), 'KR', null, null, null),
+    (485, 2, 64, 'DISTRICT', '광안리', json_array('광안리해수욕장'), 'KR', null, null, null),
+    (486, 2, 64, 'DISTRICT', '서면', null, 'KR', null, null, null),
+    (487, 2, 64, 'DISTRICT', '남포', json_array('남포동'), 'KR', null, null, null),
+    (488, 2, 64, 'DISTRICT', '전포', json_array('전포동', '전포카페거리'), 'KR', null, null, null),
+    (489, 2, 64, 'DISTRICT', '영도', json_array('영도구'), 'KR', null, null, null),
+    (490, 2, 64, 'DISTRICT', '송정', json_array('송정해수욕장'), 'KR', null, null, null),
+    (491, 2, 64, 'DISTRICT', '감천', json_array('감천문화마을'), 'KR', null, null, null),
+    (492, 2, 66, 'DISTRICT', '송도', json_array('송도국제도시'), 'KR', null, null, null),
+    (493, 2, 66, 'DISTRICT', '월미도', null, 'KR', null, null, null),
+    (494, 2, 66, 'DISTRICT', '영종도', json_array('영종'), 'KR', null, null, null),
+    (495, 2, 66, 'DISTRICT', '을왕리', json_array('을왕리해수욕장'), 'KR', null, null, null),
+    (496, 2, 65, 'DISTRICT', '동성로', null, 'KR', null, null, null),
+    (497, 3, 345, 'DISTRICT', '안목', json_array('안목해변', '강릉커피거리'), 'KR', null, null, null),
+    (498, 3, 345, 'DISTRICT', '경포', json_array('경포대', '경포해변'), 'KR', null, null, null),
+    (499, 3, 345, 'DISTRICT', '주문진', null, 'KR', null, null, null),
+    (500, 3, 424, 'DISTRICT', '황리단길', json_array('황남동'), 'KR', null, null, null),
+    (501, 3, 424, 'DISTRICT', '보문', json_array('보문단지', '보문관광단지'), 'KR', null, null, null),
+    (502, 3, 387, 'DISTRICT', '전주 한옥마을', null, 'KR', null, null, null),
+    (503, 3, 402, 'DISTRICT', '돌산', json_array('돌산도'), 'KR', null, null, null),
+    (504, 3, 463, 'DISTRICT', '애월', json_array('애월읍'), 'KR', null, null, null),
+    (505, 3, 463, 'DISTRICT', '한림', json_array('한림읍'), 'KR', null, null, null),
+    (506, 3, 463, 'DISTRICT', '협재', json_array('협재해수욕장', '협재해변'), 'KR', null, null, null),
+    (507, 3, 463, 'DISTRICT', '함덕', json_array('함덕해수욕장', '함덕해변'), 'KR', null, null, null),
+    (508, 3, 463, 'DISTRICT', '월정리', json_array('월정리해변'), 'KR', null, null, null),
+    (509, 3, 463, 'DISTRICT', '구좌', json_array('구좌읍'), 'KR', null, null, null),
+    (510, 3, 463, 'DISTRICT', '조천', json_array('조천읍'), 'KR', null, null, null),
+    (511, 3, 463, 'DISTRICT', '우도', null, 'KR', null, null, null),
+    (512, 3, 464, 'DISTRICT', '중문', json_array('중문관광단지', '중문해수욕장'), 'KR', null, null, null),
+    (513, 3, 464, 'DISTRICT', '성산', json_array('성산읍', '성산일출봉'), 'KR', null, null, null),
+    (514, 3, 464, 'DISTRICT', '표선', json_array('표선면'), 'KR', null, null, null),
+    (515, 3, 464, 'DISTRICT', '안덕', json_array('안덕면'), 'KR', null, null, null);
+
+-- 깊이 0: 이미 있는 지역을 먼저 찾고, 없는 것만 넣는다.
+update v2_seed_regions s
+   set s.region_id = (
+       select min(r.id) from v2_regions r
+        where r.country_code = s.country_code
+          and json_overlaps(json_array_append(coalesce(r.aliases, json_array()), '$', r.name),
+                            json_array_append(coalesce(s.aliases, json_array()), '$', s.name)))
+ where s.depth = 0;
+
+insert into v2_regions (parent_id, level, name, aliases, country_code, timezone, currency)
+select p.region_id, s.level, s.name, s.aliases, s.country_code, s.timezone, s.currency
+  from v2_seed_regions s
+  left join v2_seed_regions p on p.seq = s.parent_seq
+ where s.depth = 0 and s.region_id is null
+ order by s.seq;
+
+update v2_seed_regions s
+   set s.region_id = (
+       select max(r.id) from v2_regions r
+        where r.country_code = s.country_code and r.level = s.level and r.name = s.name)
+ where s.depth = 0 and s.region_id is null;
+
+-- 깊이 1: 이미 있는 지역을 먼저 찾고, 없는 것만 넣는다.
+update v2_seed_regions s
+   set s.region_id = (
+       select min(r.id) from v2_regions r
+        where r.country_code = s.country_code
+          and json_overlaps(json_array_append(coalesce(r.aliases, json_array()), '$', r.name),
+                            json_array_append(coalesce(s.aliases, json_array()), '$', s.name)))
+ where s.depth = 1;
+
+insert into v2_regions (parent_id, level, name, aliases, country_code, timezone, currency)
+select p.region_id, s.level, s.name, s.aliases, s.country_code, s.timezone, s.currency
+  from v2_seed_regions s
+  left join v2_seed_regions p on p.seq = s.parent_seq
+ where s.depth = 1 and s.region_id is null
+ order by s.seq;
+
+update v2_seed_regions s
+   set s.region_id = (
+       select max(r.id) from v2_regions r
+        where r.country_code = s.country_code and r.level = s.level and r.name = s.name)
+ where s.depth = 1 and s.region_id is null;
+
+-- 깊이 2: 이미 있는 지역을 먼저 찾고, 없는 것만 넣는다.
+update v2_seed_regions s
+   set s.region_id = (
+       select min(r.id) from v2_regions r
+        where r.country_code = s.country_code
+          and json_overlaps(json_array_append(coalesce(r.aliases, json_array()), '$', r.name),
+                            json_array_append(coalesce(s.aliases, json_array()), '$', s.name)))
+ where s.depth = 2;
+
+insert into v2_regions (parent_id, level, name, aliases, country_code, timezone, currency)
+select p.region_id, s.level, s.name, s.aliases, s.country_code, s.timezone, s.currency
+  from v2_seed_regions s
+  left join v2_seed_regions p on p.seq = s.parent_seq
+ where s.depth = 2 and s.region_id is null
+ order by s.seq;
+
+update v2_seed_regions s
+   set s.region_id = (
+       select max(r.id) from v2_regions r
+        where r.country_code = s.country_code and r.level = s.level and r.name = s.name)
+ where s.depth = 2 and s.region_id is null;
+
+-- 깊이 3: 이미 있는 지역을 먼저 찾고, 없는 것만 넣는다.
+update v2_seed_regions s
+   set s.region_id = (
+       select min(r.id) from v2_regions r
+        where r.country_code = s.country_code
+          and json_overlaps(json_array_append(coalesce(r.aliases, json_array()), '$', r.name),
+                            json_array_append(coalesce(s.aliases, json_array()), '$', s.name)))
+ where s.depth = 3;
+
+insert into v2_regions (parent_id, level, name, aliases, country_code, timezone, currency)
+select p.region_id, s.level, s.name, s.aliases, s.country_code, s.timezone, s.currency
+  from v2_seed_regions s
+  left join v2_seed_regions p on p.seq = s.parent_seq
+ where s.depth = 3 and s.region_id is null
+ order by s.seq;
+
+update v2_seed_regions s
+   set s.region_id = (
+       select max(r.id) from v2_regions r
+        where r.country_code = s.country_code and r.level = s.level and r.name = s.name)
+ where s.depth = 3 and s.region_id is null;
+
+update v2_flight_cities c
+  join v2_seed_regions s on s.flight_code = c.code
+   set c.region_id = s.region_id
+ where c.region_id is null;
+
+drop table v2_seed_regions;

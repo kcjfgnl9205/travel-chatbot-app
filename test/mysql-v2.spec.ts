@@ -1,9 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { createConnection } from 'mysql2/promise';
 import request from 'supertest';
 
-import { runMigrations } from '../src/migrate';
+import { runMigrations, splitStatements } from '../src/migrate';
 import { MYSQL_POOL_DEFAULTS } from '../src/modules/database/mysql.service';
 import { ResponsesRequest } from '../src/modules/openai/openai.service';
 import { TestApp, createApp, kakaoPayload } from './helpers';
@@ -106,16 +107,32 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
     const facilities = await admin.get('/facilities?pageSize=100');
     facilityId = Object.fromEntries(facilities.body.items.map((f: any) => [f.name, f.id]));
 
-    const kr = await admin.post('/regions', { level: 'COUNTRY', name: '대한민국', countryCode: 'KR', timezone: 'Asia/Seoul' });
-    expect(kr.status).toBe(201);
-    const gw = await admin.post('/regions', { parentId: kr.body.id, level: 'STATE', name: '강원', countryCode: 'KR' });
-    const gn = await admin.post('/regions', {
-      parentId: gw.body.id, level: 'CITY', name: '강릉', aliases: ['강능', 'gangneung'], countryCode: 'KR',
-    });
-    expect(gn.body).toMatchObject({ name: '강릉', aliases: ['강능', 'gangneung'], level: 'CITY' });
-    ids.kr = kr.body.id;
-    ids.gangneung = gn.body.id;
-    ids.anmok = (await admin.post('/regions', { parentId: gn.body.id, level: 'DISTRICT', name: '안목', countryCode: 'KR' })).body.id;
+    // 지역은 0018 시드가 깐다 — 대한민국 > 강원 > 강릉 > 안목.
+    const find = async (name: string) => {
+      const res = await admin.get(`/regions?q=${encodeURIComponent(name)}&pageSize=100`);
+      return res.body.items.find((r: any) => r.name === name);
+    };
+    const kr = await find('대한민국');
+    const gw = await find('강원');
+    const gn = await find('강릉');
+    const anmok = await find('안목');
+    expect(kr).toMatchObject({ level: 'COUNTRY', parentId: null, countryCode: 'KR', timezone: 'Asia/Seoul' });
+    expect(gw).toMatchObject({ level: 'STATE', parentId: kr.id });
+    expect(gn).toMatchObject({ level: 'CITY', parentId: gw.id, aliases: ['강릉시', 'gangneung'] });
+    expect(anmok).toMatchObject({ level: 'DISTRICT', parentId: gn.id });
+    ids.kr = kr.id;
+    ids.gangneung = gn.id;
+    ids.anmok = anmok.id;
+    // 항공 도시도 지역에 이어 둔다 (비어 있을 때만).
+    const [linked]: any = await sql.query(
+      "SELECT c.code, r.name FROM v2_flight_cities c JOIN v2_regions r ON r.id = c.region_id WHERE c.code IN ('PUS', 'OSA') ORDER BY c.code",
+    );
+    expect(linked).toEqual([{ code: 'OSA', name: '오사카' }, { code: 'PUS', name: '부산' }]);
+
+    // 관리 화면에서 새로 넣는 것도 된다.
+    const extra = await admin.post('/regions', { parentId: gn.id, level: 'DISTRICT', name: '사천진', aliases: ['사천진해변'], countryCode: 'KR' });
+    expect(extra.status).toBe(201);
+    expect(extra.body).toMatchObject({ name: '사천진', aliases: ['사천진해변'], level: 'DISTRICT' });
 
     // 같은 이름 태그는 종류가 달라도 막는다 (LLM 에는 이름만 보낸다).
     expect((await admin.post('/tags', { type: 'THEME', name: '연인' })).status).toBe(409);
@@ -242,6 +259,7 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
           },
         });
       }
+      if (text.includes('아틀란티스')) return parsed({ region: '아틀란티스', categories: ['CAFE'] });
       if (text.includes('부산')) return parsed({ region: '부산', categories: ['CAFE'] });
       if (text.includes('그냥 카페')) return parsed({ categories: ['CAFE'] });
       return parsed({
@@ -326,8 +344,11 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
   it('⑧ 되묻기·모르는 지역', async () => {
     const ask = await kakao('그냥 카페');
     expect(ask.body.template.outputs[0].simpleText.text).toContain('어느 지역을 찾으세요?');
-    const unknown = await kakao('부산 카페');
-    expect(unknown.body.template.outputs[0].simpleText.text).toContain("'부산' 지역은 아직 준비되지 않았어요");
+    const unknown = await kakao('아틀란티스 카페');
+    expect(unknown.body.template.outputs[0].simpleText.text).toContain("'아틀란티스' 지역은 아직 준비되지 않았어요");
+    // 시드에 있는 지역이면 "준비되지 않았어요" 가 아니라 "찾지 못했어요" 다 (장소가 없을 뿐).
+    const empty = await kakao('부산 카페');
+    expect(empty.body.template.outputs[0].simpleText.text).toContain('부산에서 카페를 아직 찾지 못했어요');
   });
 
   it('⑨ 항공권 — 기본 도시·공항으로 판매처 버튼 셋, 검색 기록이 남는다', async () => {
@@ -382,7 +403,7 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
     const messages = await admin.get(`/chat-messages?sessionId=${sessions.body.items[0].id}&pageSize=100&sort=order`);
     expect(messages.status).toBe(200);
     const items = messages.body.items;
-    expect(items).toHaveLength(12); // 여섯 턴 × (USER + ASSISTANT)
+    expect(items).toHaveLength(14); // 일곱 턴 × (USER + ASSISTANT)
     expect(items[0]).toMatchObject({ role: 'USER', rewrittenQuery: '강릉 바다 보이는 연인 카페, 주차' });
     expect(items[0].parsedQuery).toMatchObject({ intent: 'PLACE_RECOMMEND', region: '강능' });
     expect(items[1]).toMatchObject({ role: 'ASSISTANT', placeIds: [ids['안목바다카페'], ids['솔숲카페']] });
@@ -392,7 +413,7 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
       'SELECT message_count, last_seen_at > first_seen_at AS seen FROM users WHERE id = ?',
       [sessions.body.items[0].userId],
     );
-    expect(users[0]).toMatchObject({ message_count: 6, seen: 1 });
+    expect(users[0]).toMatchObject({ message_count: 7, seen: 1 });
   });
 
   it('⑪ 관리 화면 발화 테스트 — 분석·점수·카드를 보여주고, 카카오 쪽 기록에는 남기지 않는다', async () => {
@@ -494,5 +515,25 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
     expect(rt.body.tags).toEqual([expect.objectContaining({ name: '오션뷰', score: 0.9, source: 'MANUAL' })]);
     // 지역을 가리키는 장소가 있으면 지역은 못 지운다.
     expect((await admin.del(`/regions/${ids.anmok}`)).status).toBe(409);
+  });
+
+  it('⑬ 지역 시드를 다시 돌려도 늘지 않는다 — 이름·별칭이 겹치는 지역은 있는 행을 쓴다', async () => {
+    // 관리 화면에서 이름을 바꾼 지역도 별칭이 겹치면 같은 지역이다.
+    await sql.query("UPDATE v2_regions SET name = '강원도', aliases = JSON_ARRAY('강원') WHERE name = '강원' AND level = 'STATE'");
+    await sql.query("UPDATE v2_flight_cities SET region_id = NULL WHERE code = 'PUS'");
+    const [[before]]: any = await sql.query('SELECT COUNT(*) AS n FROM v2_regions');
+
+    const seed = readFileSync(join(__dirname, '../db/mysql/0018_v2_regions_seed.sql'), 'utf8');
+    for (const statement of splitStatements(seed)) await sql.query(statement);
+
+    const [[after]]: any = await sql.query('SELECT COUNT(*) AS n FROM v2_regions');
+    expect(Number(after.n)).toBe(Number(before.n));
+    const [[gw]]: any = await sql.query("SELECT name FROM v2_regions WHERE level = 'STATE' AND country_code = 'KR' AND JSON_CONTAINS(aliases, '\"강원\"')");
+    expect(gw.name).toBe('강원도');
+    // 비어 있던 항공 도시 연결은 다시 채운다.
+    const [[pus]]: any = await sql.query("SELECT r.name FROM v2_flight_cities c JOIN v2_regions r ON r.id = c.region_id WHERE c.code = 'PUS'");
+    expect(pus.name).toBe('부산');
+    const [left]: any = await sql.query("SHOW TABLES LIKE 'v2_seed_regions'");
+    expect(left).toEqual([]);
   });
 });
