@@ -6,5 +6,5 @@ export const v2FlightsRoute: RouteRecordRaw = {
   path: AppRoute.V2Flights,
   name: AppRouteName.V2Flights,
   component: () => import('./ui/V2FlightsPage.vue'),
-  meta: { title: 'v2 항공권 현황' },
+  meta: { title: 'v2 항공권 배치 현황' },
 }

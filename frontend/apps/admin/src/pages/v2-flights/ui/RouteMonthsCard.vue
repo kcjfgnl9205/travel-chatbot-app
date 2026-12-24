@@ -15,8 +15,11 @@ const CITY: ResourceField['optionsFrom'] = {
   label: 'name',
 }
 
+/** 봇은 한국에서 떠나는 사람을 돕는다 — 출발은 국내 도시만, 도착은 국내·해외 모두. */
+const DOMESTIC_CITY: ResourceField['optionsFrom'] = { ...CITY, query: { countryCode: 'KR' } }
+
 const fields: ResourceField[] = [
-  { key: 'originCity', label: '출발 도시', type: 'text', optionsFrom: CITY },
+  { key: 'originCity', label: '출발 도시', type: 'text', optionsFrom: DOMESTIC_CITY },
   { key: 'destCity', label: '도착 도시', type: 'text', optionsFrom: CITY },
 ]
 

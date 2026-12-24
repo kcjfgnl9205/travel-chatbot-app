@@ -40,6 +40,11 @@ vi.mock('@/entities/v2-flight/api/useFlightQueries', () => ({
   }),
 }))
 
+// 도시 이름은 도시 표에서 찾는다 — 서울만 등록돼 있고 OSA 는 없다고 둔다.
+vi.mock('@/entities/v2-resource/api/useV2ResourceQueries', () => ({
+  useV2ResourceOptionsQuery: () => ({ data: ref([{ value: 'SEL', label: '서울' }]) }),
+}))
+
 describe('BatchHealthCard', () => {
   it('모두 하루 안에 돌았으면 문제 목록 대신 한 줄로 끝낸다', () => {
     routes.value = [route({ id: 1 }), route({ id: 2, lastRunAt: hoursAgo(20) })]
@@ -54,6 +59,14 @@ describe('BatchHealthCard', () => {
     const wrapper = mount(BatchHealthCard, { global: { stubs: { RouterLink: true } } })
     expect(wrapper.text()).toContain('켜져 있는데 안 도는 노선 1개')
     expect(wrapper.find('tbody').text()).toContain('한 번도 안 돎')
+  })
+
+  it('도시는 "이름 (코드)" 로, 도시 표에 없는 코드는 코드만 보여 준다', () => {
+    routes.value = [route({ id: 2, lastRunAt: null })]
+    const wrapper = mount(BatchHealthCard, { global: { stubs: { RouterLink: true } } })
+    const cells = wrapper.findAll('tbody td').map((cell) => cell.text())
+    expect(cells[0]).toBe('서울 (SEL)')
+    expect(cells[1]).toBe('OSA')
   })
 
   it('꺼 둔 노선은 멈춘 것으로 세지 않는다', () => {

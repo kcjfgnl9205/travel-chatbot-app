@@ -18,7 +18,6 @@ export type V2ResourceKey =
   | 'flight-cities'
   | 'flight-airports'
   | 'flight-batch-routes'
-  | 'flight-prices'
   | 'flight-month-prices'
   // 기록 — 봇이 남긴다
   | 'flight-searches'
@@ -63,7 +62,6 @@ export type V2CrudItemPath = `${V2CrudPath}/{id}`
 
 /** 삭제만 열린 표까지 포함한 한 줄 경로. */
 export type V2DeletePath = `/api/v2/admin/${
-  | 'flight-prices'
   | 'flight-month-prices'
   | 'affiliate-links'
   | 'chat-sessions'
@@ -88,9 +86,9 @@ export interface ResourceField {
   label: string
   /**
    * `tags` 는 쉼표로 나눠 문자열 배열로, `json` 은 적은 그대로 파싱해 보낸다
-   * (판매처별 코드처럼 모양이 정해지지 않은 칸).
+   * (판매처별 코드처럼 모양이 정해지지 않은 칸). `month` 는 달력에서 고르고 YYYY-MM 으로 보낸다.
    */
-  type: 'text' | 'multiline' | 'number' | 'enum' | 'tags' | 'boolean' | 'json'
+  type: 'text' | 'multiline' | 'number' | 'enum' | 'tags' | 'boolean' | 'json' | 'month'
   required?: boolean
   /** 등록할 때만 받는 칸. 서버가 수정을 막는다(코드를 장소가 가리키므로). */
   immutable?: boolean
@@ -98,6 +96,10 @@ export interface ResourceField {
   /** 다른 표에서 고른다. 그 표를 통째로 불러 선택지로 쓴다. */
   optionsFrom?: ResourceOptionsSource
   hint?: string
+  /** 화면에서만 쓰는 필터. 다른 필터의 선택지만 좁히고 서버로는 보내지 않는다. */
+  localOnly?: boolean
+  /** 필터 줄 번호(0부터). 같은 번호끼리 한 줄에 놓는다 — 출발 / 도착 / 그 밖처럼 묶을 때. */
+  row?: number
 }
 
 /** 선택지를 가져올 표와, 그 행에서 값·이름으로 쓸 칸. */
@@ -105,6 +107,15 @@ export interface ResourceOptionsSource {
   resource: V2ResourceKey
   value: string
   label: string
+  /** 목록 조회에 덧붙일 조건 — 예) 출발 도시는 국내만 `{ countryCode: 'KR' }` */
+  query?: Record<string, string>
+  /**
+   * 조회 조건을 같은 줄의 다른 필터 값에서 가져온다 — `{ countryCode: 'originCountry' }` 는
+   * 출발 나라를 고르면 그 나라 도시만 부른다. 그 필터가 비면 조건 없이 다 부른다.
+   */
+  queryFrom?: Record<string, string>
+  /** `country` 면 이름 칸의 나라 코드를 한글 나라 이름으로 보여 준다 (KR → 대한민국). */
+  labelFormat?: 'country'
 }
 
 /** 표의 칸 하나. `format` 이 없으면 값을 그대로 쓴다. */
@@ -115,11 +126,15 @@ export interface ResourceColumn {
   class?: string
   /**
    * `datetime` UTC 시각 · `list` 문자열 배열 · `code` 고정폭 ·
-   * `bool` 예/아니오 · `json` 한 줄로 누른 JSON
+   * `bool` 예/아니오 · `json` 한 줄로 누른 JSON · `country` 나라 코드를 한글 이름으로(KR → 대한민국)
    */
-  format?: 'datetime' | 'list' | 'code' | 'bool' | 'json'
+  format?: 'datetime' | 'list' | 'code' | 'bool' | 'json' | 'country'
   /** 값 대신 보여 줄 이름 (CITY → 도시). 없는 값은 그대로 보인다. */
   labels?: Record<string, string>
+  /** 다른 표에서 이름을 찾아 보여 준다 (지역 id → 지역 이름). 못 찾으면 값 그대로. */
+  labelsFrom?: ResourceOptionsSource
+  /** `labelsFrom` 으로 찾은 이름 뒤에 값을 괄호로 붙인다 — "서울 (SEL)" */
+  withValue?: boolean
 }
 
 export interface ResourceSort {
@@ -140,6 +155,7 @@ interface ResourceBase {
   /** 등록·수정 폼의 칸. 사람이 만들지 않는 표는 빈 배열이다. */
   fields: ResourceField[]
   filters: ResourceField[]
+  /** 첫 항목은 서버 기본 정렬 — 정렬을 안 보냈을 때 그 버튼을 고른 것으로 보여 준다. */
   sorts: ResourceSort[]
   /** 이름 앞부분 검색(`q`)을 받나 */
   searchable: boolean

@@ -6,7 +6,9 @@ import { ResourceFormField, type ResourceField } from '@/entities/v2-resource'
 import { formatNumber } from '@/shared/lib'
 import { AsyncContent, Badge, Card, DataTable, type DataTableColumn } from '@/shared/ui'
 
-/** 싼 곳 스무 군데까지. 더 보려면 달별 예상가 표로 간다. */
+import { useCityLabel } from '../model/useCityLabel'
+
+/** 싼 곳 스무 군데까지. 더 보려면 월별 예상가 표로 간다. */
 const LIMIT = '20'
 
 const fields: ResourceField[] = [
@@ -14,9 +16,15 @@ const fields: ResourceField[] = [
     key: 'originCity',
     label: '출발 도시',
     type: 'text',
-    optionsFrom: { resource: 'flight-cities', value: 'code', label: 'name' },
+    // 봇은 한국에서 떠나는 사람을 돕는다 — 출발은 국내 도시만 고른다
+    optionsFrom: {
+      resource: 'flight-cities',
+      value: 'code',
+      label: 'name',
+      query: { countryCode: 'KR' },
+    },
   },
-  { key: 'departMonth', label: '달', type: 'text', hint: 'YYYY-MM' },
+  { key: 'departMonth', label: '월', type: 'month' },
 ]
 
 const picked = ref<Record<string, string>>({})
@@ -30,9 +38,10 @@ const query = computed(() => ({
 }))
 
 const { data, isPending, error, refetch } = useMonthPricesQuery(query, ready)
+const cityLabel = useCityLabel()
 
 const columns: DataTableColumn[] = [
-  { key: 'destCity', label: '도착', class: 'font-mono text-xs text-slate-600' },
+  { key: 'destCity', label: '도착', class: 'whitespace-nowrap' },
   { key: 'pricePerAdult', label: '1인 최저가', align: 'right' },
   { key: 'provider', label: '출처', class: 'font-mono text-xs text-slate-600' },
   { key: 'fetchedAt', label: '받은 때', class: 'whitespace-nowrap' },
@@ -61,7 +70,7 @@ function ageText(iso: string): string {
         />
       </div>
 
-      <p v-if="!ready" class="text-sm text-slate-500">출발 도시와 달(YYYY-MM)을 적으세요.</p>
+      <p v-if="!ready" class="text-sm text-slate-500">출발 도시와 월을 고르세요.</p>
 
       <AsyncContent
         v-else
@@ -79,6 +88,7 @@ function ageText(iso: string): string {
           row-key="id"
           caption="그 달 싼 도착지"
         >
+          <template #destCity="{ row }">{{ cityLabel(row.destCity) }}</template>
           <template #pricePerAdult="{ row }">
             {{ formatNumber(row.pricePerAdult) }} {{ row.currency }}
           </template>

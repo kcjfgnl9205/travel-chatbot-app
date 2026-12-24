@@ -10,11 +10,12 @@ import {
   Card,
   DataTable,
   PaginationBar,
+  Tabs,
   usePaginationQuery,
   type DataTableColumn,
 } from '@/shared/ui'
 
-const ids = { q: useId(), sort: useId() }
+const searchId = useId()
 const draft = ref('')
 const q = ref('')
 const sort = ref<UserSort>('lastSeen')
@@ -70,32 +71,39 @@ const fieldClass =
 <template>
   <Card title="사용자" :description="description">
     <div class="space-y-5">
-      <form class="flex flex-wrap items-end gap-3" role="search" @submit.prevent="q = draft.trim()">
-        <div class="flex flex-col gap-1">
-          <label :for="ids.sort" class="text-xs font-medium text-slate-500">정렬</label>
-          <select :id="ids.sort" v-model="sort" :class="fieldClass">
-            <option v-for="item in sorts" :key="item.value" :value="item.value">
-              {{ item.label }}
-            </option>
-          </select>
-        </div>
-        <div class="flex min-w-52 flex-1 flex-col gap-1">
-          <label :for="ids.q" class="text-xs font-medium text-slate-500">사용자 찾기</label>
-          <input
-            :id="ids.q"
-            v-model="draft"
-            type="search"
-            placeholder="사용자 id 앞부분 (예: 3f2a9c1e)"
-            :class="fieldClass"
-          />
-        </div>
-        <button
-          type="submit"
-          class="h-9 rounded-lg bg-emerald-600 px-3 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:outline-none"
+      <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <form
+          class="flex max-w-xl flex-1 items-end gap-3"
+          role="search"
+          @submit.prevent="q = draft.trim()"
         >
-          검색
-        </button>
-      </form>
+          <div class="flex min-w-52 flex-1 flex-col gap-1">
+            <label :for="searchId" class="text-xs font-medium text-slate-500">사용자 찾기</label>
+            <input
+              :id="searchId"
+              v-model="draft"
+              type="search"
+              placeholder="사용자 id 앞부분 (예: 3f2a9c1e)"
+              :class="fieldClass"
+            />
+          </div>
+          <button
+            type="submit"
+            class="h-9 rounded-lg bg-emerald-600 px-3 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:outline-none"
+          >
+            검색
+          </button>
+        </form>
+
+        <Tabs
+          :model-value="sort"
+          :items="sorts"
+          size="sm"
+          label="정렬"
+          class="shrink-0 self-start border border-slate-200 lg:self-auto"
+          @update:model-value="sort = $event as UserSort"
+        />
+      </div>
 
       <AsyncContent
         :loading="isPending"

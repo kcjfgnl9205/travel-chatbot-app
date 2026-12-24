@@ -24,6 +24,13 @@ describe('formatResourceCell', () => {
     expect(formatResourceCell({ key: 'aliases', label: '별칭', format: 'list' }, row)).toBe('강능')
   })
 
+  it('나라 코드는 한글 나라 이름으로, 코드 꼴이 아니면 그대로 보인다', () => {
+    const column = { key: 'countryCode', label: '나라', format: 'country' as const }
+    expect(formatResourceCell(column, { countryCode: 'KR' })).toBe('대한민국')
+    expect(formatResourceCell(column, { countryCode: 'jp' })).toBe('일본')
+    expect(formatResourceCell(column, { countryCode: '한국' })).toBe('한국')
+  })
+
   it('이름표가 있으면 코드 대신 그 이름을 보여 준다', () => {
     const column = { key: 'name', label: '단계', labels: { 강릉: '도시' } }
     expect(formatResourceCell(column, row)).toBe('도시')

@@ -3,6 +3,7 @@ import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import { apiClient, skipErrorToast, toApiError } from '@/shared/api'
 
+import { formatCountry } from '../lib/formatCell'
 import { V2_RESOURCES } from '../model/resources'
 
 import type {
@@ -62,11 +63,14 @@ export interface ResourceOption {
 }
 
 /** 기준 목록 한 표를 끝까지 받는다. 장 수는 `MAX_PAGES` 에서 끊는다. */
-async function fetchAll(path: V2ResourceConfig['path']): Promise<ResourceRow[]> {
+async function fetchAll(
+  path: V2ResourceConfig['path'],
+  query: Record<string, string> = {},
+): Promise<ResourceRow[]> {
   const rows: ResourceRow[] = []
   for (let page = 1; page <= MAX_PAGES; page += 1) {
     const { data, error, response } = await apiClient.GET(path, {
-      params: { query: { page: String(page), pageSize: String(MAX_PAGE_SIZE) } },
+      params: { query: { ...query, page: String(page), pageSize: String(MAX_PAGE_SIZE) } },
       headers: skipErrorToast,
     })
     if (!data) throw toApiError(error, response.status)
@@ -74,6 +78,21 @@ async function fetchAll(path: V2ResourceConfig['path']): Promise<ResourceRow[]> 
     if (!data.pagination.hasNext) break
   }
   return rows
+}
+
+/**
+ * 행을 선택지로 바꾼다. 나라처럼 여러 행이 같은 값을 가지면 한 번만 두고,
+ * 빈 값은 "비움" 과 겹치므로 뺀다.
+ */
+function toOptions(rows: ResourceRow[], from: ResourceOptionsSource): ResourceOption[] {
+  const seen = new Map<string, ResourceOption>()
+  for (const row of rows) {
+    const value = String(row[from.value] ?? '')
+    if (!value || seen.has(value)) continue
+    const label = String(row[from.label] ?? value)
+    seen.set(value, { value, label: from.labelFormat === 'country' ? formatCountry(label) : label })
+  }
+  return [...seen.values()]
 }
 
 /**
@@ -87,11 +106,8 @@ export function useV2ResourceOptionsQuery(source: MaybeRefOrGetter<ResourceOptio
     queryFn: async (): Promise<ResourceOption[]> => {
       const from = toValue(source)
       if (!from) return []
-      const rows = await fetchAll(V2_RESOURCES[from.resource].path)
-      return rows.map((row) => ({
-        value: String(row[from.value] ?? ''),
-        label: String(row[from.label] ?? row[from.value] ?? ''),
-      }))
+      const rows = await fetchAll(V2_RESOURCES[from.resource].path, from.query)
+      return toOptions(rows, from)
     },
     staleTime: 30_000,
   })

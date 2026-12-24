@@ -6,8 +6,8 @@ import RouteMonthsCard from './RouteMonthsCard.vue'
 
 <template>
   <div class="space-y-5">
-    <BatchHealthCard />
     <RouteMonthsCard />
     <CheapestCard />
+    <BatchHealthCard />
   </div>
 </template>

@@ -6,6 +6,7 @@ import {
   V2_RESOURCE_ROUTES,
   resourcesOfGroup,
   type V2ResourceGroup,
+  type V2ResourceKey,
 } from '@/entities/v2-resource'
 import BeakerIcon from '@/shared/assets/icons/beaker.svg?component'
 import ChartBarIcon from '@/shared/assets/icons/chart-bar.svg?component'
@@ -47,21 +48,27 @@ interface NavGroup {
 }
 
 /**
- * 표만으로는 안 되는 갈래에 전용 화면을 맨 앞에 끼운다 — 장소는 딸린 것(영업시간·태그·시설)이
+ * 표만으로는 안 되는 갈래에 전용 화면을 끼운다 — 장소는 딸린 것(영업시간·태그·시설)이
  * 많아서, 항공권은 배치가 도는지를 표 하나로는 알 수 없어서다.
+ * `after` 가 있으면 그 표 바로 뒤에, 없으면 맨 앞에 둔다.
  */
-const LEADS: Partial<Record<V2ResourceGroup, NavChild>> = {
+const LEADS: Partial<Record<V2ResourceGroup, NavChild & { after?: V2ResourceKey }>> = {
   장소: { label: '장소', to: AppRoute.V2Places },
-  항공권: { label: '현황', to: AppRoute.V2Flights },
+  // 도시 → 공항 → 배치 노선을 채운 다음에 보는 화면이라 그 뒤에 둔다
+  항공권: { label: '배치 현황', to: AppRoute.V2Flights, after: 'flight-batch-routes' },
 }
 
 function childrenOf(group: V2ResourceGroup): NavChild[] {
-  const rows = resourcesOfGroup(group).map((config) => ({
+  const configs = resourcesOfGroup(group)
+  const rows: NavChild[] = configs.map((config) => ({
     label: config.label,
     to: V2_RESOURCE_ROUTES[config.key].path,
   }))
   const lead = LEADS[group]
-  return lead ? [lead, ...rows] : rows
+  if (!lead) return rows
+  const at = lead.after ? configs.findIndex((config) => config.key === lead.after) + 1 : 0
+  rows.splice(at, 0, { label: lead.label, to: lead.to })
+  return rows
 }
 
 // 메뉴는 여기에 추가한다. 자식이 없으면 그냥 링크로, 자식이 있으면 펼쳐서

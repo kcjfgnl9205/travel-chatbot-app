@@ -76,7 +76,11 @@ export const COURSES: V2ResourceConfig = {
   columns: [
     { key: 'id', label: 'id', align: 'right' },
     { key: 'title', label: '제목' },
-    { key: 'regionId', label: '지역 id', align: 'right' },
+    {
+      key: 'regionId',
+      label: '지역',
+      labelsFrom: { resource: 'regions', value: 'id', label: 'name' },
+    },
     { key: 'days', label: '일수', align: 'right' },
     { key: 'userId', label: '사용자', format: 'code', class: 'max-w-[14rem] truncate' },
     { key: 'userQuery', label: '발화', class: 'max-w-[18rem] truncate' },

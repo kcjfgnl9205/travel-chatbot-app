@@ -43,7 +43,7 @@ export interface MonthPricePage {
   total: number
 }
 
-/** 달별 예상가 한 쪽. 조건은 부르는 쪽이 정한다(노선별 보기 / 그 달 싼 곳). */
+/** 월별 예상가 한 쪽. 조건은 부르는 쪽이 정한다(노선별 보기 / 그 달 싼 곳). */
 export function useMonthPricesQuery(
   query: MaybeRefOrGetter<Record<string, string>>,
   enabled: MaybeRefOrGetter<boolean>,

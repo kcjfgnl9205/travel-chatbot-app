@@ -3,7 +3,8 @@ import { computed, ref, watch } from 'vue'
 
 import {
   V2_RESOURCES,
-  formatResourceCell,
+  ResourceCell,
+  toServerFilters,
   useV2ResourceListQuery,
   type ResourceRow,
   type V2ResourceKey,
@@ -49,13 +50,11 @@ const { page, pageSize, pageSizeOptions, totalPages, setPage, setPageSize } = us
 })
 
 /** 빈 칸은 보내지 않는다 — `?level=` 는 서버에서 "없는 단계" 가 된다. */
-const query = computed(() => {
-  const picked: Record<string, string> = {}
-  for (const [key, value] of Object.entries(filters.value)) {
-    if (value) picked[key] = value
-  }
-  return { ...picked, page: String(page.value), pageSize: String(pageSize.value) }
-})
+const query = computed(() => ({
+  ...toServerFilters(config.value.filters, filters.value),
+  page: String(page.value),
+  pageSize: String(pageSize.value),
+}))
 
 const { data, isPending, error, refetch } = useV2ResourceListQuery(config, query)
 
@@ -139,9 +138,7 @@ const actionClass =
           :caption="`${config.label} 목록`"
         >
           <template v-for="column in config.columns" :key="column.key" #[column.key]="{ row }">
-            <span :class="column.format === 'code' ? 'font-mono text-xs text-slate-600' : ''">
-              {{ formatResourceCell(column, row) }}
-            </span>
+            <ResourceCell :column="column" :row="row" />
           </template>
 
           <template #actions="{ row }">

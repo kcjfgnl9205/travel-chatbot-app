@@ -32,6 +32,7 @@ export {
   type ResourceOption,
 } from './api/useV2ResourceQueries'
 export { formatResourceCell } from './lib/formatCell'
+export { resolveFilterField, setFilterValue, toServerFilters } from './lib/filters'
 export {
   toFormValues,
   toResourceBody,
@@ -39,4 +40,5 @@ export {
   type FormErrors,
   type FormValues,
 } from './lib/form'
+export { default as ResourceCell } from './ui/ResourceCell.vue'
 export { default as ResourceFormField } from './ui/ResourceFormField.vue'

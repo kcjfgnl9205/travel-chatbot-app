@@ -33,7 +33,7 @@ export const REGIONS: V2ResourceConfig = {
     { key: 'id', label: 'id', align: 'right' },
     { key: 'name', label: '이름' },
     { key: 'level', label: '단계', class: 'whitespace-nowrap', labels: REGION_LEVEL_LABELS },
-    { key: 'countryCode', label: '나라', format: 'code' },
+    { key: 'countryCode', label: '나라', format: 'country' },
     { key: 'parentId', label: '상위 id', align: 'right' },
     { key: 'aliases', label: '별칭', format: 'list' },
     { key: 'createdAt', label: '등록', format: 'datetime', class: 'whitespace-nowrap' },

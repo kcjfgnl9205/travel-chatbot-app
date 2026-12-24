@@ -31,6 +31,13 @@ const choices = computed(() => {
   return (props.field.options ?? []).map((value) => ({ value, label: value }))
 })
 
+// 숫자·월은 브라우저 입력기를 쓴다 — 월은 달력에서 고르면 YYYY-MM 이 들어온다
+const INPUT_TYPES: Partial<Record<ResourceField['type'], string>> = {
+  number: 'number',
+  month: 'month',
+}
+const inputType = computed(() => INPUT_TYPES[props.field.type] ?? 'text')
+
 const isSelect = computed(
   () => props.field.type === 'boolean' || Boolean(props.field.optionsFrom || props.field.options),
 )
@@ -87,7 +94,7 @@ const describedBy = computed(() => (props.field.hint ? `${id}-hint` : undefined)
       v-else
       :model-value="modelValue"
       :label="field.required ? `${field.label} *` : field.label"
-      :type="field.type === 'number' ? 'number' : 'text'"
+      :type="inputType"
       size="sm"
       :error="error"
       @update:model-value="emit('update:modelValue', $event)"

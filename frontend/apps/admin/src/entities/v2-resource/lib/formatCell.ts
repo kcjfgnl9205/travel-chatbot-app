@@ -10,6 +10,17 @@ function formatList(value: unknown): string {
   return value.length ? value.join(', ') : EMPTY
 }
 
+const countryNames = new Intl.DisplayNames(['ko'], { type: 'region' })
+
+/** 나라 코드(ISO 3166-1)를 한글 이름으로. 코드 꼴이 아니면 받은 글자를 그대로 둔다. */
+export function formatCountry(value: unknown): string {
+  try {
+    return countryNames.of(String(value).toUpperCase()) ?? String(value)
+  } catch {
+    return String(value)
+  }
+}
+
 /**
  * 칸 서식마다의 변환. `code` 는 글자는 그대로고 글꼴만 다르다(화면이 입힌다).
  */
@@ -19,6 +30,7 @@ const FORMATTERS: Record<NonNullable<ResourceColumn['format']>, (value: unknown)
   code: (value) => String(value),
   bool: (value) => (value ? '예' : '아니오'),
   json: (value) => JSON.stringify(value),
+  country: formatCountry,
 }
 
 /**
