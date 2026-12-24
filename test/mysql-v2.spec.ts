@@ -349,6 +349,32 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
     expect(rows.map((r: any) => r.merchant)).toEqual(['trip', 'skyscanner', 'myrealtrip']);
   });
 
+  it('⑨-2 나라 → 도시 → 공항 선택 — 나라 목록은 도시 표에서 모으고, 나라 미정은 맨 뒤 한 줄이다', async () => {
+    await sql.query("UPDATE v2_flight_cities SET country_code = NULL WHERE code = 'OSA'");
+    const countries = await admin.get('/flight-countries');
+    expect(countries.status).toBe(200);
+    const items: any[] = countries.body.countries;
+    const [cityTotal]: any = await sql.query('SELECT COUNT(*) AS n FROM v2_flight_cities');
+    const [airportTotal]: any = await sql.query(
+      'SELECT COUNT(*) AS n FROM v2_flight_airports a JOIN v2_flight_cities c ON c.code = a.city_code',
+    );
+    expect(items.reduce((n, c) => n + c.cityCount, 0)).toBe(Number(cityTotal[0].n));
+    expect(items.reduce((n, c) => n + c.airportCount, 0)).toBe(Number(airportTotal[0].n));
+    expect(items.at(-1)).toMatchObject({ countryCode: null });
+    expect(new Set(items.map((c) => c.countryCode)).size).toBe(items.length);
+    const [jp]: any = await sql.query("SELECT COUNT(*) AS n FROM v2_flight_cities WHERE country_code = 'JP'");
+    expect(items.find((c) => c.countryCode === 'JP')?.cityCount).toBe(Number(jp[0].n));
+
+    const unset = await admin.get('/flight-cities?countryCode=null&pageSize=100');
+    expect(unset.body.items.map((c: any) => c.code)).toContain('OSA');
+    const japan = await admin.get('/flight-cities?countryCode=JP&pageSize=100');
+    expect(japan.body.items.length).toBe(Number(jp[0].n));
+    expect(japan.body.items.every((c: any) => c.countryCode === 'JP')).toBe(true);
+    const osaka = await admin.get('/flight-airports?cityCode=OSA');
+    expect(osaka.body.items.map((a: any) => a.code)).toContain('KIX');
+    await sql.query("UPDATE v2_flight_cities SET country_code = 'JP' WHERE code = 'OSA'");
+  });
+
   it('⑩ 대화 기록 — 한 세션에 USER·ASSISTANT 가 번갈아, 분석 결과와 추천 장소가 남는다', async () => {
     const sessions = await admin.get('/chat-sessions');
     expect(sessions.body.pagination.total).toBe(1);

@@ -315,7 +315,10 @@ export const FLIGHT_BATCH_ROUTES: ResourceDef = {
   table: 'v2_flight_batch_routes',
   tag: 'v2 관리 · 항공권',
   label: '배치 노선',
-  description: '매일 새벽 가격을 모을 인기 노선. 배치는 아직 없다 (DESIGN.md 14장 6단계) — 목록만 관리한다.',
+  description:
+    '외부 수집 배치가 가격을 모을 노선 (도시 쌍). 여기 켜 둔 노선이 `GET /api/v2/flight-prices/routes` 로 나가고, ' +
+    '배치가 보낸 가격이 `flight-month-prices` 에 쌓여 카드의 예상가가 된다. 해외 출발도 넣을 수 있다 — ' +
+    '출발·도착 둘 다 `flight-cities` 에 있어야 한다. 도시는 `GET /flight-countries` → `GET /flight-cities?countryCode=` 로 고른다.',
   pk: 'id',
   columns: [
     autoId(),

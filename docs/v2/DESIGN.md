@@ -1447,12 +1447,14 @@ SELECT place_id, COUNT(*) AS shown, SUM(click_count > 0) AS clicked
 | `POST places/{id}/tags/generate` | LLM 태그 다시 생성(MANUAL 유지) + 임베딩 |
 | `POST places/{id}/embedding`, `POST places/embeddings/fill` | 임베딩 다시 만들기, 빠진 것 채우기 |
 | `regions/{id}/tags` | 지역 태그 보기·바꾸기 |
+| `GET flight-countries` | 항공 도시가 있는 나라와 도시·공항 수. 나라 → 도시 선택의 첫 칸 (아래) |
 | `POST test-runs` | 발화 테스트. 카카오와 같은 코드로 분석·검색·카드를 만들고 과정을 돌려준다 (아래) |
 | `test-sessions` | 발화 테스트 묶음. 목록·하나·만들기·이름 고치기·삭제 (삭제하면 실행도 지워진다) |
 | `GET test-runs` | 발화 테스트 기록 (`?sessionId=`, `sort=order`) |
 
 - 목록은 `page`, `pageSize`, `sort`, `q`(이름 앞부분)와 칸별 필터를 받는다. 응답은 `{ items, pagination }`이다.
 - 기준 목록(지역·태그·카테고리·시설·항공 도시)을 고치면 같은 서버에는 바로, 다른 서버에는 30초 안에 반영된다.
+- **항공 도시는 나라 → 도시로 고른다.** `GET flight-countries` → `GET flight-cities?countryCode=JP&pageSize=100`(나라 미정은 `countryCode=null`). 나라 이름은 DB에 없다 — 화면이 `Intl.DisplayNames(['ko'], {type: 'region'})` 로 "일본" 을 만든다. 공항(`GET flight-airports?cityCode=TYO`)은 **보여주기만 한다.** 배치 노선과 가격은 도시 코드로 저장하므로 나리타를 고르든 하네다를 고르든 TYO 한 줄이 된다.
 - 서버의 nginx에 `/api/v2/kakao/`(앱이 죽었을 때 안내 말풍선)와 `/api/v2/admin/`(태그 생성용 120초) 위치를 추가했다. 서버에서 설정 파일을 복사하고 reload 해야 적용된다.
 
 ### 관리 화면 발화 테스트

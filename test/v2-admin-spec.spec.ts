@@ -35,7 +35,7 @@ describe('v2 관리 API 명세', () => {
     const paths = new Set(operations().map((o) => o.path));
     for (const p of [
       'regions', 'categories', 'tag-types', 'tags', 'facilities', 'places', 'place-links', 'room-types',
-      'flight-cities', 'flight-airports', 'flight-batch-routes', 'flight-prices', 'flight-searches',
+      'flight-cities', 'flight-airports', 'flight-countries', 'flight-batch-routes', 'flight-prices', 'flight-searches',
       'outbound-links', 'affiliate-links', 'place-fill-logs', 'chat-sessions', 'chat-messages', 'courses', 'course-items', 'test-sessions', 'test-runs',
     ]) {
       expect({ p, has: paths.has(`/api/v2/admin/${p}`) }).toEqual({ p, has: true });

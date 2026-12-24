@@ -33,6 +33,13 @@ export interface PopularDestRow {
   priority: number;
 }
 
+/** 나라별 항공 도시 수. 관리 화면의 나라 → 도시 선택에 쓴다. */
+export interface FlightCountryRow {
+  country_code: string | null;
+  city_count: number;
+  airport_count: number;
+}
+
 /** 목적지별 가장 가까운 달의 예상가. 목록 카드의 값 줄에 쓴다. */
 export interface DestMonthPriceRow {
   dest_city: string;
@@ -138,6 +145,31 @@ export class V2FlightsRepository {
         ORDER BY price_per_adult ASC LIMIT ?`,
       [p.originCity, p.month, staleBefore(p.maxAgeMs, p.now), p.limit],
     );
+  }
+
+  /**
+   * 항공 도시가 있는 나라 목록. 나라 표는 따로 없고 `v2_flight_cities.country_code` 에서 모은다.
+   *
+   * ⚠️ **나라가 비어 있는 도시도 한 줄(null)로 돌려준다.** 빼면 그 도시는 나라 → 도시
+   *    선택으로는 영영 고를 수 없게 된다. 맨 뒤에 둔다.
+   */
+  async countries(): Promise<FlightCountryRow[]> {
+    const rows = await this.db.select<FlightCountryRow>(
+      `SELECT c.country_code,
+              COUNT(*) AS city_count,
+              COALESCE(SUM(a.n), 0) AS airport_count
+         FROM v2_flight_cities c
+         LEFT JOIN (SELECT city_code, COUNT(*) AS n FROM v2_flight_airports GROUP BY city_code) a
+           ON a.city_code = c.code
+        GROUP BY c.country_code
+        ORDER BY c.country_code IS NULL, c.country_code`,
+    );
+    // COUNT·SUM 은 드라이버가 문자열로 줄 수 있다.
+    return rows.map((r) => ({
+      country_code: r.country_code,
+      city_count: Number(r.city_count),
+      airport_count: Number(r.airport_count),
+    }));
   }
 
   /**
