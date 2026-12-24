@@ -37,7 +37,6 @@ const { data, isPending, error, refetch } = useMonthPricesQuery(query, ready)
 
 const columns: DataTableColumn[] = [
   { key: 'departMonth', label: '달', class: 'whitespace-nowrap' },
-  { key: 'nights', label: '박', align: 'right' },
   { key: 'pricePerAdult', label: '1인 최저가', align: 'right' },
   { key: 'provider', label: '출처', class: 'font-mono text-xs text-slate-600' },
   { key: 'fetchedAt', label: '받은 때', class: 'whitespace-nowrap' },
@@ -53,7 +52,7 @@ function ageText(iso: string): string {
 <template>
   <Card
     title="노선별 달 가격"
-    :description="`그 달 왕복 3박 1인 최저가. ${STALE_DAYS}일이 지난 값은 봇이 쓰지 않습니다.`"
+    :description="`그 달 왕복 1인 최저가(박수 무관). ${STALE_DAYS}일이 지난 값은 봇이 쓰지 않습니다.`"
   >
     <div class="space-y-5">
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

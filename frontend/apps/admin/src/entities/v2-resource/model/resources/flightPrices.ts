@@ -13,7 +13,7 @@ export const FLIGHT_MONTH_PRICES: V2ResourceConfig = {
   group: '항공권',
   ops: 'read-delete',
   description:
-    '수집 배치가 모은 그 달 왕복 3박 1인 최저가. 카드에 나가는 값이 이것이다. 노선 × 달마다 한 줄이라 표가 커지지 않는다. 잘못된 가격만 지운다.',
+    '수집 배치가 모은 그 달 왕복 1인 최저가(박수 무관). 카드에 나가는 값이 이것이다. 노선 × 달마다 한 줄이라 표가 커지지 않는다. 잘못된 가격만 지운다.',
   path: '/api/v2/admin/flight-month-prices',
   itemPath: '/api/v2/admin/flight-month-prices/{id}',
   idKey: 'id',
@@ -22,7 +22,6 @@ export const FLIGHT_MONTH_PRICES: V2ResourceConfig = {
     { key: 'id', label: 'id', align: 'right' },
     ...ROUTE_COLUMNS,
     { key: 'departMonth', label: '월', class: 'whitespace-nowrap' },
-    { key: 'nights', label: '박', align: 'right' },
     { key: 'pricePerAdult', label: '1인 가격', align: 'right' },
     { key: 'currency', label: '통화', format: 'code' },
     { key: 'provider', label: '출처', format: 'code' },

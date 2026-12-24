@@ -1217,6 +1217,28 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v2/admin/flight-countries': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 항공권 나라 목록
+     * @description 항공 도시가 있는 나라와 도시·공항 수. 나라 이름은 주지 않는다 — 화면에서 `new Intl.DisplayNames(['ko'], { type: 'region' }).of('JP')` 로 "일본" 을 얻는다.
+     *
+     *     다음 칸: `GET /flight-cities?countryCode=JP&pageSize=100` → `GET /flight-airports?cityCode=TYO`
+     */
+    get: operations['V2FlightCountriesAdminController_list']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v2/admin/regions': {
     parameters: {
       query?: never
@@ -1613,7 +1635,7 @@ export interface paths {
     }
     /**
      * 배치 노선 목록
-     * @description 매일 새벽 가격을 모을 인기 노선. 배치는 아직 없다 (DESIGN.md 14장 6단계) — 목록만 관리한다.
+     * @description 외부 수집 배치가 가격을 모을 노선 (도시 쌍). 여기 켜 둔 노선이 `GET /api/v2/flight-prices/routes` 로 나가고, 배치가 보낸 가격이 `flight-month-prices` 에 쌓여 카드의 예상가가 된다. 해외 출발도 넣을 수 있다 — 출발·도착 둘 다 `flight-cities` 에 있어야 한다. 도시는 `GET /flight-countries` → `GET /flight-cities?countryCode=` 로 고른다.
      */
     get: operations['V2FlightBatchRouteAdminController_list']
     put?: never
@@ -1712,7 +1734,7 @@ export interface paths {
     }
     /**
      * 항공권 월별 예상가 목록
-     * @description 수집 배치가 모은 **그 달** 왕복 3박 1인 최저가. 평소 카드에 나가는 값이다. 노선 × 달마다 한 행이고 같은 칸이면 덮어쓴다. 사람이 넣지 않는다 — 잘못된 가격은 지운다.
+     * @description 수집 배치가 모은 **그 달** 왕복 1인 최저가(박수 무관). 평소 카드에 나가는 값이다. 노선 × 달마다 한 행이고 같은 칸이면 덮어쓴다. 사람이 넣지 않는다 — 잘못된 가격은 지운다.
      */
     get: operations['V2FlightMonthPriceAdminController_list']
     put?: never
@@ -2096,7 +2118,7 @@ export interface paths {
     put?: never
     /**
      * 최저가 적재
-     * @description 노선 × 달마다 한 행이고 같은 칸이면 덮어쓴다. 5xx·타임아웃이면 같은 본문을 그대로 다시 보내도 안전하다.
+     * @description 노선 × 달마다 한 행이고 같은 칸이면 덮어쓴다. 박수는 키가 아니다 — 그 달 왕복 최저가 하나면 된다. 5xx·타임아웃이면 같은 본문을 그대로 다시 보내도 안전하다.
      */
     post: operations['V2FlightIngestController_ingest']
     delete?: never
@@ -3632,6 +3654,26 @@ export interface components {
        */
       createdAt: string
     }
+    V2FlightCountryDto: {
+      /**
+       * @description 나라 (ISO 3166-1 alpha-2). **null 은 나라를 정하지 않은 도시들**이다 — 맨 뒤에 온다
+       * @example JP
+       */
+      countryCode: string | null
+      /**
+       * @description 그 나라의 항공 도시 수
+       * @example 12
+       */
+      cityCount: number
+      /**
+       * @description 그 나라 도시들에 속한 공항 수
+       * @example 18
+       */
+      airportCount: number
+    }
+    V2FlightCountriesDto: {
+      countries: components['schemas']['V2FlightCountryDto'][]
+    }
     V2RegionCreateBody: {
       /**
        * @description 상위 지역 id. 나라면 null
@@ -4410,8 +4452,8 @@ export interface components {
       destCity: string
       /** @description 출발 달 (YYYY-MM) */
       departMonth: string
-      /** @description 박수. 지금은 3 박만 모은다 */
-      nights: number
+      /** @description 그 최저가가 몇 박 일정이었는지 (참고값, 키 아님). 안 보냈으면 비어 있다 */
+      nights: number | null
       /** @description 성인 1인 가격 */
       pricePerAdult: number
       /** @description 통화 */
@@ -7710,6 +7752,46 @@ export interface operations {
       }
       /** @description 없는 세션 */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2FlightCountriesAdminController_list: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FlightCountriesDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
         headers: {
           [name: string]: unknown
         }
