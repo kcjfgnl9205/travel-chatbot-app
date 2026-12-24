@@ -218,7 +218,7 @@ describe('v2 항공 예상가 — 어느 달을 쓰나', () => {
     expect(await svc.plan(parsed({ departYear: 2020, departMonth: 2, departDay: 10 }), ctx)).toEqual({ kind: 'bad-date' });
   });
 
-  it('편도에는 예상가를 붙이지 않는다 — 모으는 건 왕복 3박뿐이다', async () => {
+  it('편도에는 예상가를 붙이지 않는다 — 모으는 건 왕복 최저가뿐이다', async () => {
     const r = repo();
     r.nearestMonthPrice.mockResolvedValue(ROW);
     const plan = await new V2FlightService(r as never).plan(parsed({ oneWay: true }, null), ctx);
@@ -641,10 +641,10 @@ describe('v2 카드', () => {
   });
 
   /**
-   * 날짜가 아니라 **그 달**을 찍는다. 모으는 값이 "그 달 왕복 3박 최저가" 라서
+   * 날짜가 아니라 **그 달**을 찍는다. 모으는 값이 "그 달 왕복 최저가" 라서
    * 어느 날의 가격이 아니다.
    */
-  it('예상가는 "그 달 왕복 3박 기준" 으로 찍는다', () => {
+  it('예상가는 "그 달 왕복 기준" 으로 찍는다 — 박수는 찍지 않는다', () => {
     const card = flightCard(
       {
         kind: 'ok',
@@ -665,7 +665,7 @@ describe('v2 카드', () => {
       null,
     ) as any;
     expect(card.template.outputs[0].textCard.description).toContain(
-      '2027년 2월 왕복 3박 기준 1인 예상 최저가 318,400원',
+      '2027년 2월 왕복 기준 1인 예상 최저가 318,400원',
     );
   });
 
@@ -696,7 +696,7 @@ describe('v2 카드', () => {
     ) as any;
     const text = card.template.outputs[0].textCard.description;
     expect(text).toContain('날짜 미정 왕복 · 성인 1명');
-    expect(text).toContain('2027년 1월 왕복 3박 기준 1인 예상 최저가 298,000원');
+    expect(text).toContain('2027년 1월 왕복 기준 1인 예상 최저가 298,000원');
   });
 
   it('조건이 붙으면 예상가를 숨긴다', () => {

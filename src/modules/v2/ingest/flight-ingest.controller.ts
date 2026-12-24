@@ -65,7 +65,6 @@ export class V2FlightIngestController {
         originAirports: airportsOf(r.origin_city),
         destAirports: airportsOf(r.dest_city),
         departMonth: addMonths(thisMonth, offset),
-        nights: 3,
         priority: r.priority,
       })),
     };
@@ -79,7 +78,7 @@ export class V2FlightIngestController {
   @ApiOperation({
     summary: '최저가 적재',
     description:
-      '노선 × 달마다 한 행이고 같은 칸이면 덮어쓴다. 5xx·타임아웃이면 같은 본문을 그대로 다시 보내도 안전하다.',
+      '노선 × 달마다 한 행이고 같은 칸이면 덮어쓴다. 박수는 키가 아니다 — 그 달 왕복 최저가 하나면 된다. 5xx·타임아웃이면 같은 본문을 그대로 다시 보내도 안전하다.',
   })
   @ApiResponse({ status: 200, description: '받았다. 일부 거절됐을 수 있으니 errors 를 본다' })
   @ApiResponse({ status: 400, description: '본문이 깨졌거나 prices 가 1000건을 넘는다' })

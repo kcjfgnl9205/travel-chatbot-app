@@ -375,14 +375,14 @@ export const FLIGHT_MONTH_PRICES: ResourceDef = {
   tag: 'v2 관리 · 항공권',
   label: '항공권 월별 예상가',
   description:
-    '수집 배치가 모은 **그 달** 왕복 3박 1인 최저가. 평소 카드에 나가는 값이다. 노선 × 달마다 한 행이고 같은 칸이면 덮어쓴다. 사람이 넣지 않는다 — 잘못된 가격은 지운다.',
+    '수집 배치가 모은 **그 달** 왕복 1인 최저가(박수 무관). 평소 카드에 나가는 값이다. 노선 × 달마다 한 행이고 같은 칸이면 덮어쓴다. 사람이 넣지 않는다 — 잘못된 가격은 지운다.',
   pk: 'id',
   columns: [
     autoId(),
     { column: 'origin_city', type: 'string', description: '출발 도시', readOnly: true, filter: true },
     { column: 'dest_city', type: 'string', description: '도착 도시', readOnly: true, filter: true },
     { column: 'depart_month', type: 'string', description: '출발 달 (YYYY-MM)', readOnly: true, filter: true },
-    { column: 'nights', type: 'int', description: '박수. 지금은 3 박만 모은다', readOnly: true },
+    { column: 'nights', type: 'int', description: '그 최저가가 몇 박 일정이었는지 (참고값, 키 아님). 안 보냈으면 비어 있다', nullable: true, readOnly: true },
     { column: 'price_per_adult', type: 'number', description: '성인 1인 가격', readOnly: true },
     { column: 'currency', type: 'string', description: '통화', readOnly: true },
     { column: 'provider', type: 'string', description: '가격 출처', readOnly: true, filter: true },

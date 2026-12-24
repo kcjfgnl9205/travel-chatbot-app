@@ -24,8 +24,8 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const CODE = /^[A-Z]{3}$/;
 /** 사람이 입력한 값이 아니라 기계가 보낸 값이다. 말이 안 되는 금액은 받지 않는다. */
 const MAX_PRICE = 100_000_000;
-/** 받는 박수. 지금은 3 박만 모으므로 그 밖의 값은 거절한다. */
-const NIGHTS = 3;
+/** 박수는 참고로만 받는다. 왕복 일정으로 말이 되는 범위만 받는다 (0 은 당일치기). */
+const MAX_NIGHTS = 60;
 /** 이보다 먼 달은 받지 않는다. 노선당 12 개월이라 그 너머는 보낼 일이 없다. */
 const MAX_MONTHS_AHEAD = 24;
 
@@ -37,6 +37,9 @@ const MAX_MONTHS_AHEAD = 24;
  *
  * ⚠️ **도시·공항은 우리 표에 있는 것만 받는다.** 없는 코드를 그냥 넣으면 외래키에서
  *    터지는데, 그러면 어느 건이 문제인지 보내는 쪽에 알려줄 수가 없다.
+ *
+ * ⚠️ **같은 노선·같은 달이 여러 건이면 가장 싼 것 하나만 남긴다.** 박수가 키에 없으므로
+ *    3박·5박을 따로 보내도 한 칸이다. 그대로 넣으면 마지막 건이 덮어써 최저가가 아니게 된다.
  */
 export function checkPrices(raw: unknown, meta: Meta, thisMonth: string): Checked {
   const prices: IncomingMonthPrice[] = [];
@@ -46,11 +49,16 @@ export function checkPrices(raw: unknown, meta: Meta, thisMonth: string): Checke
   const cities = new Set(meta.flightCities.map((c) => c.code));
   const maxMonth = addMonths(thisMonth, MAX_MONTHS_AHEAD);
 
+  const slots = new Map<string, IncomingMonthPrice>();
   raw.forEach((item, index) => {
     const reason = reasonOf(item, cities, thisMonth, maxMonth);
-    if (reason) errors.push({ index, reason });
-    else prices.push(normalize(item as Record<string, unknown>));
+    if (reason) return void errors.push({ index, reason });
+    const p = normalize(item as Record<string, unknown>);
+    const key = `${p.originCity}-${p.destCity}-${p.departMonth}-${p.currency}`;
+    const prev = slots.get(key);
+    if (!prev || p.pricePerAdult < prev.pricePerAdult) slots.set(key, p);
   });
+  prices.push(...slots.values());
   return { prices, errors };
 }
 
@@ -73,9 +81,11 @@ function reasonOf(item: unknown, cities: Set<string>, thisMonth: string, maxMont
   if (month < thisMonth) return `bad-departMonth: ${month} 은 지난 달이다`;
   if (month > maxMonth) return `bad-departMonth: ${maxMonth} 보다 먼 달은 받지 않는다`;
 
-  // 박수는 안 보내도 된다. 지금은 3 박만 모으므로 없으면 3 으로 본다.
-  const nights = r.nights ?? NIGHTS;
-  if (nights !== NIGHTS) return `bad-nights: 지금은 ${NIGHTS} 박만 모은다`;
+  // 박수는 안 보내도 된다. 보내면 그 최저가가 몇 박 일정이었는지 참고로 적는다.
+  const nights = r.nights;
+  if (nights != null && (!Number.isInteger(nights) || (nights as number) < 0 || (nights as number) > MAX_NIGHTS)) {
+    return `bad-nights: 0~${MAX_NIGHTS} 사이 정수가 아니다`;
+  }
 
   const price = r.pricePerAdult;
   if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) return 'bad-price: 0 이하이거나 숫자가 아니다';
@@ -90,7 +100,7 @@ function normalize(r: Record<string, unknown>): IncomingMonthPrice {
     originCity: up('originCity'),
     destCity: up('destCity'),
     departMonth: r.departMonth as string,
-    nights: NIGHTS,
+    nights: (r.nights as number | null | undefined) ?? null,
     pricePerAdult: Math.round((r.pricePerAdult as number) * 100) / 100,
     currency: 'KRW',
   };

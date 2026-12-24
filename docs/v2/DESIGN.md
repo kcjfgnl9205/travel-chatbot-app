@@ -28,6 +28,7 @@ v1 테이블과 같은 DB에 두면서 바꾼 것이다. 왜 그렇게 정했는
 | 되묻기 | 출발지는 서울로 넘겨짚고, 도착지는 목록으로 받는다. 날짜도 묻지 않는다 — 되묻는 것은 둘 다 없을 때와 지역뿐이다 | 18 |
 | 발화와 응답 | 항공권·관광지·호텔이 어떤 말에 무엇으로 답하는지, 표가 비면 무엇이 달라지는지를 한곳에 모았다 | 18 |
 | 지역 기본 데이터 | 한국 전체(시·도 → 시·군 → 여행 동네)와 항공 도시가 있는 나라를 `0018` 이 깐다. 항공 도시를 지역에 잇는다 | 4 |
+| 예상가 박수 | 3박 고정을 없앴다. 박수와 상관없이 **그 달 왕복 최저가 하나**다. `0019` 가 칸에서 `nights` 를 빼고 참고값으로 남긴다 | 12 |
 
 ## 1. 개요
 
@@ -965,12 +966,12 @@ CREATE TABLE IF NOT EXISTS v2_flight_month_prices (
   origin_city     CHAR(3) NOT NULL,
   dest_city       CHAR(3) NOT NULL,
   depart_month    CHAR(7) NOT NULL,
-  nights          TINYINT NOT NULL DEFAULT 3,
+  nights          TINYINT NULL,          -- 그 최저가가 몇 박이었는지. 참고값, 키 아님 (0019)
   price_per_adult DECIMAL(12,2) NOT NULL,
   currency        CHAR(3) NOT NULL DEFAULT 'KRW',
   provider        VARCHAR(30) NOT NULL,
   fetched_at      DATETIME(3) NOT NULL,
-  UNIQUE KEY uk_slot (origin_city, dest_city, depart_month, nights, currency),
+  UNIQUE KEY uk_month (origin_city, dest_city, depart_month, currency),
   KEY idx_cheapest (origin_city, depart_month, price_per_adult),
   KEY idx_fetched (fetched_at),
   FOREIGN KEY (origin_city) REFERENCES v2_flight_cities(code),
@@ -1045,6 +1046,7 @@ INSERT INTO v2_flight_month_prices
   (origin_city, dest_city, depart_month, nights, price_per_adult, currency, provider, fetched_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?) AS new
 ON DUPLICATE KEY UPDATE
+  nights = new.nights,
   price_per_adult = new.price_per_adult,
   provider = new.provider,
   fetched_at = new.fetched_at;
@@ -1055,9 +1057,9 @@ ON DUPLICATE KEY UPDATE
 
 ### 가격 조회
 
-**그 달의 참고가지 그 날짜의 가격이 아니다.** 수집 배치가 모으는 값은 "그 달 왕복 3박
-최저가" 다(`FLIGHT-PRICE-INGEST.md`). 그래서 날짜도 공항도 보지 않고 **도시 쌍과 달로만**
-찾는다. 카드도 날짜가 아니라 달을 찍는다(`2027년 1월 왕복 3박 기준 1인 예상 최저가 318,400원`).
+**그 달의 참고가지 그 날짜의 가격이 아니다.** 수집 배치가 모으는 값은 "그 달 왕복
+최저가"(박수 무관) 다(`FLIGHT-PRICE-INGEST.md`). 그래서 날짜도 공항도 보지 않고 **도시 쌍과 달로만**
+찾는다. 카드도 날짜가 아니라 달을 찍는다(`2027년 1월 왕복 기준 1인 예상 최저가 318,400원`).
 
 날짜를 말했으면 그 달만 본다. 1월을 물었는데 2월 값을 보여주면 숫자는 맞지만 그 사람이
 살 수 없는 값이다. 없으면 예상가 없이 링크만 나간다.
@@ -1084,7 +1086,7 @@ SELECT id, depart_month, price_per_adult, currency, fetched_at
 11일 전 값이다. 45일이면 세 바퀴를 거른 것이라, 그쯤이면 값이 묵은 게 아니라 배치가 멈춘
 것으로 본다.
 
-편도에는 예상가를 붙이지 않는다. 모으는 건 왕복 3박뿐이라 그 값을 편도에 보여주면 두 배 가까이 틀린다.
+편도에는 예상가를 붙이지 않는다. 모으는 건 왕복 최저가뿐이라 그 값을 편도에 보여주면 두 배 가까이 틀린다.
 
 ### 달끼리 견주기
 
@@ -1158,7 +1160,7 @@ SELECT json_unquote(json_extract(parsed_query, '$.flight.origin'))      AS origi
 ```
 인천 → 오사카
 1/12(화) ~ 1/15(금) 왕복 · 성인 3명
-2027년 1월 왕복 3박 기준 1인 예상 최저가 318,400원
+2027년 1월 왕복 기준 1인 예상 최저가 318,400원
 제휴링크가 포함되어 있으며, 수수료가 제공됩니다.
 [트립닷컴에서 보기] [스카이스캐너에서 보기] [마이리얼트립에서 보기]
 ```
@@ -1179,12 +1181,12 @@ SELECT json_unquote(json_extract(parsed_query, '$.flight.origin'))      AS origi
 
 | 언제 | 문구 |
 |---|---|
-| 그 달 값이 있다 | `2027년 1월 왕복 3박 기준 1인 예상 최저가 318,400원` |
+| 그 달 값이 있다 | `2027년 1월 왕복 기준 1인 예상 최저가 318,400원` |
 | 조건이 붙었다 | `직항만 조건은 판매처에서 직접 골라 주세요. 예상가는 표시하지 않았어요.` |
 | 값이 없다 | `가격은 판매처에서 확인해 주세요.` |
 
 - "직항만", "비즈니스석", "아침 출발" 같은 조건이 있으면 예상가가 맞지 않으므로 가격을 숨기고 링크만 보여준다.
-- 편도면 가격을 숨긴다. 모으는 건 왕복 3박뿐이라 그 값을 편도에 보여주면 두 배 가까이 틀린다.
+- 편도면 가격을 숨긴다. 모으는 건 왕복 최저가뿐이라 그 값을 편도에 보여주면 두 배 가까이 틀린다.
 - 어린이나 유아가 있으면 1인 성인 가격만 표시하고 합계는 내지 않는다.
 - 애드픽으로 바꾼 판매처(트립닷컴·마이리얼트립)가 하나라도 있으면 제휴 고지를 붙인다.
 - 버튼은 **세 개까지**다 (`MAX_TEXT_CARD_BUTTONS`). 판매처가 마침 셋(`LINK_MERCHANTS`)이라 평소에는 잘리지 않는다.
@@ -1206,7 +1208,7 @@ X-Ingest-Token: <FLIGHT_INGEST_TOKEN>
 
 ⚠️ **토큰을 `DEBUG_TOKEN`과 나눴다.** 이 값은 외부 업체에 건넨다. `DEBUG_TOKEN`을 주면 `/api/v2/admin/*`이 통째로 열려 장소를 지우고 사용자 기록을 읽는 길까지 따라간다. 비어 있으면 두 경로는 404다.
 
-받는 쪽 규칙: 노선마다 한 번에 한 달(왕복 3박), **어느 달을 모을지는 서버가 정해 `GET routes` 로 알려준다.** 보내는 쪽이 순서를 들고 있으면 배치가 하루 걸렀을 때 그 자리에 멈추고, 서버를 옮기거나 DB 를 비우면 어긋난다. 한 건이 틀려도 나머지는 저장하고, 거절된 건은 자리와 이유를 돌려준다.
+받는 쪽 규칙: 노선마다 한 번에 한 달(왕복, 박수 무관), **어느 달을 모을지는 서버가 정해 `GET routes` 로 알려준다.** 보내는 쪽이 순서를 들고 있으면 배치가 하루 걸렀을 때 그 자리에 멈추고, 서버를 옮기거나 DB 를 비우면 어긋난다. 한 건이 틀려도 나머지는 저장하고, 거절된 건은 자리와 이유를 돌려준다.
 
 훑을 노선은 `v2_flight_batch_routes` 에 있다. `0014_v2_flight_batch_routes.sql` 이 많이 묻는 48개를 손으로 골라 깔았고, `0016_v2_flight_routes_nationwide.sql` 이 한국 전국 공항의 정기 노선으로 넓혀 **225개**가 됐다. 공항쌍이 아니라 도시 쌍이라 인천 → 나리타와 김포 → 하네다가 SEL → TYO 한 줄로 합쳐진다(공항쌍 236 → 도시쌍 225). 한국 출발 한 방향만 넣는다. 왕복을 모으므로 돌아오는 쪽은 같은 노선이고, 국내선만 "제주에서 서울"처럼 거꾸로 묻는 사람이 있어 양쪽을 넣었다.
 
@@ -1662,7 +1664,7 @@ SELECT place_id, COUNT(*) AS shown, SUM(click_count > 0) AS clicked
 
 | 발화 | 왜 숨기나 | 나가는 줄 |
 |---|---|---|
-| `인천에서 오사카 1월 12일 편도` | 모으는 건 왕복 3박뿐이다. 편도에 쓰면 두 배 가까이 틀린다 | `가격은 판매처에서 확인해 주세요.` |
+| `인천에서 오사카 1월 12일 편도` | 모으는 건 왕복 최저가뿐이다. 편도에 쓰면 두 배 가까이 틀린다 | `가격은 판매처에서 확인해 주세요.` |
 | `직항만 인천에서 방콕 2월 10일 3박` | 최저가는 보통 경유편이다 | `직항만 조건은 판매처에서 직접 골라 주세요. 예상가는 표시하지 않았어요.` |
 | `비즈니스석으로 인천 파리 3박` | 이코노미 기준으로 모은다 | 위와 같은 꼴 (`비즈니스석 조건은 …`) |
 

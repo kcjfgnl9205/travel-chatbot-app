@@ -118,7 +118,7 @@ export class V2FlightService {
     if (saidDate && (!departDate || departDate < ctx.today)) return { kind: 'bad-date' };
     const returnDate = departDate && !f.oneWay ? addDays(departDate, parsed.nights ?? 0) : null;
 
-    // ⚠️ **편도에는 예상가를 붙이지 않는다.** 모으는 건 왕복 3박뿐이라, 그 값을 편도에
+    // ⚠️ **편도에는 예상가를 붙이지 않는다.** 모으는 건 왕복 최저가뿐이라, 그 값을 편도에
     //    보여주면 두 배 가까이 틀린 숫자를 주게 된다.
     const priceHidden = [...f.extraConditions];
     const priceRow = f.oneWay

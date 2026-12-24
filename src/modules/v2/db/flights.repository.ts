@@ -53,7 +53,8 @@ export interface IncomingMonthPrice {
   originCity: string;
   destCity: string;
   departMonth: string;
-  nights: number;
+  /** 그 최저가가 몇 박 일정이었는지. 참고값이고 키가 아니다. 안 보냈으면 null. */
+  nights: number | null;
   pricePerAdult: number;
   currency: string;
 }
@@ -61,7 +62,7 @@ export interface IncomingMonthPrice {
 /**
  * 항공권 예상가와 검색 기록 (DESIGN.md 12장).
  *
- * 예상가는 **달 단위**다 — 수집이 "그 달 왕복 3박 최저가" 를 모으기 때문이다.
+ * 예상가는 **달 단위**다 — 수집이 "그 달 왕복 최저가" 를 박수와 상관없이 모으기 때문이다.
  *
  * ⚠️ 날짜별 표(`v2_flight_prices`)는 **남아 있지만 읽고 쓰는 코드가 없다.** 날짜까지
  *    정확히 보여줘야 하는 노선이 생기면 그때 쓴다. 표를 지우지 않은 것은 일부러다.
@@ -239,6 +240,7 @@ export class V2FlightsRepository {
          (origin_city, dest_city, depart_month, nights, price_per_adult, currency, provider, fetched_at)
        VALUES ? AS new
        ON DUPLICATE KEY UPDATE
+         nights = new.nights,
          price_per_adult = new.price_per_adult,
          provider = new.provider,
          fetched_at = new.fetched_at`,

@@ -50,11 +50,33 @@ describe('v2 항공 수집 — 받은 값 검사', () => {
     });
   });
 
-  /** 박수는 안 보내도 된다 — 지금은 3 박만 모으므로 없으면 3 으로 본다. */
-  it('박수를 빼고 보내면 3박으로 본다', () => {
-    const { prices, errors } = check([price({ nights: undefined })]);
+  /** 박수는 키가 아니다 — 안 보내면 비우고, 보내면 참고로 적는다. 3박 말고도 받는다. */
+  it('박수는 안 보내도 되고 몇 박이든 받는다', () => {
+    const { prices, errors } = check([
+      price({ nights: undefined }),
+      price({ departMonth: '2027-03', nights: 0 }),
+      price({ departMonth: '2027-04', nights: 5 }),
+    ]);
     expect(errors).toEqual([]);
-    expect(prices[0].nights).toBe(3);
+    expect(prices.map((p) => p.nights)).toEqual([null, 0, 5]);
+  });
+
+  /**
+   * ⚠️ 같은 노선·같은 달은 한 칸이다. 3박·5박을 한 번에 보내면 싼 쪽 하나만 남겨야 한다 —
+   *    그대로 넣으면 마지막 건이 덮어써 최저가가 아니게 된다.
+   */
+  it('같은 노선·같은 달이 여러 건이면 가장 싼 것 하나만 남긴다', () => {
+    const { prices, errors } = check([
+      price({ nights: 3, pricePerAdult: 318400 }),
+      price({ nights: 5, pricePerAdult: 289000 }),
+      price({ nights: 2, pricePerAdult: 301000 }),
+      price({ departMonth: '2027-03', nights: 3, pricePerAdult: 350000 }),
+    ]);
+    expect(errors).toEqual([]);
+    expect(prices).toEqual([
+      expect.objectContaining({ departMonth: '2027-02', nights: 5, pricePerAdult: 289000 }),
+      expect.objectContaining({ departMonth: '2027-03', nights: 3, pricePerAdult: 350000 }),
+    ]);
   });
 
   /**
@@ -78,7 +100,9 @@ describe('v2 항공 수집 — 받은 값 검사', () => {
       [{ departMonth: '2027-2' }, 'bad-departMonth'],
       [{ departMonth: '2027-13' }, 'bad-departMonth'],
       [{ departMonth: '2027/02' }, 'bad-departMonth'],
-      [{ nights: 5 }, 'bad-nights'],
+      [{ nights: 2.5 }, 'bad-nights'],
+      [{ nights: -1 }, 'bad-nights'],
+      [{ nights: '3' }, 'bad-nights'],
       [{ pricePerAdult: '318400' }, 'bad-price'],
     ];
     for (const [over, want] of cases) {
