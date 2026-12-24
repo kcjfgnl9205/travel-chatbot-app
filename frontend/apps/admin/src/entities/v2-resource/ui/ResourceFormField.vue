@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 
 import { Input, Textarea } from '@/shared/ui'
 
@@ -16,8 +16,18 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), { error: '' })
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
-// 다른 표에서 고르는 칸만 그 표를 부른다. 고정 선택지(`options`)면 부르지 않는다.
-const { data: loaded } = useV2ResourceOptionsQuery(() => props.field.optionsFrom ?? null)
+/**
+ * 다른 표에서 고르는 칸만 그 표를 부른다. 고정 선택지(`options`)면 부르지 않는다.
+ *
+ * ⚠️ **칸을 쓰려 할 때(마우스를 올리거나 포커스) 처음 받는다.** 지역처럼 500 개가 넘는 표는
+ *    여러 장이라, 화면에 들어오자마자 받으면 열어 보지도 않을 칸 때문에 요청이 줄줄이 나간다.
+ *    이미 값이 있으면 이름을 보여야 하므로 바로 받는다.
+ */
+const wanted = ref(false)
+const active = computed(() => wanted.value || props.modelValue !== '')
+const { data: loaded } = useV2ResourceOptionsQuery(() =>
+  active.value ? (props.field.optionsFrom ?? null) : null,
+)
 
 /** 참/거짓은 고정 선택지다 — 서버 필터도 'true'·'false' 글자를 받는다. */
 const BOOLEAN_CHOICES = [
@@ -62,6 +72,8 @@ const describedBy = computed(() => (props.field.hint ? `${id}-hint` : undefined)
         :aria-invalid="error ? 'true' : undefined"
         :aria-describedby="describedBy"
         class="block h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-900 transition focus:ring-2 focus:ring-emerald-500/40 focus:outline-none"
+        @pointerenter="wanted = true"
+        @focus="wanted = true"
         @change="emit('update:modelValue', ($event.target as HTMLSelectElement).value)"
       >
         <option value="">{{ field.required ? '고르세요' : '비움' }}</option>
