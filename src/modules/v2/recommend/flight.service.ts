@@ -3,10 +3,26 @@ import { Injectable } from '@nestjs/common';
 import { LINK_MERCHANTS } from '../../flight/link-offers';
 import { datedSearchUrl } from '../../flight/search-url';
 import { ParsedQuery } from '../ai/query.types';
-import { V2FlightsRepository } from '../db/flights.repository';
-import { addDays, resolveDate } from './dates';
-import { AirportRow, FlightCityRow, Meta, RegionRow, norm, resolveRegion } from './meta.service';
+import { DestMonthPriceRow, V2FlightsRepository } from '../db/flights.repository';
+import { addDays, monthOf, resolveDate } from './dates';
+import { AirportRow, FlightCityRow, Meta, RegionRow, nearest, norm, resolveRegion } from './meta.service';
 import { LinkSpec } from './link-spec';
+
+/**
+ * 받은 지 이만큼 지난 월별 가격은 쓰지 않는다.
+ *
+ * 수집이 12 일에 한 바퀴라 멀쩡히 돌아도 가장 묵은 달은 11 일 전 값이다. 45 일이면 세
+ * 바퀴를 거른 것이라, 그쯤이면 값이 묵은 게 아니라 배치가 멈춘 것으로 본다.
+ */
+export const MONTH_PRICE_MAX_AGE_MS = 45 * 24 * 3600 * 1000;
+
+/**
+ * 도착지를 안 말했을 때 목록에 올릴 목적지 수.
+ *
+ * 카카오 listCard 가 다섯 줄이라(`MAX_LIST_ITEMS`) 두 장이면 열 줄이고, 말풍선은 세 개까지라
+ * (`MAX_OUTPUTS`) 카드 두 장에 멘션 한 장이 딱 맞는다. 늘리면 멘션 버튼이 조용히 잘린다.
+ */
+export const BROWSE_DESTS = 10;
 
 export const MERCHANT_LABEL: Record<string, string> = {
   trip: '트립닷컴',
@@ -23,25 +39,52 @@ export interface FlightEnd {
   label: string;
 }
 
+/** 둘러보기 목록의 한 줄. 눌리면 그 도시로 다시 물어 온다. */
+export interface BrowseDest {
+  city: FlightCityRow;
+  label: string;
+  /** 가장 가까운 달의 예상가. 없으면 이름만 보여준다. */
+  price: { perAdult: number; currency: string; month: string } | null;
+}
+
 export type FlightPlan =
   | { kind: 'unknown-place'; which: 'origin' | 'destination'; name: string }
   | { kind: 'bad-date' }
+  /** 도착지를 안 말했다. 어디로 갈 수 있는지 보여주고 고르게 한다 (18장 둘러보기). */
+  | { kind: 'browse'; origin: FlightEnd; dests: BrowseDest[] }
   | {
       kind: 'ok';
       /** `v2_flight_searches` 행. 기록하지 않았으면(관리 화면 발화 테스트) null. */
       searchId: number | null;
       origin: FlightEnd;
       dest: FlightEnd;
-      departDate: string;
+      /** 사용자가 날짜를 말했을 때만. 안 말했으면 null 이고 카드도 날짜를 찍지 않는다. */
+      departDate: string | null;
       returnDate: string | null;
+      /**
+       * ⚠️ `returnDate` 가 없다고 편도가 아니다. 날짜를 말하지 않은 왕복도 `returnDate` 가
+       *    null 이다. 둘을 가르려면 이 칸을 봐야 한다.
+       */
+      oneWay: boolean;
       adults: number;
       children: number;
       infants: number;
-      price: { perAdult: number; currency: string; fetchedAt: string } | null;
+      /** `month` 는 이 값이 **어느 달의** 최저가인지다. 카드가 그 달을 찍는다. */
+      price: { perAdult: number; currency: string; month: string } | null;
       /** 예상가를 숨긴 이유. 조건이 붙었으면 예상가가 맞지 않는다 (12장 화면 표시). */
       priceHidden: string[];
       links: LinkSpec[];
     };
+
+export interface FlightContext {
+  meta: Meta;
+  today: string;
+  userId: string | null;
+  utterance: string;
+  now?: Date;
+  /** false 면 `v2_flight_searches` 에 남기지 않는다 (관리 화면 발화 테스트). 기본 true. */
+  record?: boolean;
+}
 
 /**
  * 항공권 (12장). 예상가와 검색 링크만 준다 — 가격은 DB 에 있는 값만 쓰고, LLM·웹 검색으로
@@ -51,43 +94,43 @@ export type FlightPlan =
 export class V2FlightService {
   constructor(private readonly repo: V2FlightsRepository) {}
 
-  async plan(
-    parsed: ParsedQuery,
-    ctx: {
-      meta: Meta;
-      today: string;
-      userId: string | null;
-      utterance: string;
-      now?: Date;
-      /** false 면 `v2_flight_searches` 에 남기지 않는다 (관리 화면 발화 테스트). 기본 true. */
-      record?: boolean;
-    },
-  ): Promise<FlightPlan> {
+  async plan(parsed: ParsedQuery, ctx: FlightContext): Promise<FlightPlan> {
     const f = parsed.flight!;
-    const origin = resolveEnd(f.origin!, ctx.meta);
-    if (!origin) return { kind: 'unknown-place', which: 'origin', name: f.origin! };
-    const dest = resolveEnd(f.destination!, ctx.meta);
-    if (!dest) return { kind: 'unknown-place', which: 'destination', name: f.destination! };
+    // ⚠️ **출발지를 안 말하면 서울에서 떠나는 것으로 본다.** 여기서 공항까지 정하지 않는
+    //    것은 일부러다 — 국내선이면 아래 `domesticAirports` 가 김포로 바꾸고, 해외면
+    //    서울의 대표 공항(인천)이 그대로 간다. 공항을 여기서 박으면 그 갈림이 사라진다.
+    const from = f.origin ? resolveEnd(f.origin, ctx.meta) : seoul(ctx.meta);
+    if (!from) return { kind: 'unknown-place', which: 'origin', name: f.origin ?? '서울' };
+    // 도착지를 안 말했으면 되묻는 대신 갈 수 있는 곳을 보여준다. 되물으면 사람이 목적지를
+    // 떠올려야 하지만, 목록을 주면 누르기만 하면 된다.
+    if (!f.destination) return this.browse(from, ctx);
+    const to = resolveEnd(f.destination, ctx.meta);
+    if (!to) return { kind: 'unknown-place', which: 'destination', name: f.destination };
+    const [origin, dest] = domesticAirports(from, to, ctx.meta);
 
+    // 날짜를 **말했는지**와 그 날짜가 **쓸 만한지**는 다른 문제다. 안 말한 것은 되물을 일이
+    // 아니다 — 가장 가까운 달로 답한다. 말했는데 지났거나 없는 날짜면 그때 되묻는다.
+    const saidDate = f.departMonth != null && f.departDay != null;
     const departDate = resolveDate(
       { year: f.departYear, month: f.departMonth, day: f.departDay },
       ctx.today,
     );
-    if (!departDate || departDate < ctx.today) return { kind: 'bad-date' };
-    const returnDate = f.oneWay ? null : addDays(departDate, parsed.nights ?? 0);
+    if (saidDate && (!departDate || departDate < ctx.today)) return { kind: 'bad-date' };
+    const returnDate = departDate && !f.oneWay ? addDays(departDate, parsed.nights ?? 0) : null;
 
+    // ⚠️ **편도에는 예상가를 붙이지 않는다.** 모으는 건 왕복 3박뿐이라, 그 값을 편도에
+    //    보여주면 두 배 가까이 틀린 숫자를 주게 된다.
     const priceHidden = [...f.extraConditions];
-    const priceRow = await this.repo.validPrice({
-      originCity: origin.city.code,
-      destCity: dest.city.code,
-      departDate,
-      returnDate,
-      originAirport: origin.airport?.code ?? null,
-      destAirport: dest.airport?.code ?? null,
-    });
+    const priceRow = f.oneWay
+      ? undefined
+      : await this.monthPrice(origin.city.code, dest.city.code, departDate, ctx.today, ctx.now);
     const price =
       priceRow && !priceHidden.length
-        ? { perAdult: Number(priceRow.price_per_adult), currency: priceRow.currency, fetchedAt: priceRow.fetched_at }
+        ? {
+            perAdult: Number(priceRow.price_per_adult),
+            currency: priceRow.currency,
+            month: priceRow.depart_month,
+          }
         : null;
 
     const searchId = ctx.record === false ? null : await this.repo.insertSearch({
@@ -102,7 +145,8 @@ export class V2FlightService {
       adults: f.adults,
       children: f.children,
       infants: f.infants,
-      priceId: price ? Number(priceRow!.id) : null,
+      priceId: null,
+      monthPriceId: price ? Number(priceRow!.id) : null,
       shownPrice: price?.perAdult ?? null,
       shownCurrency: price?.currency ?? null,
     });
@@ -140,6 +184,7 @@ export class V2FlightService {
       dest,
       departDate,
       returnDate,
+      oneWay: f.oneWay,
       adults: f.adults,
       children: f.children,
       infants: f.infants,
@@ -148,30 +193,140 @@ export class V2FlightService {
       links,
     };
   }
+
+  /**
+   * 어느 달 값을 쓸지 고른다.
+   *
+   * 날짜를 말했으면 **그 달만** 본다. 1 월을 물었는데 2 월 가격을 보여주면 숫자는 맞지만
+   * 그 사람이 살 수 없는 값이다. 없으면 예상가 없이 링크만 나간다.
+   *
+   * 안 말했으면 이번 달부터 세어 **처음 있는 달**을 쓴다. 이번 달은 남은 날이 적어 비어
+   * 있기도 하고, 12 일에 한 바퀴 도는 수집이라 아직 안 받은 달도 있다.
+   */
+  private monthPrice(
+    originCity: string,
+    destCity: string,
+    departDate: string | null,
+    today: string,
+    now?: Date,
+  ) {
+    const common = { originCity, destCity, maxAgeMs: MONTH_PRICE_MAX_AGE_MS, now };
+    return departDate
+      ? this.repo.monthPrice({ ...common, month: monthOf(departDate) })
+      : this.repo.nearestMonthPrice({ ...common, fromMonth: monthOf(today) });
+  }
+
+  /**
+   * 도착지를 안 말했을 때 보여줄 목록 (18장 둘러보기).
+   *
+   * 목적지는 수집이 도는 노선에서만 고른다 — 그래야 눌렀을 때 예상가가 나온다. 가격은
+   * 도시마다 따로 묻지 않고 한 번에 받아 **도시별 첫 줄**만 집는다 (가장 가까운 달).
+   *
+   * ⚠️ **가격이 없는 도시도 목록에 남긴다.** 수집이 아직 안 돈 노선을 목록에서 빼면,
+   *    사람 눈에는 그 도시행 항공권이 아예 없는 것처럼 보인다. 값 없이 이름만 보여주고
+   *    누르면 링크는 정상으로 나가는 쪽이 맞다.
+   */
+  private async browse(origin: FlightEnd, ctx: FlightContext): Promise<FlightPlan> {
+    const rows = await this.repo.popularDests({
+      originCity: origin.city.code,
+      limit: BROWSE_DESTS,
+    });
+    const codes = rows.map((r) => r.dest_city);
+    const prices = await this.repo.destMonthPrices({
+      originCity: origin.city.code,
+      destCities: codes,
+      fromMonth: monthOf(ctx.today),
+      maxAgeMs: MONTH_PRICE_MAX_AGE_MS,
+      now: ctx.now,
+    });
+    const nearest = new Map<string, DestMonthPriceRow>();
+    for (const row of prices) if (!nearest.has(row.dest_city)) nearest.set(row.dest_city, row);
+
+    const dests = codes.flatMap<BrowseDest>((code) => {
+      const city = ctx.meta.flightCities.find((c) => c.code === code);
+      if (!city) return [];
+      const row = nearest.get(code);
+      return [
+        {
+          city,
+          label: city.name,
+          price: row
+            ? {
+                perAdult: Number(row.price_per_adult),
+                currency: row.currency,
+                month: row.depart_month,
+              }
+            : null,
+        },
+      ];
+    });
+    return { kind: 'browse', origin, dests };
+  }
+}
+
+/**
+ * 출발지를 안 말했을 때 쓰는 서울.
+ *
+ * 공항은 대표 공항(인천)으로 두되, `airport` 는 비워 둔다. 그 칸은 "사용자가 공항을 콕
+ * 집어 말했다" 는 뜻이라(12장 컬럼 규칙), 말하지 않은 것을 말한 것으로 적으면 안 된다.
+ * 국내선이면 `domesticAirports` 가 이 비어 있음을 보고 김포로 바꾼다.
+ */
+function seoul(meta: Meta): FlightEnd | null {
+  const city = meta.flightCities.find((c) => c.code === SEOUL);
+  if (!city) return null;
+  return { city, airport: null, searchAirport: defaultAirport(city, meta), label: city.name };
 }
 
 /**
  * 이름 → 출발·도착 도시. 공항 이름("인천", "간사이")을 먼저 보고, 다음이 도시 이름,
- * 마지막이 v2 지역(강릉 → 지역에 연결된 항공 도시, 없으면 상위 지역의 것).
+ * 다음이 v2 지역(강릉 → 지역에 연결된 항공 도시, 없으면 상위 지역의 것),
+ * **마지막이 오타 교정**이다.
+ *
+ * ⚠️ 오타 교정을 맨 뒤에 둔다. 앞의 세 단계는 전부 "맞다고 등록된 이름" 이고
+ *    교정은 짐작이다. 짐작이 등록된 이름을 이기면 안 된다.
+ * ⚠️ **교정 후보에서 코드(IATA 3자)는 뺀다.** SEL·SEA, PUS·BUS 처럼 한 글자 차이가
+ *    수두룩해서, 코드를 넣으면 거의 아무 말이나 어딘가에 걸린다.
  */
 export function resolveEnd(name: string, meta: Meta): FlightEnd | null {
   const wanted = norm(name);
   const names = (row: { code: string; name: string; aliases: string[] | null }) =>
-    [row.code, row.name, ...(Array.isArray(row.aliases) ? row.aliases : [])].map(norm);
+    [row.code, ...spoken(row)].map(norm);
+  const endOfAirport = (airport: AirportRow): FlightEnd | null => {
+    const city = meta.flightCities.find((c) => c.code === airport.city_code);
+    return city ? { city, airport, searchAirport: airport.code, label: airport.name } : null;
+  };
+  const endOfCity = (city: FlightCityRow): FlightEnd => ({
+    city,
+    airport: null,
+    searchAirport: defaultAirport(city, meta),
+    label: city.name,
+  });
 
   const airport = meta.airports.find((a) => names(a).includes(wanted));
   if (airport) {
-    const city = meta.flightCities.find((c) => c.code === airport.city_code);
-    if (city) return { city, airport, searchAirport: airport.code, label: airport.name };
+    const end = endOfAirport(airport);
+    if (end) return end;
   }
-  let city = meta.flightCities.find((c) => names(c).includes(wanted));
-  if (!city) {
-    const region = resolveRegion(name, meta.regions);
-    if (region) city = cityOfRegion(region, meta);
+  const city = meta.flightCities.find((c) => names(c).includes(wanted));
+  if (city) return endOfCity(city);
+
+  const region = resolveRegion(name, meta.regions);
+  const viaRegion = region ? cityOfRegion(region, meta) : undefined;
+  if (viaRegion) return endOfCity(viaRegion);
+
+  const typoAirport = nearest(wanted, meta.airports, spokenNames);
+  if (typoAirport) {
+    const end = endOfAirport(typoAirport);
+    if (end) return end;
   }
-  if (!city) return null;
-  return { city, airport: null, searchAirport: defaultAirport(city, meta), label: city.name };
+  const typoCity = nearest(wanted, meta.flightCities, spokenNames);
+  return typoCity ? endOfCity(typoCity) : null;
 }
+
+/** 사람이 입으로 말하는 이름들. 코드는 빼고 이름과 별칭만. */
+const spoken = (row: { name: string; aliases: string[] | null }): string[] =>
+  [row.name, ...(Array.isArray(row.aliases) ? row.aliases : [])];
+const spokenNames = (row: { name: string; aliases: string[] | null }): string[] => spoken(row).map(norm);
 
 function cityOfRegion(region: RegionRow, meta: Meta): FlightCityRow | undefined {
   const byId = new Map(meta.regions.map((r) => [r.id, r]));
@@ -180,6 +335,39 @@ function cityOfRegion(region: RegionRow, meta: Meta): FlightCityRow | undefined 
     if (found) return found;
   }
   return undefined;
+}
+
+/** 김포공항. 국내선은 여기가 서울이다. */
+const GIMPO = 'GMP';
+/** 서울. 공항이 둘로 갈리는 유일한 도시다. */
+const SEOUL = 'SEL';
+
+/**
+ * **국내선이면 서울 쪽 끝을 김포로 바꾼다.** (v1 [airports.ts](../../flight/airports.ts) 에서 옮겼다)
+ *
+ * 서울의 대표 공항은 인천이다. 국제선 관문이니 맞는 값인데, **국내선은 거의 전부
+ * 김포에서 뜬다.** v1 에서 이걸 안 하는 동안 "제주 항공권" 이 ICN → CJU 로 나갔고,
+ * 편수가 몇 배인 김포 노선을 통째로 못 보여줬다.
+ *
+ * 바꾸는 건 **링크에 넣을 공항 코드뿐**이다. 도시는 서울 그대로고, 카드 제목과
+ * `v2_flight_searches.origin_airport`(사용자가 공항을 말했을 때만 채우는 칸)도 건드리지
+ * 않는다. 가격 조회도 `airport` 를 보므로 영향이 없다.
+ *
+ * ⚠️ **"인천" 이라고 콕 집어 말한 사람은 건드리지 않는다.** 그건 도시가 아니라 공항을
+ *    고른 발화다 — 시드에서 인천을 ICN 공항의 이름으로 둔 이유가 그것이다.
+ * ⚠️ **모르면 해외로 친다.** `country_code` 가 비면 KR 이 아니다. 국내인 줄 몰라
+ *    인천으로 나가면 "노선이 적다" 지만, 해외인데 김포로 나가면 도쿄·오사카 말고는
+ *    아예 노선이 없는 공항으로 검색이 나간다.
+ */
+export function domesticAirports(origin: FlightEnd, dest: FlightEnd, meta: Meta): [FlightEnd, FlightEnd] {
+  if (origin.city.country_code !== 'KR' || dest.city.country_code !== 'KR') return [origin, dest];
+  return [gimpo(origin, meta), gimpo(dest, meta)];
+}
+
+function gimpo(end: FlightEnd, meta: Meta): FlightEnd {
+  if (end.airport || end.city.code !== SEOUL) return end;
+  const has = meta.airports.some((a) => a.code === GIMPO && a.city_code === end.city.code);
+  return has ? { ...end, searchAirport: GIMPO } : end;
 }
 
 /** 대표 공항: provider_codes.defaultAirport → 도시 코드와 같은 공항 → 코드순 첫 공항. */

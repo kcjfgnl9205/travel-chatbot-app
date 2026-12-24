@@ -5,7 +5,7 @@ import { ChatTurn, ParsedQuery, RecentPlace } from '../ai/query.types';
 import { AnalyzeFailedError, V2QueryAnalyzerService } from '../ai/query-analyzer.service';
 import { V2PlacesRepository } from '../db/places.repository';
 import { IssuedLink } from '../links/outbound-link.service';
-import { V2FlightService } from '../recommend/flight.service';
+import { FlightPlan, V2FlightService } from '../recommend/flight.service';
 import { LinkSpec } from '../recommend/link-spec';
 import { Meta } from '../recommend/meta.service';
 import { PlaceSearchTrace, V2PlaceSearchService } from '../recommend/place-search.service';
@@ -19,6 +19,7 @@ export type AnswerStage =
   | 'no-places'
   | 'places'
   | 'flight-problem'
+  | 'flight-browse'
   | 'flight'
   | 'coming-soon'
   | 'help';
@@ -37,9 +38,9 @@ export interface AnswerTrace {
     originAirport: string | null;
     destination: string;
     destinationAirport: string | null;
-    departDate: string;
+    departDate: string | null;
     returnDate: string | null;
-    price: { perAdult: number; currency: string; fetchedAt: string } | null;
+    price: { perAdult: number; currency: string; month: string } | null;
     priceHidden: string[];
   } | null;
 }
@@ -55,6 +56,14 @@ export interface Reply {
   links?: LinkSpec[];
   render: (links: IssuedLink[]) => t.Json;
   trace: AnswerTrace;
+}
+
+/** 대화 기록에 남길 일정 한 토막. 카드가 아니라 다음 턴이 읽는 글이다. */
+function flightWhen(plan: Extract<FlightPlan, { kind: 'ok' }>): string {
+  const when = plan.departDate
+    ? `${plan.departDate}${plan.returnDate ? ` ~ ${plan.returnDate}` : ''}`
+    : '날짜 미정';
+  return `${when} ${plan.oneWay ? '편도' : '왕복'}`;
 }
 
 const emptyTrace = (stage: AnswerStage): AnswerTrace => ({
@@ -158,9 +167,29 @@ export class V2AnswerService {
       }
       case 'FLIGHT_SEARCH': {
         const plan = await this.flights.plan(parsed, ctx);
+        // 도착지를 안 말한 것은 문제가 아니다. 갈 수 있는 곳을 보여주고 고르게 한다.
+        // 링크를 걸지 않으므로(줄을 누르면 발화로 돌아온다) 추적할 것도 없다.
+        if (plan.kind === 'browse') {
+          return plain(cards.flightBrowseCard(plan, botName), {
+            ...emptyTrace('flight-browse'),
+            flight: {
+              origin: plan.origin.city.code,
+              originAirport: plan.origin.searchAirport,
+              destination: plan.dests.map((d) => d.city.code).join(','),
+              destinationAirport: null,
+              departDate: null,
+              returnDate: null,
+              price: null,
+              priceHidden: [],
+            },
+          });
+        }
         if (plan.kind !== 'ok') return plain(cards.flightProblemText(plan, botName), emptyTrace('flight-problem'));
         return {
-          text: `항공권: ${plan.origin.label} → ${plan.dest.label} ${plan.departDate}${plan.returnDate ? ` ~ ${plan.returnDate}` : ' 편도'}`,
+          // ⚠️ 날짜를 말하지 않으면 `departDate` 가 null 이다. 그대로 끼우면 다음 턴의
+          //    "이전 대화" 에 `오사카 null 편도` 가 남는다. 편도 판정도 `returnDate` 가
+          //    아니라 `oneWay` 로 한다 — 날짜를 안 말한 왕복도 `returnDate` 는 null 이다.
+          text: `항공권: ${plan.origin.label} → ${plan.dest.label} ${flightWhen(plan)}`,
           links: plan.links,
           render: (issued) => cards.flightCard(plan, issued, botName),
           trace: {

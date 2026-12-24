@@ -11,6 +11,9 @@
 
 **도메인별 상세 — 발화에서 말풍선까지:** [호텔](docs/HOTEL.md) · [항공권](docs/FLIGHT.md) · [관광지](docs/ATTRACTION.md)
 
+**설계도 (외부 공개용) — 왜 이렇게 만들었나:** [docs/architecture.html](docs/architecture.html) · 응답 화면 미리보기: [docs/flows/index.html](docs/flows/index.html)
+> 둘 다 HTML 이라 GitHub 에서는 소스로 보인다. 받아서 브라우저로 열거나, 깃허브에서 **Raw → 저장** 후 열면 된다.
+
 > FastAPI 로 먼저 만들었다가 NestJS 로 전환했다. 전환 기록과 주의점은 [docs/MIGRATION.md](docs/MIGRATION.md).
 
 ---

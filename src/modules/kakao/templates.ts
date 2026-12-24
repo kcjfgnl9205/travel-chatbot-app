@@ -191,6 +191,18 @@ export function listCard(input: ListCardInput, botName: string | null): Json {
   return skillResponse([{ listCard: listCardOf(input) }, mentionCard(botName)]);
 }
 
+/**
+ * listCard 여러 장 + 멘션 한 장.
+ *
+ * ⚠️ **카드는 두 장까지다.** 말풍선이 `MAX_OUTPUTS` 개뿐이라 세 장을 넘기면 멘션 카드가
+ *    잘려 나간다 — 조용히 사라지므로 여기서 미리 자른다. 한 장이 다섯 줄이니 두 장이면
+ *    열 줄이고, 그보다 많이 보여줄 일이면 목록이 아니라 되묻기를 쓰는 편이 낫다.
+ */
+export function listCardPages(inputs: ListCardInput[], botName: string | null): Json {
+  const cards = inputs.slice(0, MAX_OUTPUTS - 1).map((i) => ({ listCard: listCardOf(i) }));
+  return skillResponse([...cards, mentionCard(botName)]);
+}
+
 /** listCard 말풍선 하나. 길이 제한은 여기서 한 번만 건다. */
 function listCardOf(input: ListCardInput): Json {
   const card: Json = {

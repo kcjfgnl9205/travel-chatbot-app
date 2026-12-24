@@ -43,7 +43,7 @@ export const EXPECTED_TABLES = [
   // 0005(mysql) — 관광지 노출·클릭의 하루 단위 합. 없으면 관광지 노출·클릭 기록이
   // 실패한다(카드는 나간다).
   'attraction_daily',
-  // 0009(mysql) — v2. 카카오 v2 한 턴과 /v2/r 이 거치는 표만 본다 (27개를 다 찌르지 않는다).
+  // 0009(mysql) — v2. 카카오 v2 한 턴과 /v2/r 이 거치는 표만 본다 (28개를 다 찌르지 않는다).
   // 없으면 /api/v2/kakao 가 안내 문구만 돌려주고, /v2/r 은 404 다. v1 은 영향이 없다.
   'v2_regions',
   'v2_categories',
@@ -52,6 +52,7 @@ export const EXPECTED_TABLES = [
   'v2_place_embeddings',
   'v2_chat_sessions',
   'v2_chat_messages',
+  'v2_flight_month_prices',
   'v2_flight_searches',
   'v2_outbound_links',
   'v2_affiliate_links',

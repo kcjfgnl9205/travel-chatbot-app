@@ -258,11 +258,21 @@ export const FLIGHT_CITIES: ResourceDef = {
   label: '항공권 도시',
   description:
     '항공권 출발·도착 도시 (IATA 도시 코드). 공항이 여럿이면 `providerCodes.defaultAirport` 로 ' +
-    '대표 공항을 정한다 (서울 → ICN). 없으면 코드순 첫 공항을 쓴다.',
+    '대표 공항을 정한다 (서울 → ICN). 없으면 코드순 첫 공항을 쓴다. ' +
+    '`countryCode` 가 둘 다 KR 이면 국내선으로 보고 서울 쪽을 김포로 바꾼다.',
   pk: 'code',
   columns: [
     { column: 'code', type: 'string', description: 'IATA 도시 코드', required: true, immutable: true, maxLength: 3, example: 'SEL' },
     { column: 'name', type: 'string', description: '이름', required: true, maxLength: 50, example: '서울' },
+    {
+      column: 'country_code',
+      type: 'string',
+      description: '나라 (ISO 3166-1 alpha-2). 국내선 판정에만 쓴다 — 비우면 해외로 친다',
+      nullable: true,
+      maxLength: 2,
+      filter: true,
+      example: 'KR',
+    },
     { column: 'aliases', type: 'json', json: 'stringArray', description: '다른 이름들', nullable: true, example: ['seoul'] },
     { column: 'region_id', type: 'int', description: '연결된 v2 지역 id', nullable: true, filter: true },
     {
@@ -355,6 +365,30 @@ export const FLIGHT_PRICES: ResourceDef = {
   ops: 'read-delete',
 };
 
+export const FLIGHT_MONTH_PRICES: ResourceDef = {
+  name: 'V2FlightMonthPrice',
+  path: 'flight-month-prices',
+  table: 'v2_flight_month_prices',
+  tag: 'v2 관리 · 항공권',
+  label: '항공권 월별 예상가',
+  description:
+    '수집 배치가 모은 **그 달** 왕복 3박 1인 최저가. 평소 카드에 나가는 값이다. 노선 × 달마다 한 행이고 같은 칸이면 덮어쓴다. 사람이 넣지 않는다 — 잘못된 가격은 지운다.',
+  pk: 'id',
+  columns: [
+    autoId(),
+    { column: 'origin_city', type: 'string', description: '출발 도시', readOnly: true, filter: true },
+    { column: 'dest_city', type: 'string', description: '도착 도시', readOnly: true, filter: true },
+    { column: 'depart_month', type: 'string', description: '출발 달 (YYYY-MM)', readOnly: true, filter: true },
+    { column: 'nights', type: 'int', description: '박수. 지금은 3 박만 모은다', readOnly: true },
+    { column: 'price_per_adult', type: 'number', description: '성인 1인 가격', readOnly: true },
+    { column: 'currency', type: 'string', description: '통화', readOnly: true },
+    { column: 'provider', type: 'string', description: '가격 출처', readOnly: true, filter: true },
+    { column: 'fetched_at', type: 'datetime', description: '받은 시각 (UTC)', readOnly: true },
+  ],
+  sorts: { cheap: 'depart_month, price_per_adult, id', recent: 'fetched_at DESC, id DESC' },
+  ops: 'read-delete',
+};
+
 export const FLIGHT_SEARCHES: ResourceDef = {
   name: 'V2FlightSearch',
   path: 'flight-searches',
@@ -371,12 +405,13 @@ export const FLIGHT_SEARCHES: ResourceDef = {
     { column: 'dest_city', type: 'string', description: '도착 도시', readOnly: true, filter: true },
     { column: 'origin_airport', type: 'string', description: '말한 출발 공항', nullable: true, readOnly: true },
     { column: 'dest_airport', type: 'string', description: '말한 도착 공항', nullable: true, readOnly: true },
-    { column: 'depart_date', type: 'date', description: '가는 날', readOnly: true },
+    { column: 'depart_date', type: 'date', description: '가는 날. 날짜를 안 말했으면 null', nullable: true, readOnly: true },
     { column: 'return_date', type: 'date', description: '오는 날', nullable: true, readOnly: true },
     { column: 'adults', type: 'int', description: '성인', readOnly: true },
     { column: 'children', type: 'int', description: '어린이', readOnly: true },
     { column: 'infants', type: 'int', description: '유아', readOnly: true },
-    { column: 'price_id', type: 'int', description: '보여준 가격 행', nullable: true, readOnly: true },
+    { column: 'price_id', type: 'int', description: '보여준 날짜별 가격 행. 지금은 늘 null', nullable: true, readOnly: true },
+    { column: 'month_price_id', type: 'int', description: '보여준 월별 가격 행', nullable: true, readOnly: true },
     { column: 'shown_price', type: 'number', description: '보여준 1인 가격', nullable: true, readOnly: true },
     { column: 'shown_currency', type: 'string', description: '통화', nullable: true, readOnly: true },
     created,
@@ -572,6 +607,7 @@ export const RESOURCES: ResourceDef[] = [
   FLIGHT_AIRPORTS,
   FLIGHT_BATCH_ROUTES,
   FLIGHT_PRICES,
+  FLIGHT_MONTH_PRICES,
   FLIGHT_SEARCHES,
   OUTBOUND_LINKS,
   AFFILIATE_LINKS,

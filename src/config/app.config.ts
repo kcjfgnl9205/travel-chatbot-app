@@ -40,6 +40,12 @@ export interface AppConfig {
   /** 검색 하나가 끌 수 있는 최대 시간. 넘기면 실패 카드를 보낸다. */
   searchTimeoutMs: number;
   debugToken: string;
+  /**
+   * 항공권 가격 수집 API(`/api/v2/flight-prices`)의 토큰. **DEBUG_TOKEN 과 따로 둔다** —
+   * 이 토큰은 외부 수집 업체에 건네는 값이고, DEBUG_TOKEN 은 관리 API 전체를 여는 열쇠다.
+   * 비우면 그 경로는 404 다.
+   */
+  flightIngestToken: string;
   /** 관리자 로그인 토큰(JWT) 서명 키. 비우면 DEBUG_TOKEN 에서 파생한다 (auth/token.ts). */
   authSecret: string;
   /** 로그인 토큰 수명 (ms). */
@@ -180,6 +186,8 @@ export function loadConfig(): AppConfig {
     searchTimeoutMs: Math.round(num('SEARCH_TIMEOUT_SECONDS', 240) * 1000),
     // 진단 엔드포인트(/api/v1/debug/*) 보호. 운영에서 비워두면 그 경로는 404 다.
     debugToken: str('DEBUG_TOKEN'),
+    // 외부 수집 배치에 건네는 토큰. DEBUG_TOKEN 을 주면 관리 API 가 통째로 열린다.
+    flightIngestToken: str('FLIGHT_INGEST_TOKEN'),
     authSecret: str('AUTH_SECRET'),
     authTokenTtlMs: Math.round(num('AUTH_TOKEN_TTL_HOURS', 12) * 3600 * 1000),
 

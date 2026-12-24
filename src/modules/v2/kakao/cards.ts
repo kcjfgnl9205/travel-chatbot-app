@@ -8,7 +8,7 @@ import * as t from '../../kakao/templates';
 import { ResolvedStay } from '../../hotel/search-url';
 import { MissingField } from '../ai/query.types';
 import { IssuedLink } from '../links/outbound-link.service';
-import { shortDate } from '../recommend/dates';
+import { monthLabel, shortDate } from '../recommend/dates';
 import { FlightPlan } from '../recommend/flight.service';
 import { Meta } from '../recommend/meta.service';
 import { PlacePick, PlaceSearch } from '../recommend/place-search.service';
@@ -61,7 +61,6 @@ export function comingSoonText(kind: 'COURSE' | 'DESTINATION', botName: string |
 const FLIGHT_FIELD: Partial<Record<MissingField, string>> = {
   'flight.origin': '출발지',
   'flight.destination': '도착지',
-  'flight.departDate': '출발 날짜',
   'flight.nights': '머무는 기간',
 };
 
@@ -161,12 +160,24 @@ export function flightCard(plan: Extract<FlightPlan, { kind: 'ok' }>, links: Iss
     plan.children ? `소아 ${plan.children}명` : '',
     plan.infants ? `유아 ${plan.infants}명` : '',
   ].filter(Boolean).join(' ');
-  const when = plan.returnDate
-    ? `${shortDate(plan.departDate)} ~ ${shortDate(plan.returnDate)} 왕복`
-    : `${shortDate(plan.departDate)} 편도`;
+  // 날짜를 말하지 않았으면 날짜를 지어내 찍지 않는다. 링크는 기본값으로 열리지만
+  // 카드에 박아두면 사용자가 그 날짜로 검색된 줄 안다.
+  // ⚠️ 왕복·편도는 `returnDate` 가 아니라 `oneWay` 로 가른다. 날짜를 말하지 않은 왕복도
+  //    `returnDate` 는 null 이라, 날짜로 가르면 "날짜 미정 편도" 가 된다.
+  const trip = plan.oneWay ? '편도' : '왕복';
+  const when = !plan.departDate
+    ? `날짜 미정 ${trip}`
+    : plan.returnDate
+      ? `${shortDate(plan.departDate)} ~ ${shortDate(plan.returnDate)} ${trip}`
+      : `${shortDate(plan.departDate)} ${trip}`;
   const lines = [`${when} · ${pax}`];
   if (plan.price) {
-    lines.push(`예상가 1인 ${Math.round(plan.price.perAdult).toLocaleString('ko-KR')}${plan.price.currency === 'KRW' ? '원' : ` ${plan.price.currency}`}부터 (조회 시점 기준, 실제 가격과 다를 수 있어요)`);
+    // 날짜가 아니라 **그 달**을 찍는다. 모으는 값이 "그 달 왕복 3박 최저가" 라서
+    // 어느 날의 가격이 아니다 (DESIGN.md 12장 "가격 조회").
+    const won = plan.price.currency === 'KRW' ? '원' : ` ${plan.price.currency}`;
+    lines.push(
+      `${monthLabel(plan.price.month)} 왕복 3박 기준 1인 예상 최저가 ${Math.round(plan.price.perAdult).toLocaleString('ko-KR')}${won}`,
+    );
   } else if (plan.priceHidden.length) {
     lines.push(`${plan.priceHidden.join(', ')} 조건은 판매처에서 직접 골라 주세요. 예상가는 표시하지 않았어요.`);
   } else {
@@ -185,8 +196,50 @@ export function flightCard(plan: Extract<FlightPlan, { kind: 'ok' }>, links: Iss
   ]);
 }
 
+/**
+ * 도착지를 안 말했을 때 보여주는 목록 (18장 둘러보기).
+ *
+ * 줄을 누르면 `messageText` 가 **사용자 발화로 다시 들어온다.** 그래서 어느 줄을 눌렀는지
+ * 서버가 기억할 필요가 없다 — 고른 결과가 다음 질문의 문장 자체가 되기 때문이다. 누른
+ * 사람과 직접 타이핑한 사람이 같은 길을 타는 것도 이 덕이다.
+ *
+ * ⚠️ **`messageText` 는 봇이 실제로 알아듣는 문장이어야 한다.** 출발지는 사용자가 말한
+ *    표기가 아니라 `origin.label`(시드에 있는 이름)을 쓴다. 눌렀는데 "찾지 못했어요" 가
+ *    나오면 목록 자체가 쓸모없어진다.
+ */
+export function flightBrowseCard(
+  plan: Extract<FlightPlan, { kind: 'browse' }>,
+  botName: string | null,
+): t.Json {
+  const from = plan.origin.label;
+  if (!plan.dests.length) {
+    return t.simpleTextWithMention(
+      `${from}에서 출발하는 노선을 아직 모으지 못했어요. 가고 싶은 도시를 말해 주세요.\n예) ${EXAMPLES.flight}`,
+      botName,
+    );
+  }
+  const pages: t.ListCardInput[] = [];
+  for (let at = 0; at < plan.dests.length; at += t.MAX_LIST_ITEMS) {
+    const slice = plan.dests.slice(at, at + t.MAX_LIST_ITEMS);
+    pages.push({
+      headerTitle: at === 0 ? `${from}에서 어디로 갈까요?` : `${from} 출발 — 이런 곳도 있어요`,
+      items: slice.map((d) =>
+        t.listItem({
+          title: d.label,
+          description: d.price
+            ? `${monthLabel(d.price.month)} ${Math.round(d.price.perAdult).toLocaleString('ko-KR')}${d.price.currency === 'KRW' ? '원' : ` ${d.price.currency}`}~`
+            : null,
+          // 누르면 이 문장이 그대로 발화가 된다. 날짜를 비워 두면 가장 가까운 달로 답한다.
+          messageText: `${from}에서 ${d.label} 항공권`,
+        }),
+      ),
+    });
+  }
+  return t.listCardPages(pages, botName);
+}
+
 export function flightProblemText(
-  plan: Exclude<FlightPlan, { kind: 'ok' }>,
+  plan: Exclude<FlightPlan, { kind: 'ok' | 'browse' }>,
   botName: string | null,
 ): t.Json {
   if (plan.kind === 'bad-date') {

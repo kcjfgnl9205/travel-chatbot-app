@@ -58,7 +58,6 @@ export type MissingField =
   | 'region'
   | 'flight.origin'
   | 'flight.destination'
-  | 'flight.departDate'
   | 'flight.nights';
 
 /** 분석기에 넘기는 직전 추천 장소. "거기 근처" 의 "거기" 후보다. */

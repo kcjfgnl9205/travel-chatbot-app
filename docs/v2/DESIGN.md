@@ -24,6 +24,9 @@ v1 테이블과 같은 DB에 두면서 바꾼 것이다. 왜 그렇게 정했는
 | 분석 출력 | `startDate`(여행 시작일), `adults`(인원)를 더했다. 숙소 예약 링크에 날짜·인원을 붙이려면 필요하다 | 7 |
 | 하위 지역 | 재귀 쿼리 대신 서버가 지역 목록(30초 캐시)에서 하위 id를 구해 `IN (?)`으로 넘긴다 | 8 |
 | 대표 공항 | 도시만 말하면 `v2_flight_cities.provider_codes.defaultAirport`의 공항으로 검색 링크를 만든다 | 12 |
+| 예상가 단위 | 날짜별이 아니라 **달별**로 모은다. `v2_flight_month_prices` 를 더했고, 노선 × 달마다 한 행만 남는다 | 12 |
+| 되묻기 | 출발지는 서울로 넘겨짚고, 도착지는 목록으로 받는다. 날짜도 묻지 않는다 — 되묻는 것은 둘 다 없을 때와 지역뿐이다 | 18 |
+| 발화와 응답 | 항공권·관광지·호텔이 어떤 말에 무엇으로 답하는지, 표가 비면 무엇이 달라지는지를 한곳에 모았다 | 18 |
 
 ## 1. 개요
 
@@ -39,7 +42,7 @@ v1 테이블과 같은 DB에 두면서 바꾼 것이다. 왜 그렇게 정했는
 ### 설계 원칙
 
 1. 호텔, 맛집, 관광지는 모두 지역 아래 같은 레벨로 `v2_places`에 저장한다.
-2. 장소 사이의 "근처" 관계는 저장하지 않고 좌표로 계산한다.
+2. 장소 사이의 "근처" 관계는 좌표로 계산한다. 따로 저장하지 않는다.
 3. 장소 선택과 순서는 코드가 정한다. LLM은 질의 재작성·분석과 설명 작성만 맡는다.
 4. 사실 정보(영업시간, 가격, 시설)는 LLM이 추측하게 하지 않는다.
 5. AI 검색으로 찾은 장소는 실제로 있는지 확인한 뒤에만 저장한다.
@@ -67,7 +70,7 @@ v1 테이블과 같은 DB에 두면서 바꾼 것이다. 왜 그렇게 정했는
 카카오 스킬 서버는 5초 안에 답해야 한다. 이 흐름에는 LLM 호출 2번(①, ⑤)과 발화 임베딩 1번이 있어서 5초를 넘길 수 있다.
 
 - 장소와 코스 추천은 v1처럼 카카오 콜백(`useCallback`)으로 답한다. 먼저 "찾고 있어요"를 보내고, 결과는 콜백으로 한 번 보낸다.
-- 콜백은 한 번만 보낼 수 있다. 그래서 AI 검색(11장)으로 보충한 결과는 이번 응답에 넣지 않고 다음 질문부터 반영한다.
+- 콜백은 한 번만 보낼 수 있다. 그래서 AI 검색(11장)으로 보충한 결과는 다음 질문부터 반영한다. 이번 응답에는 넣지 않는다.
 - 항공권과 되묻기는 DB와 코드만 쓰므로 바로 답한다.
 - ⑥에서는 애드픽을 부르지 않는다. 변환은 클릭할 때 한다(13장). 응답 시간에는 영향이 없다.
 
@@ -350,10 +353,10 @@ CREATE TABLE IF NOT EXISTS v2_course_items (
 2. `v2_places`, `v2_tags`
 3. `v2_place_fill_logs`, `v2_stay_details`, `v2_room_types`, `v2_attraction_details`, `v2_place_hours`, `v2_place_tags`, `v2_region_tags`, `v2_place_facilities`, `v2_place_embeddings`
 4. `v2_courses`, `v2_course_items`, `v2_chat_sessions`, `v2_chat_messages`
-5. `v2_flight_cities`, `v2_flight_airports`, `v2_flight_prices`, `v2_flight_searches`, `v2_flight_batch_routes`
+5. `v2_flight_cities`, `v2_flight_airports`, `v2_flight_prices`, `v2_flight_month_prices`, `v2_flight_searches`, `v2_flight_batch_routes`
 6. `v2_place_links`, `v2_affiliate_links`, `v2_outbound_links`
 
-모두 27개다.
+모두 28개다.
 
 ### 기본 데이터
 
@@ -422,7 +425,7 @@ INSERT IGNORE INTO v2_facilities (name) VALUES
 ### 태그 규칙
 
 - 느낌 태그는 장소마다 5~10개. 점수가 0.3 이하면 저장하지 않는다.
-- 시설은 태그가 아니라 `v2_place_facilities`에 저장한다. 확인된 값만 넣고 LLM 추측은 넣지 않는다.
+- 시설은 `v2_place_facilities`에 저장한다. 태그로는 달지 않는다. 확인된 값만 넣고 LLM 추측은 넣지 않는다.
 - 뜻이 같은 태그는 하나로 합친다. 연인, 커플, 데이트는 "연인"으로 통일한다.
 - LLM으로 태그를 달 때는 `v2_tags`에 있는 태그 중에서만 고르게 한다.
 - 태그 이름은 종류가 달라도 겹치지 않게 짓는다. LLM에는 이름만 보내므로, 같은 이름이 두 종류에 있으면 어느 태그인지 알 수 없다. DB 고유 키는 `(type, name)`이므로 등록할 때 코드에서 확인한다.
@@ -516,7 +519,7 @@ ON DUPLICATE KEY UPDATE
 
 ### 출력
 
-OpenAI Structured Outputs로 형식을 고정한다. 값이 없으면 항목을 빼지 않고 `null`이나 빈 배열로 받는다.
+OpenAI Structured Outputs로 형식을 고정한다. 값이 없으면 `null`이나 빈 배열로 받는다. 항목은 빼지 않는다.
 
 입력: `강능 2박3일 여친이랑 갈만한 수영장 잇는 호텔 추천좀`
 
@@ -575,7 +578,7 @@ OpenAI Structured Outputs로 형식을 고정한다. 값이 없으면 항목을 
 }
 ```
 
-연도와 돌아오는 날짜는 LLM이 아니라 코드가 계산한다.
+연도와 돌아오는 날짜는 LLM 이 아니라 코드가 계산한다.
 
 - `startDate`는 여행 시작일(숙소 체크인)이고 `adults`는 성인 수다. 말하지 않았으면 `null`이다. 숙소 예약 링크는 말하지 않은 값을 기본값(내일 체크인, 1박, 성인 2명)으로 채우고, 카드 아래 안내에 기본값이라고 적는다.
 - `missing`은 LLM 답을 쓰지 않고 코드가 다시 정한다. 태그·시설·카테고리는 목록에 있는 값만 남기고, `referencePlaceIds`는 직전에 추천한 장소 id만 남긴다.
@@ -859,15 +862,18 @@ UPDATE v2_place_fill_logs
 
 ```
 질의 분석 결과(7장)의 flight 항목 사용
+     → 출발지·도착지 이름 풀기 (공항 → 도시 → 지역 → 오타 교정)
      → 코드: 날짜 계산. 연도가 없으면 가장 가까운 미래 날짜
-     → DB: 유효한 가격이 있으면 사용
-     → 없으면 가격 API 조회 후 저장
+     → 국내선이면 서울 쪽 끝을 김포로
+     → DB: v2_flight_month_prices 에서 그 달 값을 찾는다
      → v2_flight_searches 저장
      → 판매처별 v2_outbound_links 행을 만들고 /v2/r/{clickId} 링크로 응답
      → 예상가 + 링크. 가격이 없으면 링크만 표시
 ```
 
-LLM이나 AI 웹 검색으로 찾은 가격은 쓰지 않는다. 출발지, 도착지, 날짜 중 빠진 것이 있으면 되묻는다.
+LLM이나 AI 웹 검색으로 찾은 가격은 쓰지 않는다. **없으면 없는 대로 링크만 보낸다** — 사용자가 물을 때 바깥 API 를 부르는 길은 없다. 카카오가 5초 안에 답을 받아야 하는데(2장) 그 안에 외부 호출을 끼우면 말풍선 자체가 안 나간다.
+
+되묻는 것은 출발지와 도착지뿐이다. 날짜는 묻지 않는다.
 
 ### ERD
 
@@ -876,6 +882,7 @@ erDiagram
   v2_regions ||--o{ v2_flight_cities : "여행지 연결"
   v2_flight_cities ||--o{ v2_flight_airports : "공항"
   v2_flight_cities ||--o{ v2_flight_prices : "노선"
+  v2_flight_cities ||--o{ v2_flight_month_prices : "달별 예상가"
   v2_flight_cities ||--o{ v2_flight_batch_routes : "배치 노선"
   v2_flight_prices |o--o{ v2_flight_searches : "보여준 가격"
   users ||--o{ v2_flight_searches : "검색한 사람"
@@ -928,6 +935,23 @@ CREATE TABLE IF NOT EXISTS v2_flight_prices (
   FOREIGN KEY (dest_airport) REFERENCES v2_flight_airports(code)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_bin;
 
+CREATE TABLE IF NOT EXISTS v2_flight_month_prices (
+  id              BIGINT PRIMARY KEY AUTO_INCREMENT,
+  origin_city     CHAR(3) NOT NULL,
+  dest_city       CHAR(3) NOT NULL,
+  depart_month    CHAR(7) NOT NULL,
+  nights          TINYINT NOT NULL DEFAULT 3,
+  price_per_adult DECIMAL(12,2) NOT NULL,
+  currency        CHAR(3) NOT NULL DEFAULT 'KRW',
+  provider        VARCHAR(30) NOT NULL,
+  fetched_at      DATETIME(3) NOT NULL,
+  UNIQUE KEY uk_slot (origin_city, dest_city, depart_month, nights, currency),
+  KEY idx_cheapest (origin_city, depart_month, price_per_adult),
+  KEY idx_fetched (fetched_at),
+  FOREIGN KEY (origin_city) REFERENCES v2_flight_cities(code),
+  FOREIGN KEY (dest_city) REFERENCES v2_flight_cities(code)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_bin;
+
 CREATE TABLE IF NOT EXISTS v2_flight_searches (
   id             BIGINT PRIMARY KEY AUTO_INCREMENT,
   user_id        CHAR(36) NULL,
@@ -936,12 +960,13 @@ CREATE TABLE IF NOT EXISTS v2_flight_searches (
   dest_city      CHAR(3) NOT NULL,
   origin_airport CHAR(3) NULL,
   dest_airport   CHAR(3) NULL,
-  depart_date    DATE NOT NULL,
+  depart_date    DATE NULL,
   return_date    DATE NULL,
   adults         TINYINT NOT NULL DEFAULT 1,
   children       TINYINT NOT NULL DEFAULT 0,
   infants        TINYINT NOT NULL DEFAULT 0,
   price_id       BIGINT NULL,
+  month_price_id BIGINT NULL,
   shown_price    DECIMAL(12,2) NULL,
   shown_currency CHAR(3) NULL,
   created_at     DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
@@ -951,7 +976,8 @@ CREATE TABLE IF NOT EXISTS v2_flight_searches (
   FOREIGN KEY (dest_city) REFERENCES v2_flight_cities(code),
   FOREIGN KEY (origin_airport) REFERENCES v2_flight_airports(code),
   FOREIGN KEY (dest_airport) REFERENCES v2_flight_airports(code),
-  FOREIGN KEY (price_id) REFERENCES v2_flight_prices(id) ON DELETE SET NULL
+  FOREIGN KEY (price_id) REFERENCES v2_flight_prices(id) ON DELETE SET NULL,
+  FOREIGN KEY (month_price_id) REFERENCES v2_flight_month_prices(id) ON DELETE SET NULL
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_bin;
 
 CREATE TABLE IF NOT EXISTS v2_flight_batch_routes (
@@ -977,43 +1003,81 @@ CREATE TABLE IF NOT EXISTS v2_flight_batch_routes (
 | `fetched_at`, `expires_at` | UTC |
 | `provider_codes` | 판매처(트립닷컴, 스카이스캐너, 마이리얼트립)에서 쓰는 도시·공항 코드 |
 | `origin_airport` (검색 기록) | "인천"처럼 공항을 말했을 때만 저장. "서울"이면 NULL |
+| `country_code` (항공 도시) | ISO 3166-1 alpha-2. **국내선 판정에만 쓴다.** NULL 은 모름이고, 모르면 해외로 친다 |
 | `shown_price` | 사용자에게 보여준 1인 가격. 원본 가격이 삭제돼도 남음 |
 
 ### 가격 저장
 
-같은 날 다시 조회하면 덮어쓴다.
+노선 × 달마다 한 행이고 같은 칸이 오면 덮어쓴다. 조회 시각도 `provider` 도 키에 없다 —
+이 표는 이력이 아니라 **상태**다. 그래서 날마다 받아도 표가 커지지 않는다. 노선 225 개 ×
+12 개월 = 2,700 행이 전부다.
+
+더 비싼 값이 와도 덮어쓴다. 최저가가 오른 것도 사실이기 때문이다. 싼 값만 남기면 이미 팔린
+가격이 영영 박혀 있게 된다.
 
 ```sql
-INSERT INTO v2_flight_prices
-  (origin_city, dest_city, origin_airport, dest_airport, depart_date, return_date,
-   price_per_adult, currency, provider, fetched_date, fetched_at, expires_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS new
+INSERT INTO v2_flight_month_prices
+  (origin_city, dest_city, depart_month, nights, price_per_adult, currency, provider, fetched_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?) AS new
 ON DUPLICATE KEY UPDATE
   price_per_adult = new.price_per_adult,
-  fetched_at = new.fetched_at,
-  expires_at = new.expires_at;
+  provider = new.provider,
+  fetched_at = new.fetched_at;
 ```
+
+⚠️ **`v2_flight_prices`(날짜별)는 그대로 둔다.** 날짜까지 정확히 보여줘야 하는 노선이
+생기면 그 표를 쓴다. 지금은 아무것도 쓰지 않는다.
 
 ### 가격 조회
 
-최근 조회일을 먼저 보고 그 안에서 싼 것을 고른다. 전체 최솟값을 쓰면 이미 사라진 가격이 나올 수 있다.
+**그 달의 참고가지 그 날짜의 가격이 아니다.** 수집 배치가 모으는 값은 "그 달 왕복 3박
+최저가" 다(`FLIGHT-PRICE-INGEST.md`). 그래서 날짜도 공항도 보지 않고 **도시 쌍과 달로만**
+찾는다. 카드도 날짜가 아니라 달을 찍는다(`2027년 1월 왕복 3박 기준 1인 예상 최저가 318,400원`).
+
+날짜를 말했으면 그 달만 본다. 1월을 물었는데 2월 값을 보여주면 숫자는 맞지만 그 사람이
+살 수 없는 값이다. 없으면 예상가 없이 링크만 나간다.
 
 ```sql
-SELECT id, price_per_adult, currency, fetched_at
-  FROM v2_flight_prices
- WHERE origin_city = ? AND dest_city = ?
-   AND depart_date = ? AND return_key = ?
-   AND currency = 'KRW'
-   AND expires_at > UTC_TIMESTAMP(3)
- ORDER BY fetched_date DESC, price_per_adult ASC
+SELECT id, depart_month, price_per_adult, currency, fetched_at
+  FROM v2_flight_month_prices
+ WHERE origin_city = ? AND dest_city = ? AND depart_month = ?
+   AND currency = 'KRW' AND fetched_at > ?
+ ORDER BY price_per_adult ASC
  LIMIT 1;
 ```
 
-공항을 지정한 경우 `origin_airport`, `dest_airport` 조건을 추가한다.
+날짜를 **안 말했으면** 이번 달부터 세어 처음 있는 달을 쓴다. 되묻지 않는다 — 달 단위로
+모으므로 날짜가 없어도 줄 말이 있고, 한 번 더 오가는 사이에 떠나는 사람이 많았다. 이번
+달이 비어 있기도 하다(남은 날이 적거나 아직 그 달 차례가 아니었다).
+
+```sql
+ WHERE origin_city = ? AND dest_city = ? AND depart_month >= ?
+ ORDER BY depart_month ASC, price_per_adult ASC
+```
+
+받은 지 45일이 지난 값은 쓰지 않는다. 수집이 12일에 한 바퀴라 멀쩡히 돌아도 가장 묵은 달은
+11일 전 값이다. 45일이면 세 바퀴를 거른 것이라, 그쯤이면 값이 묵은 게 아니라 배치가 멈춘
+것으로 본다.
+
+편도에는 예상가를 붙이지 않는다. 모으는 건 왕복 3박뿐이라 그 값을 편도에 보여주면 두 배 가까이 틀린다.
+
+### 달끼리 견주기
+
+한 점만 들고 있던 때는 달끼리 비교할 수가 없었다. 이제 "2월에 어디가 싸?" 를 한 번에 읽는다.
+질의 분석이 그런 의도를 아직 못 뽑으므로 조회만 있고 카드는 없다(17장).
+
+```sql
+SELECT dest_city, price_per_adult, currency, fetched_at
+  FROM v2_flight_month_prices
+ WHERE origin_city = ? AND depart_month = ?
+   AND currency = 'KRW' AND fetched_at > ?
+ ORDER BY price_per_adult ASC
+ LIMIT ?;
+```
 
 ### 링크
 
-링크 주소는 저장하지 않고 응답할 때마다 검색 조건으로 만든다. 형식은 v1에서 실제로 검색해 확인한 [`src/modules/flight/search-url.ts`](../../src/modules/flight/search-url.ts)의 `datedSearchUrl`을 그대로 쓴다. 날짜·인원이 들어간 검색 결과 페이지를 연다.
+링크 주소는 응답할 때마다 검색 조건으로 만든다. 저장해 두지 않는다. 형식은 v1에서 실제로 검색해 확인한 [`src/modules/flight/search-url.ts`](../../src/modules/flight/search-url.ts)의 `datedSearchUrl`을 그대로 쓴다. 날짜·인원이 들어간 검색 결과 페이지를 연다.
 
 | 판매처 | `merchant` | 애드픽 |
 |---|---|---|
@@ -1023,27 +1087,111 @@ SELECT id, price_per_adult, currency, fetched_at
 
 순서는 v1 `LINK_MERCHANTS`와 같다. 만든 주소는 판매처마다 `v2_outbound_links` 행의 `source_url`이 되고, 카드에는 `/v2/r/{clickId}`만 들어간다(13장).
 
-출발·도착 이름은 공항 이름 → 항공 도시 이름 → v2 지역(연결된 항공 도시, 없으면 상위 지역의 것) 순으로 찾는다. 사용자가 공항을 말하지 않았으면 링크에 넣을 공항은 `provider_codes.defaultAirport` → 도시 코드와 같은 공항 → 코드순 첫 공항이다.
+출발·도착 이름은 공항 이름 → 항공 도시 이름 → v2 지역(연결된 항공 도시, 없으면 상위 지역의 것) → 오타 교정 순으로 찾는다. 사용자가 공항을 말하지 않았으면 링크에 넣을 공항은 `provider_codes.defaultAirport` → 도시 코드와 같은 공항 → 코드순 첫 공항이다.
+
+**국내선이면 서울 쪽 끝을 김포로 바꾼다.** 서울의 대표 공항은 인천이고 국제선 관문이니 맞는 값인데, 국내선은 거의 전부 김포에서 뜬다. v1 이 이걸 안 하는 동안 "제주 항공권"이 ICN → CJU 로 나가 편수가 몇 배인 김포 노선을 통째로 못 보여줬다(`src/modules/flight/airports.ts`). 두 도시의 `country_code` 가 모두 KR 일 때만이고, 바꾸는 건 링크에 넣을 공항 코드뿐이다. 도시는 서울 그대로고 카드 제목도 `origin_airport` 도 가격 조회도 건드리지 않는다. "인천"이라고 콕 집어 말한 사람은 그대로 둔다. 그건 도시가 아니라 공항을 고른 발화다.
+
+오타 교정은 맨 뒤다 — 앞의 셋은 등록된 이름이고 교정은 짐작이라, 짐작이 등록된 이름을 이기면 안 된다. 거리는 **음절이 아니라 자모로 잰다**(`jamo`). 음절로 재면 "하노이→하누이"(오타)와 "하노이→하와이"(다른 나라)가 똑같이 1 이라, 둘을 가르려면 한계를 바짝 조이고 나머지는 `aliases`에 손으로 적어 메워야 했다. 자모로 풀면 앞은 1, 뒤는 2 로 갈린다. 자모 길이 6 이하면 1, 10 이하면 2, 그보다 길면 3 까지 보고(긴 쪽 기준), 자모 4 미만인 말(받침 없는 한 글자)은 찾는 말로도 후보로도 보지 않는다. 두 **이름**이 똑같이 가까우면 포기한다 — "하오이"는 "하노이"와도 "하와이"와도 자모 1 이라 찍어서 고르면 엉뚱한 나라로 가는 링크를 준다. 같은 이름이 여러 행에 있는 것은 비긴 것이 아니다(구 이름은 도시마다 있다). 코드(IATA 3자)는 후보에서 뺀다. SEL·SEA 처럼 한 글자 차이가 수두룩하다.
+
+### 기본 데이터
+
+`v2_flight_cities`(226)와 `v2_flight_airports`(247)는 두 파일에 나뉘어 있다.
+
+`0012_v2_flight_seed.sql`(도시 201·공항 220)은 v1 `src/modules/places/city-table.ts`(237곳)에서 옮긴 것이다. 공항이 여럿인 18개 메트로(서울 ICN·GMP, 도쿄 NRT·HND …)는 손으로 갈랐다. v1에서 공항이 없던 29곳 중 어느 공항으로 가는지 분명한 15곳은 가까운 도시의 별칭으로 넣었다(하코네 → 도쿄). 한국 국내(강릉·경주·대전…)는 비행기로 가는 곳이 아니라 뺐고, '나라'·'사파'는 일상어와 겹쳐 뺐다. 도시의 나라는 `0013_v2_flight_city_country.sql`에 있다.
+
+`0015_v2_flight_seed_korea_routes.sql`(도시 25·공항 27)은 거기 없던 곳을 채운다. v1 표는 "놀러 가는 곳" 위주라 청주·무안·원주처럼 **출발하는** 지방 공항이 없었고, 톈진·웨이하이·옌타이처럼 노선은 있지만 여행지로 잘 안 꼽는 도시도 빠져 있었다. 노선표(0016)가 외래키로 도시를 보므로 이 파일이 먼저다. 이때 청두에 톈푸(TFU)가, 미야코지마에 시모지시마(SHI)가 붙어 공항이 둘이 됐고, 둘의 `defaultAirport` 는 같은 파일의 UPDATE 로 박는다.
+
+⚠️ **이름이 곧 LLM 계약이다.** 질의 분석은 출발·도착을 자유 문자열로 돌려주고(태그·시설처럼 enum 으로 묶이지 않는다), 그 말과 맞춰 보는 유일한 열쇠가 `name`과 `aliases`다. 이름을 고치면 그 표기로 말한 사람이 못 찾는다.
+
+⚠️ **공항이 여럿이면 `provider_codes.defaultAirport` 가 반드시 있어야 한다.** 없으면 코드순 첫 공항을 쓴다. 서울이 GMP 로, 도쿄가 HND 로 나간다. `test/v2-flight-seed.spec.ts` 가 이것과 이름 충돌을 막는다.
+
+### 못 찾은 발화 보기
+
+무엇을 더 넣어야 하는지는 추측하지 않는다. 못 찾은 발화가 그대로 수요 목록이다. 성공한 답은 `항공권: ` 로 시작하므로 그렇지 않은 것이 실패다.
+
+```sql
+WITH turns AS (
+  SELECT role, parsed_query, created_at,
+         LEAD(content) OVER (PARTITION BY session_id ORDER BY id) AS answer
+    FROM v2_chat_messages
+)
+SELECT json_unquote(json_extract(parsed_query, '$.flight.origin'))      AS origin,
+       json_unquote(json_extract(parsed_query, '$.flight.destination')) AS destination,
+       COUNT(*) AS hits, MAX(created_at) AS last_seen
+  FROM turns
+ WHERE role = 'USER'
+   AND json_extract(parsed_query, '$.flight') IS NOT NULL
+   AND (answer IS NULL OR answer NOT LIKE '항공권: %')
+ GROUP BY origin, destination
+ ORDER BY hits DESC;
+```
 
 ### 화면 표시
 
+`textCard` 하나다. 제목은 `출발 → 도착`, 본문은 세 줄까지다.
+
 ```
-인천 → 오사카 · 1/12(화)~1/14(목) · 성인 3명
-1인 예상 최저가 약 OO만 원 (3명 약 OO만 원)
-12월 23일 14:00 조회 기준, 실제 금액은 다를 수 있어요
+인천 → 오사카
+1/12(화) ~ 1/15(금) 왕복 · 성인 3명
+2027년 1월 왕복 3박 기준 1인 예상 최저가 318,400원
+제휴링크가 포함되어 있으며, 수수료가 제공됩니다.
 [트립닷컴에서 보기] [스카이스캐너에서 보기] [마이리얼트립에서 보기]
 ```
 
+제목의 이름은 **사용자가 말한 쪽**이다. "인천"이라고 했으면 공항 이름 `인천`, "서울"이라고 했으면 도시 이름 `서울`이 찍힌다.
+
+둘째 줄은 날짜와 인원이다.
+
+| 말한 것 | 찍히는 것 |
+|---|---|
+| 날짜 + 왕복 | `1/12(화) ~ 1/15(금) 왕복` |
+| 날짜 + 편도 | `1/12(화) 편도` |
+| 날짜 없음 | `날짜 미정 왕복` |
+
+⚠️ **왕복·편도는 `returnDate` 가 아니라 `oneWay` 로 가른다.** 날짜를 말하지 않은 왕복도 `returnDate` 는 null 이라, 날짜로 가르면 "날짜 미정 편도"가 된다.
+
+셋째 줄은 셋 중 하나다.
+
+| 언제 | 문구 |
+|---|---|
+| 그 달 값이 있다 | `2027년 1월 왕복 3박 기준 1인 예상 최저가 318,400원` |
+| 조건이 붙었다 | `직항만 조건은 판매처에서 직접 골라 주세요. 예상가는 표시하지 않았어요.` |
+| 값이 없다 | `가격은 판매처에서 확인해 주세요.` |
+
 - "직항만", "비즈니스석", "아침 출발" 같은 조건이 있으면 예상가가 맞지 않으므로 가격을 숨기고 링크만 보여준다.
+- 편도면 가격을 숨긴다. 모으는 건 왕복 3박뿐이라 그 값을 편도에 보여주면 두 배 가까이 틀린다.
 - 어린이나 유아가 있으면 1인 성인 가격만 표시하고 합계는 내지 않는다.
-- 조회 시각은 `fetched_at`(UTC)을 한국 시간으로 바꿔 표시한다.
+- 애드픽으로 바꾼 판매처(트립닷컴·마이리얼트립)가 하나라도 있으면 제휴 고지를 붙인다.
+- 버튼은 **세 개까지**다 (`MAX_TEXT_CARD_BUTTONS`). 판매처가 마침 셋(`LINK_MERCHANTS`)이라 평소에는 잘리지 않는다.
+- ⚠️ **공항 코드를 못 정하면 세 판매처가 한꺼번에 빠진다.** `datedSearchUrl` 은 출발·도착 둘 다 세 글자 코드가 아니면 `null` 을 돌려주는데(노선을 특정할 수 없으니 틀린 주소를 주느니 안 주는 쪽이다), 세 판매처가 같은 코드를 쓰므로 하나가 막히면 전부 막힌다. 그러면 **버튼도 제휴 고지도 없이 제목과 가격 두 줄만 남은 카드**가 나간다 — 값은 보여 주면서 예약할 길이 없는 꼴이다.
+
+### 발화와 응답
+
+어떤 말이 들어오고 그때 무엇이 나가는지는 **18장**에 관광지·호텔과 나란히 모아 두었다. 셋이 같은 분석기를 거쳐 어디서 갈리는지는 거기서 봐야 보인다.
 
 ### 배치
 
-- 인기 노선은 `v2_flight_batch_routes`에 등록해 매일 새벽 월 단위로 조회한다.
-- 배치에 없는 노선은 사용자가 물을 때 조회한다.
-- 출발이 2주 이내면 사용자가 물을 때 다시 조회한다.
-- 90일이 지난 가격은 삭제한다.
+수집은 외부 배치가 한다. 계약은 `FLIGHT-PRICE-INGEST.md`에 있다.
+
+```
+GET  /api/v2/flight-prices/routes   수집할 노선 목록
+POST /api/v2/flight-prices          최저가 적재 (같은 날 같은 조건이면 덮어쓴다)
+X-Ingest-Token: <FLIGHT_INGEST_TOKEN>
+```
+
+⚠️ **토큰을 `DEBUG_TOKEN`과 나눴다.** 이 값은 외부 업체에 건넨다. `DEBUG_TOKEN`을 주면 `/api/v2/admin/*`이 통째로 열려 장소를 지우고 사용자 기록을 읽는 길까지 따라간다. 비어 있으면 두 경로는 404다.
+
+받는 쪽 규칙: 노선마다 한 번에 한 달(왕복 3박), **어느 달을 모을지는 서버가 정해 `GET routes` 로 알려준다.** 보내는 쪽이 순서를 들고 있으면 배치가 하루 걸렀을 때 그 자리에 멈추고, 서버를 옮기거나 DB 를 비우면 어긋난다. 한 건이 틀려도 나머지는 저장하고, 거절된 건은 자리와 이유를 돌려준다.
+
+훑을 노선은 `v2_flight_batch_routes` 에 있다. `0014_v2_flight_batch_routes.sql` 이 많이 묻는 48개를 손으로 골라 깔았고, `0016_v2_flight_routes_nationwide.sql` 이 한국 전국 공항의 정기 노선으로 넓혀 **225개**가 됐다. 공항쌍이 아니라 도시 쌍이라 인천 → 나리타와 김포 → 하네다가 SEL → TYO 한 줄로 합쳐진다(공항쌍 236 → 도시쌍 225). 한국 출발 한 방향만 넣는다. 왕복을 모으므로 돌아오는 쪽은 같은 노선이고, 국내선만 "제주에서 서울"처럼 거꾸로 묻는 사람이 있어 양쪽을 넣었다.
+
+⚠️ **노선이 4.7배가 되면 외부 배치의 하루 건수도 48 → 225 로 는다.** 노선당 하루 한 건은 그대로다. 수집 쪽에 먼저 알리고 켜야 하고, 버거우면 `priority` 가 낮은 지방 출발부터 `is_active` 를 내린다.
+
+- 모으는 건 외부 배치뿐이다. **사용자가 물을 때 즉석으로 조회하는 길은 없다.** 노선에 쓸 수 있는 가격이 없으면 예상가 없이 카드만 나간다. 카카오가 5초 안에 답을 받아야 하는데(2장) 바깥 API 를 그 안에 끼우면 말풍선 자체가 안 나가기 때문이다.
+- 하루에 달 하나씩 돌아 **12일에 1년치**를 채운다. 12개월을 날마다 다 받으면 노선 225개 기준 하루 2,700건이라 지금의 12배다. 하루 한 달씩이면 건수는 그대로다.
+- `v2_flight_batch_routes.months_ahead` 가 노선마다 몇 달까지 훑을지다. 기본 12이고, 줄이면 그 노선은 가까운 달만 돌고 나머지 차례는 쉰다.
+- **지우는 배치가 필요 없다.** 노선 × 달마다 한 행이라 표가 2,700행에서 멈춘다. 날짜별로 쌓던 `v2_flight_prices` 와 다른 점이 이것이다.
+- ⚠️ **한 노선의 12개 달은 서로 다른 날 조회한 값이다.** 가장 묵은 달은 11일 전 값이라 달끼리 견줄 때 그만큼 오차가 깔린다. 참고가라서 받아들이는 오차다.
 
 ## 13. 제휴 링크와 클릭 추적
 
@@ -1227,9 +1375,11 @@ SELECT place_id, COUNT(*) AS shown, SUM(click_count > 0) AS clicked
 | `ReasonWriterService` | 추천 이유 작성 (LLM) |
 | `PlaceFillService` | AI 검색으로 부족한 장소 보충 |
 | `FlightService` | 항공권 가격 조회, 링크 주소 생성 |
-| `FlightBatchService` | 인기 노선 가격 수집 |
+| `FlightIngestController` | 외부 배치의 노선 목록·최저가 적재 (`IngestTokenGuard` 가 지킨다) |
 | `OutboundLinkService` | 응답 링크 행 만들기, `/v2/r` 클릭 처리 |
 | `V2AffiliateService` | `v2_affiliate_links` 캐시와 애드픽 변환 (v1 `AdpickService` 사용) |
+
+이 표는 **역할 나누기**다. 실제 클래스는 v1 과 겹치지 않게 `V2` 를 붙여 `V2PlaceSearchService` 처럼 쓴다. `ScoringService`·`CoursePlannerService`·`ReasonWriterService` 는 아직 없다 — 14장의 단계 4 몫이다.
 
 ### 임베딩 모델 교체 순서
 
@@ -1246,7 +1396,7 @@ SELECT place_id, COUNT(*) AS shown, SUM(click_count > 0) AS clicked
 - 초기화 API(`POST /admin/reset`)는 비울 테이블을 목록으로 정해 두었으므로 v2 테이블을 비우지 않는다. v2 초기화가 필요하면 따로 만든다.
 - 모델 이름, 점수 비율, 판매처 목록은 설정값으로 관리한다.
 - 프롬프트, 모델, 점수 비율을 바꾸면 테스트 발화를 자동 실행해 비교한다.
-- 폐업한 장소는 삭제하지 않고 `is_active = 0`으로 바꾼다. 저장된 코스와 클릭 기록이 깨지지 않게 하기 위해서다.
+- 폐업한 장소는 `is_active = 0`으로 바꾼다. 삭제하면 저장된 코스와 클릭 기록이 깨진다.
 - 장소에 붙는 기능(리뷰, 찜, 사진)은 `v2_places`에 연결되는 새 `v2_` 테이블로 추가한다.
 
 ## 16. 준비 체크리스트
@@ -1272,6 +1422,7 @@ SELECT place_id, COUNT(*) AS shown, SUM(click_count > 0) AS clicked
 - [ ] OpenAI 장애 시 대체 응답, 사용자별 호출 제한
 - [ ] 대화 저장에 대한 개인정보 처리 방침과 보관 기간
 - [ ] 추천 결과 피드백 (좋아요, 저장) 수집. 클릭은 `v2_outbound_links`로 수집된다
+- [ ] "2월에 어디가 싸?" 받기. 조회는 12장에 있고 질의 분석이 아직 그 의도를 못 뽑는다 — `FLIGHT_SEARCH` 에 도착지 없이 달만 있는 갈래가 필요하다
 
 ## 17. 구현된 엔드포인트 (3단계까지)
 
@@ -1288,7 +1439,7 @@ SELECT place_id, COUNT(*) AS shown, SUM(click_count > 0) AS clicked
 | 경로 | 동작 |
 |---|---|
 | `regions`, `categories`, `tag-types`, `tags`, `facilities`, `place-links`, `room-types`, `flight-cities`, `flight-airports`, `flight-batch-routes` | 목록·하나·등록·수정·삭제 |
-| `flight-prices`, `affiliate-links`, `chat-sessions`, `courses` | 목록·하나·삭제 (기록·캐시) |
+| `flight-prices`, `flight-month-prices`, `affiliate-links`, `chat-sessions`, `courses` | 목록·하나·삭제 (기록·캐시) |
 | `flight-searches`, `outbound-links`, `chat-messages`, `course-items`, `place-fill-logs` | 목록·하나 (기록) |
 | `places` | 목록·하나(딸린 것 전부)·등록·수정·삭제. 클릭·코스 기록이 가리키면 삭제는 409 — `isActive=false`로 뺀다 |
 | `places/{id}/stay`, `places/{id}/attraction` | 상세 저장(PUT)·삭제 |
@@ -1316,7 +1467,7 @@ SELECT place_id, COUNT(*) AS shown, SUM(click_count > 0) AS clicked
 | 응답 칸 | 내용 |
 |---|---|
 | `parsedQuery` | 분석 결과 전체 |
-| `trace.stage` | 어디서 끝났나: `places`, `no-places`, `unknown-region`, `ask`(되물음), `flight`, `flight-problem`, `coming-soon`, `help`, `analyze-failed` |
+| `trace.stage` | 어디서 끝났나: `places`, `no-places`, `unknown-region`, `ask`(되물음), `flight`, `flight-browse`(도착지를 안 말해 목록을 보여줌), `flight-problem`, `coming-soon`, `help`, `analyze-failed` |
 | `trace.search` | 후보를 찾은 지역 id, 임베딩 사용 여부, 후보 수, 시설이 없어 뺀 곳, 원한 태그와 가중치 |
 | `trace.search.ranked` | 점수순 상위 20곳: 최종 점수, 유사도(편 값과 원래 값), 태그 점수, 인기도, 검수 전 여부, 거리, 확인 안 된 시설, 맞은 태그, 카드에 나갔는지(`picked`) |
 | `trace.history`, `trace.recentPlaces` | 분석기에 넘긴 이전 대화와 직전 추천 장소 |
@@ -1324,3 +1475,305 @@ SELECT place_id, COUNT(*) AS shown, SUM(click_count > 0) AS clicked
 | `response` | 카카오 사용자가 받는 응답 JSON 그대로 |
 | `analyzeMs`, `searchMs`, `totalMs` | 단계별 시간 |
 
+---
+
+## 18. 발화와 응답 — 항공권·관광지·호텔
+
+실제로 들어오는 말과 그때 나가는 답이다. 셋이 **같은 분석기 하나**(7장)를 거치고 거기서 갈라지므로, 따로 보면 왜 이렇게 답하는지가 안 보인다. 그래서 나란히 둔다.
+
+표가 어떻게 차 있느냐로 같은 발화의 답이 갈리는데, **빈 것이 오류로 보이지 않는 경우가 많다.** 도메인마다 그 목록을 따로 적어 둔 까닭이다.
+
+### 셋이 어디서 갈리나
+
+| | 항공권 | 관광지 | 호텔 |
+|---|---|---|---|
+| 의도 | `FLIGHT_SEARCH` | `PLACE_RECOMMEND` | `PLACE_RECOMMEND` (종류가 `STAY`) |
+| 되묻는 것 | 출발지·도착지가 **둘 다** 없을 때, 그리고 박수 | 지역 | 지역 |
+| 카드 | `textCard` 한 장 | `listCard` (다섯 줄) | `listCard` (다섯 줄) |
+| 거는 링크 | 판매처 세 곳의 검색 주소 | 지도 | 예약 주소가 있으면 예약, 없으면 지도 |
+| 값을 보여주나 | **그렇다** — 달 단위 예상 최저가 | 아니다 | 아니다 (판매처가 보여준다) |
+| 날짜를 안 말하면 | 가장 가까운 달로 답한다 | 쓸 데가 없다 | 내일 체크인 1박 2명으로 연다 |
+| 못 찾았을 때 | 도시·공항 이름을 다시 묻는다 | 다른 지역·종류를 권한다 | 관광지와 같다 |
+
+호텔이 관광지와 같은 의도인 것은 일부러다. 사람이 "강릉 호텔" 과 "강릉 카페" 를 다른 종류의 질문으로 여기지 않기 때문이다. 갈리는 곳은 **링크를 만들 때 한 번뿐**이다.
+
+### 되묻기를 줄인 까닭
+
+세 도메인에 공통으로 적용한 원칙이다.
+
+되물으면 한 번 더 오가야 하고, 그 사이에 떠나는 사람이 많았다. 그래서 **넘겨짚을 수 있는 것은 넘겨짚고, 무엇을 채웠는지 카드에 적는다.** 날짜·인원·출발지가 그렇다. 되묻는 것은 넘겨짚으면 엉뚱한 답이 되는 것 — 지역, 그리고 출발지와 도착지가 둘 다 없는 경우뿐이다.
+
+채운 값을 밝히지 않으면 사용자는 자기가 말한 조건으로 검색된 줄 안다. 그게 되묻기보다 나쁘다.
+
+### 18-1. 항공권
+
+#### 1. 들어오는 말과 그때 나가는 것
+
+**되묻는 길이 하나뿐이다.** 출발지는 넘겨짚고, 도착지는 목록으로 받는다.
+
+| 발화 | 무엇이 없나 | 어떻게 되나 |
+|---|---|---|
+| `인천에서 오사카 1월 12일 3박` | — | 바로 검색 |
+| `오사카 가는 비행기` | 출발지 | **서울에서 떠나는 것으로 친다.** 되묻지 않는다 |
+| `인천에서 출발하는 항공권` | 도착지 | **갈 수 있는 곳을 목록으로 보여준다** (아래 2번) |
+| `항공권 알아봐줘` | 둘 다 | `항공권을 찾으려면 출발지, 도착지를 알려주세요.` |
+| `인천에서 오사카 1월 12일` | 박수 | `항공권을 찾으려면 머무는 기간을 알려주세요. 편도면 편도라고 말해 주세요.` |
+
+⚠️ **묻지 않는 것이 셋이다.**
+
+- **출발지.** 안 말하면 서울이다. 공항은 여기서 정하지 않는다 — 국내선이면 김포, 해외면 인천으로 아래 8번이 가른다. 사용자가 "인천" 이라고 콕 집어 말한 것과는 `airport` 칸으로 구분해 둔다.
+- **도착지.** 안 말하면 목록을 준다. 되물으면 사람이 목적지를 떠올려야 하지만, 목록을 주면 누르기만 하면 된다.
+- **날짜.** 예상가를 달 단위로 모으므로 날짜가 없어도 줄 말이 있다. 박수(`flight.nights`)는 **날짜를 말했을 때만** 묻는다 — 그때만 돌아오는 날을 링크에 넣어야 한다. 도착지를 아직 안 골랐으면 박수도 묻지 않는다.
+
+둘 다 없을 때만 되묻는 까닭은, 어디서 떠나는지는 넘겨짚을 수 있어도 **어디로 갈지까지 넘겨짚을 수는 없어서**다. 그때는 보여줄 목록조차 고를 수 없다.
+
+#### 2. 도착지를 안 말했을 때 — 둘러보기
+
+`v2_flight_batch_routes` 에서 그 출발지의 노선을 `priority` 순으로 열 곳 집어 보여준다. 가격은 **가장 가까운 달**의 값을 함께 싣는다.
+
+```
+┌─ 인천에서 어디로 갈까요? ──────┐
+│ 오사카     2027년 1월 318,400원~ │
+│ 도쿄       2027년 1월 287,000원~ │
+│ 후쿠오카    2027년 1월 192,500원~ │
+│ 다낭       2027년 2월 425,000원~ │
+│ 방콕                           │   ← 아직 안 모은 노선. 이름만 보여준다
+└────────────────────────────────┘
+┌─ 인천 출발 — 이런 곳도 있어요 ──┐
+│ … 다섯 줄 더                    │
+└────────────────────────────────┘
+```
+
+줄을 누르면 `인천에서 오사카 항공권` 이 **사용자 발화로 다시 들어온다**(`action: "message"`). 그래서 어느 줄을 눌렀는지 서버가 기억할 필요가 없다 — 고른 결과가 다음 질문의 문장 자체가 되기 때문이다. 직접 타이핑한 사람과 누른 사람이 같은 길을 타는 것도 이 덕이다.
+
+| 왜 그렇게 했나 | 까닭 |
+|---|---|
+| 열 곳 | listCard 가 다섯 줄(`MAX_LIST_ITEMS`)이라 두 장이면 열 줄이다. 말풍선은 세 개까지(`MAX_OUTPUTS`)라 카드 두 장에 멘션 한 장이 딱 맞는다 |
+| 목적지를 `v2_flight_batch_routes` 에서 | 수집이 도는 노선이 곧 예상가를 보여줄 수 있는 노선이다. 이 표에 없는 곳을 올리면 눌러도 값이 없다 |
+| 가격 없는 곳도 남긴다 | 빼면 그 도시행 항공권이 아예 없는 것처럼 보인다. 값 없이 이름만 보여주고, 누르면 링크는 정상으로 나간다 |
+| 나라 단계 없음 | 서울 출발이 40개국이라 나라를 거치면 다섯 줄에 안 들어간다. 권역을 한 단계 더 두는 대신 누르는 횟수를 줄였다 |
+
+보여줄 노선이 아예 없으면(`v2_flight_batch_routes` 가 그 출발지에 대해 비었다) 목록 대신 이렇게 답한다.
+
+```
+인천에서 출발하는 노선을 아직 모으지 못했어요. 가고 싶은 도시를 말해 주세요.
+```
+
+⚠️ **`messageText` 는 봇이 실제로 알아듣는 문장이어야 한다.** 출발지는 사용자가 말한 표기가 아니라 시드에 있는 이름(`origin.label`)을 쓴다. 눌렀는데 "찾지 못했어요" 가 나오면 목록 자체가 쓸모없어진다. 시드의 모든 노선에 대해 이 왕복이 성립하는지는 `test/v2-flight-seed.spec.ts` 가 매번 확인한다.
+
+#### 3. 왕복과 편도
+
+**말하지 않으면 왕복이다.** 편도는 "편도" 라고 말했을 때만 된다 (`oneWay` 는 그때만 `true`).
+
+| 발화 | 어떻게 읽나 |
+|---|---|
+| `인천에서 오사카 1월 12일 3박` | 왕복 |
+| `인천에서 오사카 1월 12일` | 왕복 (박수를 되묻는다) |
+| `인천에서 오사카 1월 12일 편도` | 편도 |
+| `오사카 항공권` | 왕복, 날짜 미정 |
+
+⚠️ **`returnDate` 가 없다고 편도가 아니다.** 날짜를 말하지 않은 왕복도 `returnDate` 는 null 이다. 둘을 가르는 것은 `oneWay` 칸뿐이라, 날짜로 가르면 카드에 `날짜 미정 편도` 가 찍힌다.
+
+#### 4. 이름 풀기 — `v2_flight_airports` → `v2_flight_cities` → `v2_regions` → 오타 교정
+
+| 발화의 이름 | 어디서 걸리나 | 결과 |
+|---|---|---|
+| `인천` | 공항 이름 | 도시 SEL, 공항 ICN. 제목에 `인천` |
+| `서울` | 도시 이름 | 도시 SEL, 공항은 대표(ICN). 제목에 `서울` |
+| `오사까` | 오타 교정 | 도시 OSA (`ㅋ`↔`ㄲ`, 자모 1) |
+| `싱가폴` | 오타 교정 | 도시 SIN `싱가포르` (음절로는 2, 자모로는 1) |
+| `블라디보스톡크` | 오타 교정 | 도시 VVO `블라디보스토크` |
+| `서올` | 오타 교정 | 도시 SEL `서울` (`ㅜ`↔`ㅗ`, 자모 1) |
+| `하누이` | 오타 교정 | 도시 HAN `하노이` — 자모 1 이고, `하와이`는 2 라 헷갈리지 않는다 |
+| `하오이` | 교정 포기 | **못 찾음** — `하노이`와도 `하와이`와도 자모 1 이라 찍을 수 없다 |
+| `괌` | 교정 안 함 | 등록된 이름이라 그대로 걸린다. 한 음절은 **교정의 후보가 아니다** |
+| `강릉` | 아무 데도 | **못 찾음** — 항공 도시가 아니고 `v2_regions` 연결도 없다 |
+| `거제도` | 아무 데도 | **못 찾음** — 비행기로 가는 곳이 아니라 시드에서 뺐다 |
+
+못 찾으면 이렇게 답한다.
+
+```
+출발지(거제도)에 맞는 도시나 공항을 찾지 못했어요. 도시나 공항 이름으로 다시 알려주세요.
+```
+
+오타 교정이 **맨 뒤**인 것이 중요하다. 앞의 셋은 등록된 이름이고 교정은 짐작이라, 짐작이 등록된 이름을 이기면 안 된다. 규칙은 — 이름을 자모로 풀어 재고(`jamo`), 자모 길이 6 이하면 1·10 이하면 2·그보다 길면 3 까지 보며(긴 쪽 기준), 자모 4 미만은 아예 보지 않고, 가까운 이름이 둘이면 포기한다. IATA 코드는 후보에서 뺀다 (`SEL`·`SEA` 처럼 한 글자 차이가 수두룩하다). **오타를 `aliases`에 적어 메우는 대신 자모 거리로 받는다** — `싱가폴`·`코타키나바루`·`블라디보스톡`처럼 받침·모음 하나가 흔들린 표기는 사전에 없어도 걸린다.
+
+#### 5. 날짜
+
+| 발화 | `departDate` | 응답 |
+|---|---|---|
+| `인천에서 오사카 1월 12일 3박` | `2027-01-12` | 그 달(`2027-01`) 예상가 |
+| `오사카 항공권` | null | **가장 가까운 달** 예상가, 카드엔 `날짜 미정 왕복` |
+| `인천에서 오사카 2월 30일 3박` | — | `출발 날짜를 다시 알려주세요. 지난 날짜이거나 없는 날짜예요.` |
+| `인천에서 오사카 작년 3월 3박` | — | 위와 같다 (지난 날짜) |
+
+연도를 말하지 않으면 **오늘 이후 가장 가까운 해**로 읽는다. 12월 23일에 "1월 12일"이라고 하면 내년 1월이다.
+
+#### 6. DB 에 무엇이 있고 없느냐에 따라
+
+같은 발화라도 표가 어떻게 차 있느냐로 답이 갈린다. **빈 것이 오류로 보이지 않는 경우가 많아** 따로 적는다.
+
+| 표 / 칸 | 비어 있으면 | 사용자에게 어떻게 보이나 |
+|---|---|---|
+| `v2_flight_cities`·`v2_flight_airports` | 그 이름이 없다 | `…에 맞는 도시나 공항을 찾지 못했어요` |
+| `v2_flight_airports` | 이름은 찾았는데 **그 도시에 딸린 공항 행이 하나도 없다** | `searchAirport` 가 `null` 이 되어 판매처 주소를 못 만든다 → **버튼 없는 카드.** 가격은 그대로 뜬다. 시드 226곳은 전부 공항이 있으니, 관리 화면에서 도시만 넣고 공항을 빠뜨렸을 때 생긴다 |
+| `v2_flight_cities.country_code` | NULL = 모름 | **해외로 친다.** 국내선인데 인천으로 나가 김포 노선을 통째로 못 보여준다 |
+| `provider_codes.defaultAirport` | 공항이 여럿인데 없다 | 코드순 첫 공항을 쓴다. 서울이 GMP 로, 도쿄가 HND 로 나간다 |
+| `v2_flight_cities.region_id` | 연결이 없다 | 지역 이름(`강릉`)으로는 항공 도시를 못 찾는다 |
+| `v2_flight_month_prices` | 그 달이 없다 | 예상가 줄이 `가격은 판매처에서 확인해 주세요.` 로 바뀐다. **링크는 그대로 나간다** |
+| `v2_flight_month_prices.fetched_at` | 45일보다 묵었다 | 없는 것과 같다 |
+| `v2_flight_batch_routes` | 그 노선이 없다 | 수집이 영영 안 돌아 그 노선은 **늘** 예상가가 없다 |
+| `v2_affiliate_links` / 애드픽 | 변환 실패 | 원본 주소로 보낸다. 사용자는 차이를 모르고 수익만 없다 |
+
+⚠️ 첫 줄과 맨 끝을 뺀 나머지는 **아무 데도 오류가 안 찍힌다.** 카드는 멀쩡히 나가고 가격 줄만 조용히 바뀐다. 그래서 "왜 예상가가 안 보이지" 는 대개 노선이 `v2_flight_batch_routes` 에 없거나 수집이 멈춘 것이다 — 관리 화면의 `flight-batch-routes` 에서 `last_run_at`·`last_status` 를 먼저 본다.
+
+#### 7. 가격을 일부러 숨기는 경우
+
+값이 있어도 안 보여주는 때가 있다. 틀린 숫자를 주느니 안 주는 편이 낫다.
+
+숨기는 길이 둘이고 **문구가 다르다.**
+
+| 발화 | 왜 숨기나 | 나가는 줄 |
+|---|---|---|
+| `인천에서 오사카 1월 12일 편도` | 모으는 건 왕복 3박뿐이다. 편도에 쓰면 두 배 가까이 틀린다 | `가격은 판매처에서 확인해 주세요.` |
+| `직항만 인천에서 방콕 2월 10일 3박` | 최저가는 보통 경유편이다 | `직항만 조건은 판매처에서 직접 골라 주세요. 예상가는 표시하지 않았어요.` |
+| `비즈니스석으로 인천 파리 3박` | 이코노미 기준으로 모은다 | 위와 같은 꼴 (`비즈니스석 조건은 …`) |
+
+편도는 **조회 자체를 하지 않는다**(`price` 가 null). 그래서 값이 없을 때와 같은 줄이 나간다. 조건이 붙은 쪽은 조회는 하되 `priceHidden` 에 담아 무엇 때문에 숨겼는지 말해 준다 — 사용자가 조건을 뺄지 고를 수 있어야 해서다.
+
+#### 8. 국내선
+
+양쪽 도시의 `country_code` 가 모두 `KR` 일 때만 서울 쪽 끝을 김포로 바꾼다.
+
+| 발화 | 링크에 들어가는 공항 |
+|---|---|
+| `서울에서 제주 1월 5일 2박` | `GMP` → `CJU` |
+| `인천에서 제주 1월 5일 2박` | `ICN` → `CJU` (콕 집어 말했다) |
+| `서울에서 오사카 1월 5일 3박` | `ICN` → `KIX` (국제선이라 그대로) |
+| `청주에서 제주 1월 5일 2박` | `CJJ` → `CJU` (서울이 안 끼면 바꿀 것이 없다) |
+
+바꾸는 것은 **링크에 넣을 공항 코드뿐**이다. 도시는 서울 그대로고 가격 조회도 도시 쌍으로 하므로 영향이 없다.
+
+### 18-2. 관광지
+
+#### 1. 들어오는 말과 그때 나가는 것
+
+| 발화 | 무엇이 없나 | 어떻게 되나 |
+|---|---|---|
+| `강릉 바다 보이는 카페 추천해줘` | — | 강릉(하위 지역 포함)에서 카페·바다를 찾아 다섯 곳 |
+| `강릉 추천해줘` | 종류 | **숙소를 뺀 전부**로 본다. 되묻지 않는다 |
+| `카페 추천해줘` | 지역 | `어느 지역을 찾으세요?` |
+| `거기 근처 맛집` | — | 직전에 추천한 장소에서 2km 안. 다섯 곳이 안 되면 5km 로 한 번 넓힌다 |
+| `주차 되는 강릉 카페` | — | 주차가 **아니라고** 적힌 곳은 뺀다. 확인 안 된 곳은 뒤로 미루고 `확인 필요` 를 붙인다 |
+
+되묻는 것은 지역 하나뿐이다.
+
+```
+어느 지역을 찾으세요?
+예) 강릉 바다 보이는 카페 추천해줘
+```
+
+#### 2. 지역 이름 풀기
+
+`v2_regions` 를 이름과 별칭으로 찾는다(`강원도`·`gangneung` 같은 별칭을 시드에 넣어 뒀다). 못 찾으면 이렇게 답한다.
+
+```
+'제주시내' 지역은 아직 준비되지 않았어요. 다른 지역으로 물어봐 주세요.
+```
+
+⚠️ **항공 도시와 지역은 다른 표다.** `강릉` 은 `v2_regions` 에 있지만 `v2_flight_cities` 에는 없다(비행기로 가는 곳이 아니라 시드에서 뺐다). 반대로 `오사카` 는 항공 도시지만 지역이 아니다. 둘을 잇는 칸이 `v2_flight_cities.region_id` 인데, 비어 있으면 지역 이름으로 항공권을 찾지 못한다.
+
+#### 3. 찾았는데 아무것도 없을 때
+
+```
+강릉에서 카페를 아직 찾지 못했어요. 다른 지역이나 종류로 물어봐 주세요.
+```
+
+근처 검색이었으면 앞을 `경포 해변 근처에서` 처럼 기준 장소로 바꿔 말한다.
+
+종류를 어떻게 말했느냐로 가운데 말이 갈린다. 하나면 그 이름(`카페를`), 둘이면 점으로 잇고(`카페·바다를`), **숙소를 뺀 전부면 `장소를` 로 뭉친다** — 종류를 말하지 않은 사람에게 "바다·맛집·카페를 못 찾았다" 고 늘어놓아 봐야 읽히지 않는다.
+
+#### 4. DB 에 무엇이 있고 없느냐에 따라
+
+| 표 / 칸 | 비어 있으면 | 사용자에게 어떻게 보이나 |
+|---|---|---|
+| `v2_regions` | 그 이름이 없다 | `…지역은 아직 준비되지 않았어요` |
+| `v2_places` | 그 지역에 장소가 없다 | `…아직 찾지 못했어요` |
+| `v2_place_embeddings` | 그 장소의 벡터가 없다 | **조용히 유사도 0 이 된다.** 태그와 인기도만으로 줄 세우므로, 말로 적은 분위기("조용한")가 순위에 안 먹는다 |
+| `v2_places.description` | 없다 | 카드 줄에 설명이 빠진다. 거리와 `확인 필요` 만 남는다 |
+| `v2_places.lat`·`lng` | 없다 | 지도 링크가 엉뚱한 곳을 가리킨다. 근처 검색의 기준으로도 쓸 수 없다 |
+| `v2_place_facilities` | 그 시설이 **확인 안 됨** | 뒤로 밀고 `확인 필요` 를 붙인다. 아예 없는 것과 "없다고 적힌 것" 은 다르다 — 후자만 뺀다 |
+| `v2_places.is_verified` | 검수 전(`auto`) | 이름 뒤에 `*` 가 붙고 카드 밑에 `* 표시는 아직 검수 전 정보예요.` |
+| `v2_place_links` | 없다 | 지도 링크로 나간다. 관광지는 원래 지도라 티가 안 난다 |
+
+⚠️ **벡터가 없는 것이 가장 알아채기 어렵다.** 카드는 다섯 곳을 멀쩡히 채워 나가고, 다만 "분위기" 로 고른 순위가 아니게 된다. 임베딩 모델을 바꾼 뒤 다시 만들지 않으면 전부 이 상태가 된다(15장). 관리 화면 발화 테스트의 `trace.search` 에 임베딩을 썼는지가 찍히니 거기서 본다.
+
+#### 5. 카드에 붙는 안내
+
+다섯 줄 카드 밑에 붙는 말들이다. 해당할 때만 나간다.
+
+| 안내 | 언제 |
+|---|---|
+| `가까운 곳이 적어 5.0km 안에서 찾았어요.` | 근처 검색에서 반경을 넓혔을 때 |
+| `"확인 필요" 표시는 시설 정보가 확인되지 않은 곳이에요.` | 그런 곳이 한 곳이라도 있을 때 |
+| `* 표시는 아직 검수 전 정보예요.` | 검수 전 장소가 섞였을 때 |
+| 제휴 고지 | 애드픽으로 바꾼 판매처 링크가 있을 때 (호텔만 해당) |
+| 숙소 날짜·인원 고지 | 아래 18-3 |
+
+### 18-3. 호텔
+
+#### 1. 관광지와 같은 길을 탄다
+
+의도도 검색도 카드도 관광지와 같다. `STAY` 종류로 좁혀 찾을 뿐이다. 갈리는 곳은 **링크를 만들 때 한 번**이다.
+
+| 그 장소에 `v2_place_links` 행이 | 거는 링크 |
+|---|---|
+| 있다 | 판매처 예약 주소 + **사용자 날짜·인원**. 애드픽을 거쳐 추적 링크로 바꾼다 |
+| 없다 | 지도. 관광지와 똑같다 |
+
+⚠️ **종류를 말하지 않으면 숙소는 빠진다.** `강릉 추천해줘` 는 숙소를 뺀 전부로 읽는다. 묻지도 않은 호텔을 섞어 보여주면 추천이 광고로 읽히기 때문이다. 호텔은 `호텔`·`숙소` 라고 말했을 때만 나온다.
+
+#### 2. 날짜와 인원 — 말하지 않은 것은 채우고, 채웠다고 적는다
+
+| 말하지 않은 것 | 무엇으로 채우나 | 왜 |
+|---|---|---|
+| 체크인 | **내일** (`CHECKIN_AFTER_DAYS = 1`) | 당일 예약은 선택지가 거의 없고 요금도 비정상이라, 열어 봐야 "이 지역엔 호텔이 없나" 로 읽힌다 |
+| 박수 | 1박 (`DEFAULT_NIGHTS`) | — |
+| 인원 | 성인 2명 (`DEFAULT_ADULTS`) | — |
+
+| 말했는데 못 쓰는 값 | 어떻게 하나 |
+|---|---|
+| 지난 날짜 | 못 읽은 것으로 보고 기본값으로 돌린다 |
+| 체크아웃이 체크인보다 앞이거나 같다 | 같은 날도 안 된다 — 호텔은 1박 이상이어야 폼이 열린다. 기본값으로 돌린다 |
+| 성인 7명 이상 | 6명(`MAX_ADULTS`)으로 맞추고 **맞췄다고 카드에 적는다** |
+
+채운 값은 반드시 카드에 적는다.
+
+```
+숙소 링크는 1/12(화) 체크인 2박, 성인 2명 기준으로 열려요.
+```
+
+말하지 않아 채운 것이 있으면 괄호가 붙는다.
+
+```
+숙소 링크는 12/25(금) 체크인 1박, 성인 2명 기준으로 열려요. (날짜·인원을 말하지 않아 기본값이에요)
+```
+
+인원을 맞췄으면 그것도 덧붙는다.
+
+```
+… 요청하신 8명은 한 번에 검색할 수 없어 6명으로 열어요.
+```
+
+⚠️ **기본값이 사는 곳은 `resolveStay` 하나뿐이다.** 주소를 만드는 쪽과 고지를 적는 쪽이 각자 채우면, 적어 놓은 날짜와 실제로 열리는 날짜가 갈린다. 그 어긋남은 사용자가 결제 직전에야 알아챈다.
+
+#### 3. DB 에 무엇이 있고 없느냐에 따라
+
+관광지의 표가 그대로 적용되고, 여기에 둘이 더 붙는다.
+
+| 표 / 칸 | 비어 있으면 | 사용자에게 어떻게 보이나 |
+|---|---|---|
+| `v2_place_links` | 그 숙소에 예약 주소가 없다 | **지도 링크로 나간다.** 카드는 멀쩡해 보이지만 예약으로 이어지지 않고 수익도 없다 |
+| `v2_affiliate_links` / 애드픽 | 변환 실패 | 원본 예약 주소로 보낸다. 사용자는 차이를 모르고 수익만 없다 |
+
+⚠️ 둘 다 **아무 데도 오류가 안 찍힌다.** 숙소를 넣고 예약 주소를 빠뜨리면 그 숙소는 영영 지도만 가리킨다. 관리 화면에서 `v2_place_links` 가 빈 `STAY` 장소를 주기적으로 봐야 하는 까닭이다.

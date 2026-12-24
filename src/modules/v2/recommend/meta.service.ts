@@ -28,6 +28,8 @@ export interface RegionRow {
 export interface FlightCityRow {
   code: string;
   name: string;
+  /** ISO 3166-1 alpha-2. **국내선 판정에만 쓴다.** null 은 모름이고, 모르면 해외로 친다. */
+  country_code: string | null;
   aliases: string[] | null;
   region_id: number | null;
   provider_codes: Record<string, unknown> | null;
@@ -95,7 +97,7 @@ export class V2MetaService {
         'SELECT id, parent_id, level, name, aliases, country_code, timezone FROM v2_regions ORDER BY id',
       ),
       this.db.select<FlightCityRow>(
-        'SELECT code, name, aliases, region_id, provider_codes FROM v2_flight_cities ORDER BY code',
+        'SELECT code, name, country_code, aliases, region_id, provider_codes FROM v2_flight_cities ORDER BY code',
       ),
       this.db.select<AirportRow>('SELECT code, city_code, name, aliases FROM v2_flight_airports ORDER BY code'),
     ]);
