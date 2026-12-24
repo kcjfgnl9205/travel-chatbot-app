@@ -47,12 +47,33 @@ export function useV2ResourceListQuery(
   })
 }
 
-/** 선택지로 쓸 만큼만 가져온다. 기준 목록은 이 크기를 넘지 않는다. */
-const OPTIONS_PAGE_SIZE = '200'
+/**
+ * 한 장에 받을 수 있는 가장 큰 수. 서버는 이걸 넘기면 **조용히 자르지 않고 400 으로 막는다**
+ * (`common/pagination.ts`) — 넘겨 받은 줄 알고 그리면 데이터가 빠진 걸 아무도 모르기 때문이다.
+ */
+const MAX_PAGE_SIZE = 100
+
+/** 선택지로 받아 올 장 수의 한계. 항공 도시가 226 개라 한 장으로는 모자란다. */
+const MAX_PAGES = 6
 
 export interface ResourceOption {
   value: string
   label: string
+}
+
+/** 기준 목록 한 표를 끝까지 받는다. 장 수는 `MAX_PAGES` 에서 끊는다. */
+async function fetchAll(path: V2ResourceConfig['path']): Promise<ResourceRow[]> {
+  const rows: ResourceRow[] = []
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const { data, error, response } = await apiClient.GET(path, {
+      params: { query: { page: String(page), pageSize: String(MAX_PAGE_SIZE) } },
+      headers: skipErrorToast,
+    })
+    if (!data) throw toApiError(error, response.status)
+    rows.push(...(data.items as ResourceRow[]))
+    if (!data.pagination.hasNext) break
+  }
+  return rows
 }
 
 /**
@@ -66,12 +87,8 @@ export function useV2ResourceOptionsQuery(source: MaybeRefOrGetter<ResourceOptio
     queryFn: async (): Promise<ResourceOption[]> => {
       const from = toValue(source)
       if (!from) return []
-      const { data, error, response } = await apiClient.GET(V2_RESOURCES[from.resource].path, {
-        params: { query: { pageSize: OPTIONS_PAGE_SIZE } },
-        headers: skipErrorToast,
-      })
-      if (!data) throw toApiError(error, response.status)
-      return (data.items as ResourceRow[]).map((row) => ({
+      const rows = await fetchAll(V2_RESOURCES[from.resource].path)
+      return rows.map((row) => ({
         value: String(row[from.value] ?? ''),
         label: String(row[from.label] ?? row[from.value] ?? ''),
       }))

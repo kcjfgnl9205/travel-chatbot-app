@@ -26,7 +26,7 @@ const CHOICES: { value: Status; label: string }[] = [
 
 const { data, isPending, error, refetch } = useV2ResourceListQuery(
   () => V2_RESOURCES.facilities,
-  () => ({ pageSize: '200', sort: 'name' }),
+  () => ({ pageSize: '100', sort: 'name' }),
 )
 
 const items = computed(() =>

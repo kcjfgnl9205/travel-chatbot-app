@@ -20,10 +20,10 @@ const emit = defineEmits<{ 'update:open': [value: boolean] }>()
 /** 새로 고른 태그의 처음 점수. 0.7~0.8 이 "잘 어울림" 이다. */
 const DEFAULT_SCORE = 0.8
 
-// 태그 목록은 기준 목록이라 길지 않다 — 한 번에 받아 종류별로 묶는다.
+// 한 장이 100 줄까지다(서버 상한). 태그·시설은 그보다 적다.
 const { data, isPending, error, refetch } = useV2ResourceListQuery(
   () => V2_RESOURCES.tags,
-  () => ({ pageSize: '200', sort: 'type' }),
+  () => ({ pageSize: '100', sort: 'type' }),
 )
 
 const chosen = ref(toTagScores(props.tags))
