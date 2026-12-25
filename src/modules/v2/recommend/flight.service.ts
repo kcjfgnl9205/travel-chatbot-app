@@ -44,6 +44,8 @@ export interface ShownPrice {
  * (`MAX_OUTPUTS`) 카드 두 장에 멘션 한 장이 딱 맞는다. 늘리면 멘션 버튼이 조용히 잘린다.
  */
 export const BROWSE_DESTS = 10;
+/** 그 출발지 노선이 없을 때 권하는 도시 수. textCard 버튼이 세 개까지다. */
+export const SUGGESTED_DESTS = 3;
 
 /**
  * "가장 싼 곳" 에 올릴 노선 수. 카드 버튼이 세 개까지라(`MAX_TEXT_CARD_BUTTONS`) 세 곳이다.
@@ -106,14 +108,22 @@ export type FlightPlan =
       /** 가격 있는 노선이 하나도 없어 우선순위 순으로 채웠다. */
       unpriced: boolean;
     }
-  /** 도착지를 안 말했다. 어디로 갈 수 있는지 보여주고 고르게 한다 (18장 둘러보기). */
-  | { kind: 'browse'; origin: FlightEnd; dests: BrowseDest[] }
+  /**
+   * 도착지를 안 말했다. 어디로 갈 수 있는지 보여주고 고르게 한다 (18장 둘러보기).
+   * `suggested` 면 그 출발지 노선이 하나도 없어 **다른 출발지에서 많이 찾는 도시**를 골랐다.
+   */
+  | { kind: 'browse'; origin: FlightEnd; dests: BrowseDest[]; suggested: boolean }
   | {
       kind: 'ok';
       /** `v2_flight_searches` 행. 기록하지 않았으면(관리 화면 발화 테스트) null. */
       searchId: number | null;
       origin: FlightEnd;
       dest: FlightEnd;
+      /**
+       * 나라("칠레")를 말했는데 그 나라 노선을 하나도 안 모아 **대표 도시로 대신** 링크를
+       * 만들었다. 아니면 null. `dest.label` 은 이때 나라 이름이다.
+       */
+      country: FlightCountry | null;
       /** 사용자가 날짜를 말했을 때만. 안 말했으면 null 이고 카드도 날짜를 찍지 않는다. */
       departDate: string | null;
       /** 날짜 없이 **달만** 말했을 때 (`YYYY-MM`). 예상가는 그 달 값만 쓴다. */
@@ -180,17 +190,26 @@ export class V2FlightService {
     // ⚠️ `parsed.country` 는 보지 않는다. 분석기가 국내 질문마다 "대한민국" 을 채우곤 해서,
     //    그걸 믿으면 "항공권 알려줘" 가 국내선 최저가 목록이 된다. 나라는 도착지로만 받는다.
     const country = countryOf(f.destination, ctx.meta);
-    if (country) return this.cheapest(from, wantMonth, country, null, ctx);
-    if (!f.destination) {
+    let to: FlightEnd | null;
+    if (country) {
+      const picked = await this.cheapest(from, wantMonth, country, null, ctx);
+      if (picked.kind !== 'cheapest' || picked.picks.length) return picked;
+      // ⚠️ 그 출발지에서 그 나라로 가는 노선을 하나도 안 모았다("칠레 항공권"). 고를 게
+      //    없다고 끝내지 않고 그 나라 대표 도시로 판매처 링크를 준다 — 가격은 못 찾았다고
+      //    밝힌다. 카드에는 도시가 아니라 사용자가 말한 나라 이름을 찍는다.
+      to = await this.countryEnd(from, country, ctx);
+      if (!to) return picked;
+    } else if (!f.destination) {
       // "가장 싼 곳" 이면 값싼 순서로, 아니면 많이 가는 순서로 보여준다. 되물으면 사람이
       // 목적지를 떠올려야 하지만, 목록을 주면 누르기만 하면 된다.
       // "해외 항공권" 처럼 범위를 말했으면 나라를 말했을 때처럼 싼 곳을 고른다.
       return f.cheapest || f.area
         ? this.cheapest(from, wantMonth, null, f.area, ctx)
         : this.browse(from, ctx);
+    } else {
+      to = resolveEnd(f.destination, ctx.meta);
+      if (!to) return { kind: 'unknown-place', which: 'destination', name: f.destination };
     }
-    const to = resolveEnd(f.destination, ctx.meta);
-    if (!to) return { kind: 'unknown-place', which: 'destination', name: f.destination };
     const [origin, dest] = domesticAirports(from, to, ctx.meta);
 
     const returnDate = departDate && !f.oneWay ? addDays(departDate, parsed.nights ?? 0) : null;
@@ -260,6 +279,7 @@ export class V2FlightService {
       searchId,
       origin,
       dest,
+      country,
       departDate,
       departMonth,
       returnDate,
@@ -333,10 +353,17 @@ export class V2FlightService {
    *    누르면 링크는 정상으로 나가는 쪽이 맞다.
    */
   private async browse(origin: FlightEnd, ctx: FlightContext): Promise<FlightPlan> {
-    const rows = await this.repo.popularDests({
+    let rows = await this.repo.popularDests({
       originCity: origin.city.code,
       limit: BROWSE_DESTS,
     });
+    // ⚠️ 그 출발지 노선이 하나도 없으면("원주에서 출발하는 항공권") "모으지 못했어요" 로
+    //    끝내지 않고 다른 출발지에서 많이 찾는 도시 셋을 권한다. 누르면 그 노선을 물어
+    //    판매처 링크가 나온다. 노선 표가 통째로 비었을 때만 빈 목록이다.
+    const suggested = !rows.length;
+    if (suggested) {
+      rows = await this.repo.popularDestsAnywhere({ excludeCity: origin.city.code, limit: SUGGESTED_DESTS });
+    }
     const codes = rows.map((r) => r.dest_city);
     const prices = await this.repo.destMonthPrices({
       originCity: origin.city.code,
@@ -366,7 +393,23 @@ export class V2FlightService {
         },
       ];
     });
-    return { kind: 'browse', origin, dests };
+    return { kind: 'browse', origin, dests, suggested };
+  }
+
+  /**
+   * 노선을 안 모은 나라의 대표 도시. 다른 출발지에서 많이 모으는 도시가 먼저, 아무 데서도
+   * 안 모으면 코드순 첫 도시다. 라벨은 나라 이름이다 — 사용자는 도시를 말하지 않았다.
+   */
+  private async countryEnd(origin: FlightEnd, country: FlightCountry, ctx: FlightContext): Promise<FlightEnd | null> {
+    const cities = ctx.meta.flightCities.filter((c) => c.country_code === country.code && c.code !== origin.city.code);
+    if (!cities.length) return null;
+    const [popular] = await this.repo.popularDestsAnywhere({
+      excludeCity: origin.city.code,
+      limit: 1,
+      destCities: cities.map((c) => c.code),
+    });
+    const city = cities.find((c) => c.code === popular?.dest_city) ?? cities[0];
+    return { city, airport: null, searchAirport: defaultAirport(city, ctx.meta), label: country.name };
   }
 
   /**
@@ -376,7 +419,8 @@ export class V2FlightService {
    * 그 나라 도시만 본다.
    *
    * ⚠️ **가격이 하나도 없으면 우선순위 순으로 채운다.** "모으지 못했어요" 로 끝내면 누를
-   *    것이 없어 대화가 끊긴다. 그 나라에 노선이 없을 때만 빈 목록이다.
+   *    것이 없어 대화가 끊긴다. 그 나라에 노선이 없을 때만 빈 목록이고, 그때는 `plan` 이
+   *    그 나라 대표 도시로 판매처 링크를 준다 (`countryEnd`).
    * ⚠️ 범위를 안 말하면 국내선도 같이 견준다. 서울에서 제주가 가장 싸면 그게 답이다.
    *    "해외" 면 **출발지와 다른 나라**, "국내" 면 같은 나라 도시만 본다 — 도쿄에서 "해외" 는
    *    일본 밖이다. 나라를 모르는 도시는 어느 쪽에도 넣지 않는다.
@@ -555,10 +599,20 @@ function gimpo(end: FlightEnd, meta: Meta): FlightEnd {
   return has ? { ...end, searchAirport: GIMPO } : end;
 }
 
-/** 대표 공항: provider_codes.defaultAirport → 도시 코드와 같은 공항 → 코드순 첫 공항. */
+/**
+ * 대표 공항: provider_codes.defaultAirport → 도시 코드와 같은 공항 → 코드순 첫 공항
+ * → **도시 코드 그대로.**
+ *
+ * ⚠️ 마지막 단계는 관리 화면에서 도시만 넣고 공항을 빠뜨렸을 때다. null 을 주면 판매처
+ *    셋이 한꺼번에 빠져(셋이 같은 코드를 쓴다) 값만 있고 예약할 길이 없는 카드가 된다.
+ *    도시 코드는 IATA 도시 코드라 공항 하나짜리 도시(다낭 DAD)는 공항 코드와 같고,
+ *    트립닷컴은 원래 도시 코드로 검색한다.
+ */
 export function defaultAirport(city: FlightCityRow, meta: Meta): string | null {
   const preset = city.provider_codes?.defaultAirport;
   if (typeof preset === 'string' && /^[A-Za-z]{3}$/.test(preset)) return preset.toUpperCase();
   const own = meta.airports.filter((a) => a.city_code === city.code);
-  return (own.find((a) => a.code === city.code) ?? own[0])?.code ?? null;
+  const airport = (own.find((a) => a.code === city.code) ?? own[0])?.code;
+  if (airport) return airport;
+  return /^[A-Za-z]{3}$/.test(city.code) ? city.code.toUpperCase() : null;
 }

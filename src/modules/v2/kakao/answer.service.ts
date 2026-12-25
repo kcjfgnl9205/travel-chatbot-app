@@ -180,7 +180,7 @@ export class V2AnswerService {
           const listed = plan.dests.map((d) => d.label).join(', ');
           return {
             text: listed
-              ? `항공권: ${plan.origin.label}에서 갈 수 있는 곳 — ${listed}`
+              ? `항공권: ${plan.origin.label}에서 ${plan.suggested ? '권하는' : '갈 수 있는'} 곳 — ${listed}`
               : textOf(cards.flightBrowseCard(plan, botName)),
             links: [],
             render: () => cards.flightBrowseCard(plan, botName),

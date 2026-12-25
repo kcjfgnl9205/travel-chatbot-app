@@ -261,6 +261,23 @@ export class V2FlightsRepository {
   }
 
   /**
+   * 출발지를 가리지 않고 **많이 찾는 도착 도시**. 그 출발지 노선을 하나도 모으지 않았을 때
+   * ("원주에서 출발하는 항공권") 고를 거리를 주려고 쓴다. 우선순위가 높은 도시부터,
+   * 같으면 여러 출발지에서 모으는 도시부터.
+   */
+  async popularDestsAnywhere(p: { excludeCity: string; limit: number; destCities?: string[] }): Promise<PopularDestRow[]> {
+    if (p.destCities && !p.destCities.length) return [];
+    const only = p.destCities ? `AND dest_city IN (${p.destCities.map(() => '?').join(', ')})` : '';
+    return this.db.select<PopularDestRow>(
+      `SELECT dest_city, MAX(priority) AS priority FROM v2_flight_batch_routes
+        WHERE is_active = TRUE AND dest_city <> ? ${only}
+        GROUP BY dest_city
+        ORDER BY MAX(priority) DESC, COUNT(*) DESC, dest_city LIMIT ?`,
+      [p.excludeCity, ...(p.destCities ?? []), p.limit],
+    );
+  }
+
+  /**
    * 목적지마다 **가장 가까운 달**의 예상가. 목록에 올릴 도시를 한 번에 묻는다.
    *
    * 도시마다 `nearestMonthPrice` 를 부르면 열 번 왕복한다. 한 번에 받아 와 호출하는 쪽이

@@ -183,6 +183,8 @@ export function flightCard(plan: Extract<FlightPlan, { kind: 'ok' }>, links: Iss
     );
   } else if (plan.priceHidden.length) {
     lines.push(`${plan.priceHidden.join(', ')} 조건은 판매처에서 직접 골라 주세요. 예상가는 표시하지 않았어요.`);
+  } else if (plan.country) {
+    lines.push(`${plan.country.name} 가는 노선 가격은 아직 찾지 못했어요. 판매처에서 확인해 주세요.`);
   } else {
     lines.push('가격은 판매처에서 확인해 주세요.');
   }
@@ -220,6 +222,18 @@ export function flightBrowseCard(
       `${from}에서 출발하는 노선을 아직 모으지 못했어요. 가고 싶은 도시를 말해 주세요.\n예) ${EXAMPLES.flight}`,
       botName,
     );
+  }
+  if (plan.suggested) {
+    // 그 출발지 노선이 없어 다른 출발지에서 많이 찾는 도시를 골랐다. 그렇다고 밝힌다 —
+    // 우리가 모으는 노선인 줄 알면 직항이 있는 줄 안다.
+    return t.skillResponse([
+      t.textCard({
+        title: `${from} 출발 — 이런 곳은 어때요?`,
+        description: `${from} 출발 노선은 아직 모으지 못해 많이 찾는 도시를 골랐어요. 누르면 판매처 링크를 드려요.`,
+        buttons: plan.dests.map((d) => t.messageButton(d.label, `${from}에서 ${d.label} 항공권`)),
+      }),
+      t.mentionCard(botName),
+    ]);
   }
   const pages: t.ListCardInput[] = [];
   for (let at = 0; at < plan.dests.length; at += t.MAX_LIST_ITEMS) {
