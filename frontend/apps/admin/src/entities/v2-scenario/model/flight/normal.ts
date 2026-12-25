@@ -17,7 +17,7 @@ export const NORMAL: ScenarioGroup = {
         title: '인천 → 오사카',
         lines: [
           '1/12(화) ~ 1/15(금) 왕복 · 성인 1명',
-          '2027년 1월 왕복 3박 기준 1인 예상 최저가 318,400원',
+          '2027년 1월 왕복 기준 1인 예상 최저가 318,400원',
           AFFILIATE_NOTICE,
         ],
       }),
@@ -31,7 +31,7 @@ export const NORMAL: ScenarioGroup = {
         title: '인천 → 오사카',
         lines: [
           '1/12(화) ~ 1/15(금) 왕복 · 성인 3명',
-          '2027년 1월 왕복 3박 기준 1인 예상 최저가 318,400원',
+          '2027년 1월 왕복 기준 1인 예상 최저가 318,400원',
           AFFILIATE_NOTICE,
         ],
       }),
@@ -45,7 +45,7 @@ export const NORMAL: ScenarioGroup = {
         title: '서울 → 오사카',
         lines: [
           '1/12(화) ~ 1/15(금) 왕복 · 성인 1명',
-          '2027년 1월 왕복 3박 기준 1인 예상 최저가 318,400원',
+          '2027년 1월 왕복 기준 1인 예상 최저가 318,400원',
           AFFILIATE_NOTICE,
         ],
       }),
@@ -59,7 +59,21 @@ export const NORMAL: ScenarioGroup = {
         title: '서울 → 오사카',
         lines: [
           '날짜 미정 왕복 · 성인 1명',
-          '2027년 1월 왕복 3박 기준 1인 예상 최저가 318,400원',
+          '2027년 1월 왕복 기준 1인 예상 최저가 318,400원',
+          AFFILIATE_NOTICE,
+        ],
+      }),
+    },
+    {
+      id: 'month-only',
+      title: '달만 말했다',
+      utterance: '오사카 1월 항공권',
+      why: '그 달 값만 쓴다 — 1월을 물었는데 2월 값을 주면 살 수 없는 숫자다. 연도를 안 말하면 이번 달부터 12달 안에서 고른다(12월에 "1월"이면 내년). 최저가 카드의 버튼도 이 길로 들어온다.',
+      reply: cardReply({
+        title: '서울 → 오사카',
+        lines: [
+          '2027년 1월 중 왕복 · 성인 1명',
+          '2027년 1월 왕복 기준 1인 예상 최저가 318,400원',
           AFFILIATE_NOTICE,
         ],
       }),
@@ -68,7 +82,7 @@ export const NORMAL: ScenarioGroup = {
       id: 'one-way',
       title: '편도라고 말했다',
       utterance: '인천에서 오사카 1월 12일 편도',
-      why: '모으는 값이 왕복 3박뿐이라 편도에 쓰면 두 배 가까이 틀린다. 조회 자체를 하지 않는다.',
+      why: '모으는 값이 그 달 왕복 최저가뿐이라 편도에 쓰면 두 배 가까이 틀린다. 조회 자체를 하지 않는다.',
       reply: cardReply({
         title: '인천 → 오사카',
         lines: ['1/12(화) 편도 · 성인 1명', '가격은 판매처에서 확인해 주세요.', AFFILIATE_NOTICE],
@@ -83,7 +97,7 @@ export const NORMAL: ScenarioGroup = {
         title: '서울 → 제주',
         lines: [
           '1/5(화) ~ 1/7(목) 왕복 · 성인 1명',
-          '2027년 1월 왕복 3박 기준 1인 예상 최저가 68,000원',
+          '2027년 1월 왕복 기준 1인 예상 최저가 68,000원',
           AFFILIATE_NOTICE,
         ],
       }),

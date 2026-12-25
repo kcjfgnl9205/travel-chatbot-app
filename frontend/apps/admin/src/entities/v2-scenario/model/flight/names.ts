@@ -4,7 +4,7 @@ import type { ScenarioGroup } from '../types'
 
 const OSAKA_LINES = [
   '날짜 미정 왕복 · 성인 1명',
-  '2027년 1월 왕복 3박 기준 1인 예상 최저가 318,400원',
+  '2027년 1월 왕복 기준 1인 예상 최저가 318,400원',
   AFFILIATE_NOTICE,
 ]
 

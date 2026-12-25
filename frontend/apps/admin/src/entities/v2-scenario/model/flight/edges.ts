@@ -1,3 +1,4 @@
+import { cheapestReply } from './cheapest'
 import { AFFILIATE_NOTICE, FLIGHT_EXAMPLE, MERCHANT_BUTTONS, cardReply, textReply } from './shared'
 
 import type { ScenarioGroup } from '../types'
@@ -12,6 +13,15 @@ export const DATES: ScenarioGroup = {
       id: 'no-such-day',
       title: '없는 날짜',
       utterance: '인천에서 오사카 2월 30일 3박',
+      reply: textReply(
+        `출발 날짜를 다시 알려주세요. 지난 날짜이거나 없는 날짜예요.\n${FLIGHT_EXAMPLE}`,
+      ),
+    },
+    {
+      id: 'past-month',
+      title: '지난 달',
+      utterance: '오사카 2026년 11월 항공권',
+      why: '달만 말해도 연도를 적었으면 그대로 읽고, 이번 달보다 앞이면 되묻는다. 연도를 안 적으면 이번 달부터 12달 안에서 고르므로 이 답이 나오지 않는다.',
       reply: textReply(
         `출발 날짜를 다시 알려주세요. 지난 날짜이거나 없는 날짜예요.\n${FLIGHT_EXAMPLE}`,
       ),
@@ -94,7 +104,7 @@ export const EMPTY_DB: ScenarioGroup = {
         title: '인천 → 다낭',
         lines: [
           '1/12(화) ~ 1/15(금) 왕복 · 성인 1명',
-          '2027년 1월 왕복 3박 기준 1인 예상 최저가 425,000원',
+          '2027년 1월 왕복 기준 1인 예상 최저가 425,000원',
         ],
         buttons: [],
       }),
@@ -117,11 +127,31 @@ export const EMPTY_DB: ScenarioGroup = {
         title: '서울 → 제주',
         lines: [
           '1/5(화) ~ 1/7(목) 왕복 · 성인 1명',
-          '2027년 1월 왕복 3박 기준 1인 예상 최저가 68,000원',
+          '2027년 1월 왕복 기준 1인 예상 최저가 68,000원',
           AFFILIATE_NOTICE,
         ],
         buttons: MERCHANT_BUTTONS,
       }),
+    },
+    {
+      id: 'cheapest-unpriced',
+      title: '최저가를 물었는데 가격이 하나도 없다',
+      utterance: '1월 비행기 가장 싼 곳',
+      why: '"모으지 못했어요"로 끝내면 누를 것이 없어 대화가 끊긴다. 배치 노선 우선순위 순으로 셋을 채우고, 못 모았다고 카드에 밝힌다.',
+      reply: cheapestReply({
+        title: '2027년 1월 서울 출발 최저가',
+        picks: [{ name: '오사카' }, { name: '도쿄' }, { name: '후쿠오카' }],
+        note: '2027년 1월 가격을 아직 모으지 못해 많이 가는 곳을 골랐어요. 누르면 판매처 링크를 드려요.',
+      }),
+    },
+    {
+      id: 'country-no-route',
+      title: '그 나라로 가는 배치 노선이 없다',
+      utterance: '칠레 항공권',
+      why: '나라의 항공 도시는 있어도 그 출발지에서 가는 배치 노선이 하나도 없으면 고를 게 없다. 이때만 빈 목록이 말로 나간다.',
+      reply: textReply(
+        `서울에서 칠레 가는 노선을 아직 모으지 못했어요. 가고 싶은 도시를 말해 주세요.\n${FLIGHT_EXAMPLE}`,
+      ),
     },
   ],
 }

@@ -35,6 +35,14 @@ describe('FLIGHT_SCENARIOS', () => {
     for (const card of cards) expect(card.buttons?.length ?? 0).toBeLessThanOrEqual(3)
   })
 
+  // 넘으면 서버가 값을 떼고 이름만 단다 (MAX_BUTTON_LABEL).
+  it('단추 글자가 14자를 넘지 않는다', () => {
+    const buttons = cases
+      .flatMap((one) => one.reply.filter((b) => b.kind === 'textCard'))
+      .flatMap((card) => card.buttons ?? [])
+    for (const button of buttons) expect(button.label.length, button.label).toBeLessThanOrEqual(14)
+  })
+
   // 모든 답은 멘션 카드로 끝난다.
   it('멘션 카드가 마지막이다', () => {
     for (const one of cases) expect(one.reply.at(-1)?.kind, one.id).toBe('mention')
