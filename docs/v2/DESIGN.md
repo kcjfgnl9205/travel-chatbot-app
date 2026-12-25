@@ -1110,8 +1110,9 @@ SELECT id, depart_date, return_date, price_per_adult, currency, fetched_at
 최저가"(박수 무관) 다(`FLIGHT-PRICE-INGEST.md`). 그래서 날짜도 공항도 보지 않고 **도시 쌍과 달로만**
 찾는다. 카드도 날짜가 아니라 달을 찍는다(`2027년 1월 왕복 기준 1인 예상 최저가 318,400원`).
 
-날짜를 말했으면 그 달만 본다. 1월을 물었는데 2월 값을 보여주면 숫자는 맞지만 그 사람이
-살 수 없는 값이다. 없으면 예상가 없이 링크만 나간다.
+날짜나 달("1월")을 말했으면 그 달만 본다. 1월을 물었는데 2월 값을 보여주면 숫자는 맞지만 그 사람이
+살 수 없는 값이다. 없으면 예상가 없이 링크만 나간다. 달만 말했으면 연도는 이번 달부터 앞으로 12 달
+안에서 고른다(12월에 "1월" 이면 내년 1월) — `resolveMonth`.
 
 ```sql
 SELECT id, depart_month, price_per_adult, currency, fetched_at
@@ -1137,18 +1138,27 @@ SELECT id, depart_month, price_per_adult, currency, fetched_at
 
 편도에는 예상가를 붙이지 않는다. 모으는 건 왕복 최저가뿐이라 그 값을 편도에 보여주면 두 배 가까이 틀린다.
 
-### 달끼리 견주기
+### 달끼리 견주기 — 최저가 노선
 
-한 점만 들고 있던 때는 달끼리 비교할 수가 없었다. 이제 "2월에 어디가 싸?" 를 한 번에 읽는다.
-질의 분석이 그런 의도를 아직 못 뽑으므로 조회만 있고 카드는 없다(17장).
+한 점만 들고 있던 때는 달끼리 비교할 수가 없었다. 이제 "1월 비행기 가장 싼 곳" 을 한 번에 읽는다
+(`cheapestDests`, 화면은 18-1 의 "최저가 노선").
+
+- 달을 말했으면 **그 달 값끼리** 견준다. 월별 표가 노선 × 달마다 한 행이라 도착지마다 한 줄이다.
+- 달을 안 말했으면 이번 달부터의 달 중 **도착지마다 가장 싼 달 하나**를 골라 견준다 (`ROW_NUMBER`, 같은 값이면 가까운 달).
+- 나라를 말했으면 그 나라 항공 도시(`v2_flight_cities.country_code`)만 본다.
 
 ```sql
-SELECT dest_city, price_per_adult, currency, fetched_at
-  FROM v2_flight_month_prices
- WHERE origin_city = ? AND depart_month = ?
-   AND currency = 'KRW' AND fetched_at > ?
- ORDER BY price_per_adult ASC
- LIMIT ?;
+SELECT dest_city, depart_month, price_per_adult, currency FROM (
+  SELECT dest_city, depart_month, price_per_adult, currency,
+         ROW_NUMBER() OVER (PARTITION BY dest_city ORDER BY price_per_adult, depart_month) AS rn
+    FROM v2_flight_month_prices
+   WHERE origin_city = ? AND depart_month = ?      -- 달을 안 말했으면 depart_month >= 이번 달
+     AND currency = 'KRW' AND fetched_at > ?
+     [AND dest_city IN (그 나라 도시들)]
+) ranked
+WHERE rn = 1
+ORDER BY price_per_adult, depart_month, dest_city
+LIMIT 3;
 ```
 
 ### 링크
@@ -1222,6 +1232,7 @@ SELECT json_unquote(json_extract(parsed_query, '$.flight.origin'))      AS origi
 |---|---|
 | 날짜 + 왕복 | `1/12(화) ~ 1/15(금) 왕복` |
 | 날짜 + 편도 | `1/12(화) 편도` |
+| 달만 ("1월") | `2027년 1월 중 왕복` |
 | 날짜 없음 | `날짜 미정 왕복` |
 
 ⚠️ **왕복·편도는 `returnDate` 가 아니라 `oneWay` 로 가른다.** 날짜를 말하지 않은 왕복도 `returnDate` 는 null 이라, 날짜로 가르면 "날짜 미정 편도"가 된다.
@@ -1499,7 +1510,7 @@ SELECT place_id, COUNT(*) AS shown, SUM(click_count > 0) AS clicked
 - [ ] OpenAI 장애 시 대체 응답, 사용자별 호출 제한
 - [ ] 대화 저장에 대한 개인정보 처리 방침과 보관 기간
 - [ ] 추천 결과 피드백 (좋아요, 저장) 수집. 클릭은 `v2_outbound_links`로 수집된다
-- [ ] "2월에 어디가 싸?" 받기. 조회는 12장에 있고 질의 분석이 아직 그 의도를 못 뽑는다 — `FLIGHT_SEARCH` 에 도착지 없이 달만 있는 갈래가 필요하다
+- [x] "2월에 어디가 싸?" 받기 — `flight.cheapest` 와 18-1 의 "최저가 노선"
 
 ## 17. 구현된 엔드포인트 (3단계까지)
 
@@ -1546,7 +1557,7 @@ SELECT place_id, COUNT(*) AS shown, SUM(click_count > 0) AS clicked
 | 응답 칸 | 내용 |
 |---|---|
 | `parsedQuery` | 분석 결과 전체 |
-| `trace.stage` | 어디서 끝났나: `places`, `no-places`, `unknown-region`, `ask`(되물음), `flight`, `flight-browse`(도착지를 안 말해 목록을 보여줌), `flight-problem`, `coming-soon`, `help`, `analyze-failed` |
+| `trace.stage` | 어디서 끝났나: `places`, `no-places`, `unknown-region`, `ask`(되물음), `flight`, `flight-browse`(도착지를 안 말해 목록을 보여줌), `flight-cheapest`(가장 싼 곳·나라를 물어 싼 노선 셋을 보여줌), `flight-problem`, `coming-soon`, `help`, `analyze-failed` |
 | `trace.search` | 후보를 찾은 지역 id, 임베딩 사용 여부, 후보 수, 시설이 없어 뺀 곳, 원한 태그와 가중치 |
 | `trace.search.ranked` | 점수순 상위 20곳: 최종 점수, 유사도(편 값과 원래 값), 태그 점수, 인기도, 검수 전 여부, 거리, 확인 안 된 시설, 맞은 태그, 카드에 나갔는지(`picked`) |
 | `trace.history`, `trace.recentPlaces` | 분석기에 넘긴 이전 대화와 직전 추천 장소 |
@@ -1595,6 +1606,8 @@ SELECT place_id, COUNT(*) AS shown, SUM(click_count > 0) AS clicked
 | `인천에서 오사카 1월 12일 3박` | — | 바로 검색 |
 | `오사카 가는 비행기` | 출발지 | **서울에서 떠나는 것으로 친다.** 되묻지 않는다 |
 | `인천에서 출발하는 항공권` | 도착지 | **갈 수 있는 곳을 목록으로 보여준다** (아래 2번) |
+| `1월 비행기 가장 싼 곳` | 둘 다 | **서울에서 1월에 가장 싼 노선 셋** (아래 2-1) |
+| `1월 일본 비행기 가장 싼 곳` · `일본 항공권` | 출발지 | **서울에서 일본 도시 중 가장 싼 셋** (아래 2-1) |
 | `항공권 알아봐줘` | 둘 다 | `항공권을 찾으려면 출발지, 도착지를 알려주세요.` |
 | `인천에서 오사카 1월 12일` | 박수 | `항공권을 찾으려면 머무는 기간을 알려주세요. 편도면 편도라고 말해 주세요.` |
 
@@ -1640,6 +1653,35 @@ SELECT place_id, COUNT(*) AS shown, SUM(click_count > 0) AS clicked
 
 ⚠️ **`messageText` 는 봇이 실제로 알아듣는 문장이어야 한다.** 출발지는 사용자가 말한 표기가 아니라 시드에 있는 이름(`origin.label`)을 쓴다. 눌렀는데 "찾지 못했어요" 가 나오면 목록 자체가 쓸모없어진다. 시드의 모든 노선에 대해 이 왕복이 성립하는지는 `test/v2-flight-seed.spec.ts` 가 매번 확인한다.
 
+#### 2-1. 어디가 싼지 물었을 때 — 최저가 노선
+
+"가장 싼 곳", "최저가 어디" 처럼 **노선이 아니라 어디가 싼지**를 물으면 분석기가 `flight.cheapest = true` 를 준다.
+도착지가 없어도 되묻지 않는다. 도착지로 **나라**를 말했으면("일본") 그 나라 도시만 보고, 이때는
+"가장 싼" 을 안 붙여도 같은 길이다 — 나라는 항공 도시 하나로 풀리지 않는다.
+
+```
+┌─ 2027년 1월 서울 출발 일본 최저가 ─────────┐
+│ 1. 후쿠오카 99,000원                        │
+│ 2. 오사카 129,000원                         │
+│ 3. 도쿄 189,000원                           │
+│ 왕복 1인 기준 예상 최저가예요. 누르면 판매처 링크를 드려요. │
+│ [후쿠오카 99,000원] [오사카 129,000원] [도쿄 189,000원] │
+└────────────────────────────────────────────┘
+```
+
+버튼을 누르면 `서울에서 후쿠오카 2027년 1월 항공권` 이 발화로 들어온다. 달만 말한 질문이라 **그 달 예상가**와 판매처 링크 셋이 나온다 (`2027년 1월 중 왕복`, `2027년 1월 왕복 기준 1인 예상 최저가 99,000원`). 연도까지 적는 것은 해가 바뀌는 무렵에 "1월" 이 다른 해로 풀리지 않게다.
+
+| 정한 것 | 까닭 |
+|---|---|
+| 셋 | textCard 버튼이 세 개까지다 |
+| 달을 안 말하면 노선마다 가장 싼 달 | "가장 싼 곳" 의 답이 달을 고정하면 더 싼 달을 놓친다. 그 달을 줄마다 적고, 버튼도 그 달로 묻는다 |
+| 국내선도 같이 견준다 | 서울에서 제주가 가장 싸면 그게 답이다. 해외만 보고 싶으면 나라를 말하면 된다 |
+| 가격이 하나도 없으면 우선순위 순으로 채운다 | "모으지 못했어요" 로 끝내면 누를 것이 없다. 카드에 아직 못 모았다고 밝힌다 |
+| 나라는 지역 표의 COUNTRY 이름·별칭과 **정확히** 같을 때만 | 오타 교정으로 도시가 나라로 풀리면 "오사카" 가 일본 전체 목록이 된다 |
+| 싱가포르·홍콩은 나라가 아니다 | 나라 행에 항공 도시가 바로 붙어 있으면 그 도시 하나로 간다 |
+| 분석기의 `country` 칸은 보지 않는다 | 국내 질문마다 "대한민국" 을 채우곤 해서, 믿으면 "항공권 알려줘" 가 국내선 최저가 목록이 된다. 나라는 도착지로만 받는다 |
+| 검색 기록을 남기지 않는다 | 고르는 단계다. 버튼을 눌러 노선을 물을 때 `v2_flight_searches` 에 남는다 |
+
 #### 3. 왕복과 편도
 
 **말하지 않으면 왕복이다.** 편도는 "편도" 라고 말했을 때만 된다 (`oneWay` 는 그때만 `true`).
@@ -1682,6 +1724,7 @@ SELECT place_id, COUNT(*) AS shown, SUM(click_count > 0) AS clicked
 | 발화 | `departDate` | 응답 |
 |---|---|---|
 | `인천에서 오사카 1월 12일 3박` | `2027-01-12` | 그 달(`2027-01`) 예상가 |
+| `오사카 1월 항공권` | null (`departMonth` `2027-01`) | **그 달** 예상가, 카드엔 `2027년 1월 중 왕복`. 링크는 날짜 기본값 |
 | `오사카 항공권` | null | **가장 가까운 달** 예상가, 카드엔 `날짜 미정 왕복` |
 | `인천에서 오사카 2월 30일 3박` | — | `출발 날짜를 다시 알려주세요. 지난 날짜이거나 없는 날짜예요.` |
 | `인천에서 오사카 작년 3월 3박` | — | 위와 같다 (지난 날짜) |

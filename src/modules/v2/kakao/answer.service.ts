@@ -20,6 +20,7 @@ export type AnswerStage =
   | 'places'
   | 'flight-problem'
   | 'flight-browse'
+  | 'flight-cheapest'
   | 'flight'
   | 'coming-soon'
   | 'help';
@@ -62,7 +63,9 @@ export interface Reply {
 function flightWhen(plan: Extract<FlightPlan, { kind: 'ok' }>): string {
   const when = plan.departDate
     ? `${plan.departDate}${plan.returnDate ? ` ~ ${plan.returnDate}` : ''}`
-    : '날짜 미정';
+    : plan.departMonth
+      ? `${plan.departMonth} 중`
+      : '날짜 미정';
   return `${when} ${plan.oneWay ? '편도' : '왕복'}`;
 }
 
@@ -187,6 +190,33 @@ export class V2AnswerService {
                 origin: plan.origin.city.code,
                 originAirport: plan.origin.searchAirport,
                 destination: plan.dests.map((d) => d.city.code).join(','),
+                destinationAirport: null,
+                departDate: null,
+                returnDate: null,
+                price: null,
+                priceHidden: [],
+              },
+            },
+          };
+        }
+        if (plan.kind === 'cheapest') {
+          // 목록과 같은 이유로 `plain()` 을 쓰지 않는다 — 고른 노선과 값을 기록에 남긴다.
+          // `항공권: ` 으로 시작해야 못 찾은 발화 집계(12장)가 성공으로 센다.
+          const listed = plan.picks
+            .map((p) => (p.price ? `${p.label} ${p.price.month} ${Math.round(p.price.perAdult)}원` : p.label))
+            .join(', ');
+          return {
+            text: listed
+              ? `항공권: ${plan.origin.label} 출발${plan.country ? ` ${plan.country.name}` : ''}${plan.month ? ` ${plan.month}` : ''} 최저가 — ${listed}`
+              : textOf(cards.flightCheapestCard(plan, botName)),
+            links: [],
+            render: () => cards.flightCheapestCard(plan, botName),
+            trace: {
+              ...emptyTrace('flight-cheapest'),
+              flight: {
+                origin: plan.origin.city.code,
+                originAirport: plan.origin.searchAirport,
+                destination: plan.picks.map((p) => p.city.code).join(','),
                 destinationAirport: null,
                 departDate: null,
                 returnDate: null,

@@ -4,7 +4,7 @@ import { LINK_MERCHANTS } from '../../flight/link-offers';
 import { datedSearchUrl } from '../../flight/search-url';
 import { ParsedQuery } from '../ai/query.types';
 import { DatedPriceRow, DestMonthPriceRow, MonthPriceRow, V2FlightsRepository } from '../db/flights.repository';
-import { addDays, monthOf, resolveDate } from './dates';
+import { addDays, monthOf, resolveDate, resolveMonth } from './dates';
 import { AirportRow, FlightCityRow, Meta, RegionRow, nearest, norm, resolveRegion } from './meta.service';
 import { LinkSpec } from './link-spec';
 
@@ -45,6 +45,12 @@ export interface ShownPrice {
  */
 export const BROWSE_DESTS = 10;
 
+/**
+ * "가장 싼 곳" 에 올릴 노선 수. 카드 버튼이 세 개까지라(`MAX_TEXT_CARD_BUTTONS`) 세 곳이다.
+ * 버튼을 누르면 그 노선을 그 달로 다시 물어 온다.
+ */
+export const CHEAPEST_PICKS = 3;
+
 export const MERCHANT_LABEL: Record<string, string> = {
   trip: '트립닷컴',
   skyscanner: '스카이스캐너',
@@ -68,9 +74,36 @@ export interface BrowseDest {
   price: { perAdult: number; currency: string; month: string } | null;
 }
 
+/** "가장 싼 곳" 의 한 노선. 가격이 없으면(아직 안 모은 노선) 이름만 보여준다. */
+export interface CheapestPick {
+  city: FlightCityRow;
+  label: string;
+  price: { perAdult: number; currency: string; month: string } | null;
+}
+
+/** 도착지로 말한 나라. `name` 은 사용자가 말한 이름이 아니라 지역 표의 표준 이름이다. */
+export interface FlightCountry {
+  code: string;
+  name: string;
+}
+
 export type FlightPlan =
   | { kind: 'unknown-place'; which: 'origin' | 'destination'; name: string }
   | { kind: 'bad-date' }
+  /**
+   * "1월 비행기 가장 싼 곳" · "일본 항공권" — 그 달(안 말했으면 가까운 달들) 최저가 노선을
+   * 싼 순서로 고른다. `country` 가 있으면 그 나라 도시만.
+   */
+  | {
+      kind: 'cheapest';
+      origin: FlightEnd;
+      /** 말한 달 (`YYYY-MM`). 안 말했으면 null 이고 노선마다 가장 싼 달을 쓴다. */
+      month: string | null;
+      country: FlightCountry | null;
+      picks: CheapestPick[];
+      /** 가격 있는 노선이 하나도 없어 우선순위 순으로 채웠다. */
+      unpriced: boolean;
+    }
   /** 도착지를 안 말했다. 어디로 갈 수 있는지 보여주고 고르게 한다 (18장 둘러보기). */
   | { kind: 'browse'; origin: FlightEnd; dests: BrowseDest[] }
   | {
@@ -81,6 +114,8 @@ export type FlightPlan =
       dest: FlightEnd;
       /** 사용자가 날짜를 말했을 때만. 안 말했으면 null 이고 카드도 날짜를 찍지 않는다. */
       departDate: string | null;
+      /** 날짜 없이 **달만** 말했을 때 (`YYYY-MM`). 예상가는 그 달 값만 쓴다. */
+      departMonth: string | null;
       returnDate: string | null;
       /**
        * ⚠️ `returnDate` 가 없다고 편도가 아니다. 날짜를 말하지 않은 왕복도 `returnDate` 가
@@ -122,12 +157,6 @@ export class V2FlightService {
     //    서울의 대표 공항(인천)이 그대로 간다. 공항을 여기서 박으면 그 갈림이 사라진다.
     const from = f.origin ? resolveEnd(f.origin, ctx.meta) : seoul(ctx.meta);
     if (!from) return { kind: 'unknown-place', which: 'origin', name: f.origin ?? '서울' };
-    // 도착지를 안 말했으면 되묻는 대신 갈 수 있는 곳을 보여준다. 되물으면 사람이 목적지를
-    // 떠올려야 하지만, 목록을 주면 누르기만 하면 된다.
-    if (!f.destination) return this.browse(from, ctx);
-    const to = resolveEnd(f.destination, ctx.meta);
-    if (!to) return { kind: 'unknown-place', which: 'destination', name: f.destination };
-    const [origin, dest] = domesticAirports(from, to, ctx.meta);
 
     // 날짜를 **말했는지**와 그 날짜가 **쓸 만한지**는 다른 문제다. 안 말한 것은 되물을 일이
     // 아니다 — 가장 가까운 달로 답한다. 말했는데 지났거나 없는 날짜면 그때 되묻는다.
@@ -137,6 +166,28 @@ export class V2FlightService {
       ctx.today,
     );
     if (saidDate && (!departDate || departDate < ctx.today)) return { kind: 'bad-date' };
+    // "1월" 처럼 달만 말했으면 그 달. 예상가가 달 단위라 날짜 없이도 그 달 값을 줄 수 있다.
+    const departMonth = !saidDate && f.departMonth != null
+      ? resolveMonth({ year: f.departYear, month: f.departMonth }, ctx.today)
+      : null;
+    if (departMonth && departMonth < monthOf(ctx.today)) return { kind: 'bad-date' };
+    const wantMonth = departDate ? monthOf(departDate) : departMonth;
+
+    // 도착지가 나라면("일본") 그 나라 도시 중 싼 곳을 고른다. 나라는 항공 도시 하나로
+    // 풀리지 않는다 — 도쿄·오사카·후쿠오카 중 어디인지 우리가 정할 수 없다.
+    // ⚠️ `parsed.country` 는 보지 않는다. 분석기가 국내 질문마다 "대한민국" 을 채우곤 해서,
+    //    그걸 믿으면 "항공권 알려줘" 가 국내선 최저가 목록이 된다. 나라는 도착지로만 받는다.
+    const country = countryOf(f.destination, ctx.meta);
+    if (country) return this.cheapest(from, wantMonth, country, ctx);
+    if (!f.destination) {
+      // "가장 싼 곳" 이면 값싼 순서로, 아니면 많이 가는 순서로 보여준다. 되물으면 사람이
+      // 목적지를 떠올려야 하지만, 목록을 주면 누르기만 하면 된다.
+      return f.cheapest ? this.cheapest(from, wantMonth, null, ctx) : this.browse(from, ctx);
+    }
+    const to = resolveEnd(f.destination, ctx.meta);
+    if (!to) return { kind: 'unknown-place', which: 'destination', name: f.destination };
+    const [origin, dest] = domesticAirports(from, to, ctx.meta);
+
     const returnDate = departDate && !f.oneWay ? addDays(departDate, parsed.nights ?? 0) : null;
 
     // ⚠️ **편도에는 예상가를 붙이지 않는다.** 모으는 건 왕복 가격뿐이라, 그 값을 편도에
@@ -144,7 +195,7 @@ export class V2FlightService {
     const priceHidden = [...f.extraConditions];
     const found = f.oneWay
       ? undefined
-      : await this.findPrice(origin.city.code, dest.city.code, departDate, returnDate, ctx.today, ctx.now);
+      : await this.findPrice(origin.city.code, dest.city.code, departDate, returnDate, wantMonth, ctx.today, ctx.now);
     const price: ShownPrice | null =
       found && !priceHidden.length
         ? {
@@ -205,6 +256,7 @@ export class V2FlightService {
       origin,
       dest,
       departDate,
+      departMonth,
       returnDate,
       oneWay: f.oneWay,
       adults: f.adults,
@@ -227,6 +279,7 @@ export class V2FlightService {
     destCity: string,
     departDate: string | null,
     returnDate: string | null,
+    month: string | null,
     today: string,
     now?: Date,
   ): Promise<
@@ -238,14 +291,14 @@ export class V2FlightService {
       });
       if (row) return { basis: 'date', row };
     }
-    const row = await this.monthPrice(originCity, destCity, departDate, today, now);
+    const row = await this.monthPrice(originCity, destCity, month, today, now);
     return row ? { basis: 'month', row } : undefined;
   }
 
   /**
    * 어느 달 값을 쓸지 고른다.
    *
-   * 날짜를 말했으면 **그 달만** 본다. 1 월을 물었는데 2 월 가격을 보여주면 숫자는 맞지만
+   * 날짜나 달을 말했으면 **그 달만** 본다. 1 월을 물었는데 2 월 가격을 보여주면 숫자는 맞지만
    * 그 사람이 살 수 없는 값이다. 없으면 예상가 없이 링크만 나간다.
    *
    * 안 말했으면 이번 달부터 세어 **처음 있는 달**을 쓴다. 이번 달은 남은 날이 적어 비어
@@ -254,13 +307,13 @@ export class V2FlightService {
   private monthPrice(
     originCity: string,
     destCity: string,
-    departDate: string | null,
+    month: string | null,
     today: string,
     now?: Date,
   ) {
     const common = { originCity, destCity, maxAgeMs: MONTH_PRICE_MAX_AGE_MS, now };
-    return departDate
-      ? this.repo.monthPrice({ ...common, month: monthOf(departDate) })
+    return month
+      ? this.repo.monthPrice({ ...common, month })
       : this.repo.nearestMonthPrice({ ...common, fromMonth: monthOf(today) });
   }
 
@@ -310,6 +363,78 @@ export class V2FlightService {
     });
     return { kind: 'browse', origin, dests };
   }
+
+  /**
+   * "가장 싼 곳" — 그 출발지에서 싼 노선 `CHEAPEST_PICKS` 개 (DESIGN.md 12장 "최저가 노선").
+   *
+   * 달을 말했으면 그 달 값끼리, 안 말했으면 노선마다 가장 싼 달끼리 견준다. 나라를 말했으면
+   * 그 나라 도시만 본다.
+   *
+   * ⚠️ **가격이 하나도 없으면 우선순위 순으로 채운다.** "모으지 못했어요" 로 끝내면 누를
+   *    것이 없어 대화가 끊긴다. 그 나라에 노선이 없을 때만 빈 목록이다.
+   * ⚠️ 국내선도 같이 견준다. 서울에서 제주가 가장 싸면 그게 답이다 — 해외만 보고 싶으면
+   *    나라를 말하면 된다.
+   */
+  private async cheapest(
+    origin: FlightEnd,
+    month: string | null,
+    country: FlightCountry | null,
+    ctx: FlightContext,
+  ): Promise<FlightPlan> {
+    const destCities = country
+      ? ctx.meta.flightCities
+          .filter((c) => c.country_code === country.code && c.code !== origin.city.code)
+          .map((c) => c.code)
+      : null;
+    const rows = await this.repo.cheapestDests({
+      originCity: origin.city.code,
+      month,
+      fromMonth: monthOf(ctx.today),
+      destCities,
+      limit: CHEAPEST_PICKS,
+      maxAgeMs: MONTH_PRICE_MAX_AGE_MS,
+      now: ctx.now,
+    });
+    const cityOf = (code: string) => ctx.meta.flightCities.find((c) => c.code === code);
+    let picks: CheapestPick[] = rows.flatMap((r) => {
+      const city = cityOf(r.dest_city);
+      return city
+        ? [{ city, label: city.name, price: { perAdult: Number(r.price_per_adult), currency: r.currency, month: r.depart_month } }]
+        : [];
+    });
+    const unpriced = !picks.length;
+    if (unpriced) {
+      const popular = await this.repo.popularDests({
+        originCity: origin.city.code,
+        limit: CHEAPEST_PICKS,
+        ...(destCities ? { destCities } : {}),
+      });
+      picks = popular.flatMap((r) => {
+        const city = cityOf(r.dest_city);
+        return city ? [{ city, label: city.name, price: null }] : [];
+      });
+    }
+    return { kind: 'cheapest', origin, month, country, picks, unpriced };
+  }
+}
+
+/**
+ * 이름 → 나라. **지역 표의 나라(COUNTRY) 이름·별칭과 정확히 같을 때만.**
+ *
+ * ⚠️ 오타 교정은 하지 않는다. 도시 이름이 나라로 잘못 풀리면 "오사카" 가 일본 전체 목록이 된다.
+ * ⚠️ 싱가포르·홍콩처럼 **나라에 항공 도시가 바로 붙어 있으면 나라가 아니다** — 그 도시 하나로
+ *    가면 된다. 항공 도시가 하나도 없는 나라도 고를 게 없으니 null 이다.
+ */
+export function countryOf(name: string | null | undefined, meta: Meta): FlightCountry | null {
+  if (!name?.trim()) return null;
+  const wanted = norm(name);
+  const region = meta.regions.find(
+    (r) => r.level === 'COUNTRY' && [r.name, ...(Array.isArray(r.aliases) ? r.aliases : [])].map(norm).includes(wanted),
+  );
+  if (!region) return null;
+  if (meta.flightCities.some((c) => c.region_id === region.id)) return null;
+  if (!meta.flightCities.some((c) => c.country_code === region.country_code)) return null;
+  return { code: region.country_code, name: region.name };
 }
 
 /**

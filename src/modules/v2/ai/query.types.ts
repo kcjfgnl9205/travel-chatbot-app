@@ -27,6 +27,11 @@ export interface FlightQuery {
   infants: number;
   /** 직항만·비즈니스석·아침 출발 같은 조건. 있으면 예상가를 숨긴다 (12장). */
   extraConditions: string[];
+  /**
+   * "1월 비행기 가장 싼 곳" — 노선이 아니라 **어디가 싼지**를 물었다. 도착지가 없어도
+   * 되묻지 않고 그 달 최저가 노선을 고른다 (DESIGN.md 12장 "최저가 노선").
+   */
+  cheapest: boolean;
 }
 
 export interface ParsedQuery {

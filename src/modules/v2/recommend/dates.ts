@@ -42,6 +42,21 @@ export function addDays(iso: string, days: number): string {
 /** 한국 기준 이번 달 `YYYY-MM`. */
 export const seoulMonth = (now: Date = new Date()): string => seoulDate(now).slice(0, 7);
 
+/**
+ * 달만 말했을 때 → `YYYY-MM`. 연도를 안 말했으면 **이번 달부터 앞으로 12 달** 안에서 고른다
+ * (12 월에 "1 월" 이면 내년 1 월, "12 월" 이면 이번 달). 연도를 말했으면 그대로 — 지난 달인지는
+ * 부르는 쪽이 본다.
+ */
+export function resolveMonth(parts: { year?: number | null; month?: number | null }, today: string): string | null {
+  const { month } = parts;
+  if (!month || !Number.isInteger(month) || month < 1 || month > 12) return null;
+  const mm = String(month).padStart(2, '0');
+  if (parts.year) return `${parts.year}-${mm}`;
+  const thisYear = Number(today.slice(0, 4));
+  const candidate = `${thisYear}-${mm}`;
+  return candidate >= today.slice(0, 7) ? candidate : `${thisYear + 1}-${mm}`;
+}
+
 /** `2027-01-12` → `2027-01`. */
 export const monthOf = (iso: string): string => iso.slice(0, 7);
 

@@ -6,7 +6,7 @@ import request from 'supertest';
 
 import { runMigrations, splitStatements } from '../src/migrate';
 import { MYSQL_POOL_DEFAULTS } from '../src/modules/database/mysql.service';
-import { addDays, monthLabel, monthOf, resolveDate, seoulToday } from '../src/modules/v2/recommend/dates';
+import { addDays, addMonths, monthLabel, monthOf, resolveDate, resolveMonth, seoulToday } from '../src/modules/v2/recommend/dates';
 import { ResponsesRequest } from '../src/modules/openai/openai.service';
 import { TestApp, createApp, kakaoPayload } from './helpers';
 
@@ -446,6 +446,88 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
     expect(await ask()).toContain(`${monthLabel(monthOf(depart))} 왕복 기준 1인 예상 최저가 318,400원`);
 
     await sql.query("DELETE FROM v2_flight_month_prices WHERE provider = 'it-batch'");
+    // ⑪ 이 발화 테스트 기록을 센다. 여기서 만든 것은 지운다.
+    for (const id of sessions) expect((await admin.del(`/test-sessions/${id}`)).status).toBe(200);
+  });
+
+  /**
+   * "1월 비행기 가장 싼 곳" → 싼 노선 셋을 버튼으로 → 누르면 그 노선을 그 달로 다시 묻는 문장이
+   * 들어와 그 달 예상가와 판매처 링크 셋이 나온다. 나라를 말하면 그 나라 도시만.
+   */
+  it('⑨-5 최저가 노선 — 가장 싼 셋을 버튼으로, 누르면 그 달 예상가와 판매처 링크', async () => {
+    const jan = resolveMonth({ month: 1 }, seoulToday())!;
+    const [names]: any = await sql.query("SELECT code, name, country_code FROM v2_flight_cities WHERE code IN ('CJU', 'FUK', 'TYO', 'OSA')");
+    const nameOf = Object.fromEntries(names.map((r: any) => [r.code, r.name]));
+    expect(names.filter((r: any) => r.country_code === 'JP').length).toBe(3);
+
+    const prev = ctx.openai.handlers.v2_query;
+    ctx.openai.handlers.v2_query = (req) => {
+      const text = utteranceIn(req);
+      const flight = {
+        origin: null, destination: null, departYear: null, departMonth: null, departDay: null,
+        oneWay: false, adults: 1, children: 0, infants: 0, extraConditions: [], cheapest: false,
+      };
+      const pressed = /^서울에서 (\S+) (\d{4})년 (\d{1,2})월 항공권$/.exec(text);
+      if (pressed) {
+        return parsed({
+          intent: 'FLIGHT_SEARCH', rewrittenQuery: text,
+          flight: { ...flight, origin: '서울', destination: pressed[1], departYear: Number(pressed[2]), departMonth: Number(pressed[3]) },
+        });
+      }
+      if (text.includes('가장 싼')) {
+        return parsed({
+          intent: 'FLIGHT_SEARCH', rewrittenQuery: text,
+          flight: { ...flight, cheapest: true, departMonth: 1, destination: text.includes('일본') ? '일본' : null },
+        });
+      }
+      return prev(req);
+    };
+
+    const sent = await http().post('/api/v2/flight-prices').set('X-Ingest-Token', 'ingest-token').send({
+      provider: 'it-cheap',
+      prices: [
+        { originCity: 'SEL', destCity: 'CJU', departMonth: jan, pricePerAdult: 59000, currency: 'KRW' },
+        { originCity: 'SEL', destCity: 'FUK', departMonth: jan, pricePerAdult: 99000, currency: 'KRW' },
+        { originCity: 'SEL', destCity: 'OSA', departMonth: jan, pricePerAdult: 129000, currency: 'KRW' },
+        { originCity: 'SEL', destCity: 'TYO', departMonth: jan, pricePerAdult: 189000, currency: 'KRW' },
+        // 다른 달은 견주지 않는다.
+        { originCity: 'SEL', destCity: 'TYO', departMonth: addMonths(jan, 1), pricePerAdult: 10000, currency: 'KRW' },
+      ],
+    });
+    expect(sent.body).toMatchObject({ saved: 5, rejected: 0 });
+
+    const sessions: number[] = [];
+    const run = async (utterance: string) => {
+      const res = await admin.post('/test-runs', { utterance });
+      expect(res.status).toBe(201);
+      sessions.push(res.body.sessionId);
+      return res.body.response.template.outputs[0].textCard;
+    };
+
+    // 국내선도 같이 견준다 — 서울에서 1월에 가장 싼 셋.
+    const all = await run('1월 비행기 가장 싼곳');
+    expect(all.title).toBe(`${monthLabel(jan)} 서울 출발 최저가`);
+    expect(all.buttons.map((b: any) => b.messageText)).toEqual(
+      ['CJU', 'FUK', 'OSA'].map((c) => `서울에서 ${nameOf[c]} ${monthLabel(jan)} 항공권`),
+    );
+    expect(all.description).toContain(`1. ${nameOf.CJU} 59,000원`);
+
+    // 나라를 말하면 그 나라 도시만.
+    const japan = await run('1월 일본 비행기 가장 싼곳');
+    expect(japan.title).toBe(`${monthLabel(jan)} 서울 출발 일본 최저가`);
+    expect(japan.buttons.map((b: any) => b.messageText)).toEqual(
+      ['FUK', 'OSA', 'TYO'].map((c) => `서울에서 ${nameOf[c]} ${monthLabel(jan)} 항공권`),
+    );
+
+    // 버튼을 누르면 그 문장이 발화로 들어온다 — 그 달 예상가와 판매처 링크 셋.
+    const picked = await run(japan.buttons[0].messageText);
+    expect(picked.description).toContain(`${monthLabel(jan)} 중 왕복`);
+    expect(picked.description).toContain(`${monthLabel(jan)} 왕복 기준 1인 예상 최저가 99,000원`);
+    expect(picked.buttons.length).toBe(3);
+    expect(picked.buttons.every((b: any) => b.action === 'webLink')).toBe(true);
+
+    ctx.openai.handlers.v2_query = prev;
+    await sql.query("DELETE FROM v2_flight_month_prices WHERE provider = 'it-cheap'");
     // ⑪ 이 발화 테스트 기록을 센다. 여기서 만든 것은 지운다.
     for (const id of sessions) expect((await admin.del(`/test-sessions/${id}`)).status).toBe(200);
   });

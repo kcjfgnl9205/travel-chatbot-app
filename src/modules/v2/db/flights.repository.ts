@@ -33,9 +33,9 @@ export interface DatedPriceRow {
 /** 그 달에 싼 목적지 한 줄. "2 월에 어디가 싸?" 에 쓴다. */
 export interface CheapestDestRow {
   dest_city: string;
+  depart_month: string;
   price_per_adult: number;
   currency: string;
-  fetched_at: string;
 }
 
 /** 그 출발지에서 많이 가는 목적지 한 줄. 도착지를 안 말했을 때 보여줄 목록이다. */
@@ -176,28 +176,45 @@ export class V2FlightsRepository {
   }
 
   /**
-   * 그 달에 그 도시에서 싸게 가는 곳. "2 월에 어디가 싸?" 를 받을 때 쓴다.
+   * 그 도시에서 **싸게 가는 곳** — "1 월 비행기 가장 싼 곳", "1 월 일본 가장 싼 곳".
    *
-   * 한 점(D+30)만 들고 있던 때는 달끼리 견줄 수가 없어 이런 질문 자체가 성립하지 않았다.
+   * - `month` 가 있으면 그 달 값만 견준다. 없으면 `fromMonth` 부터의 달 중 **도착지마다
+   *   가장 싼 달 하나**를 골라 견준다 ("가장 싼 곳" 에 달을 안 붙인 질문).
+   * - `destCities` 가 있으면 그 도시들만 (나라를 말했을 때). 빈 배열이면 고를 게 없다.
    *
-   * ⚠️ **아직 부르는 곳이 없다.** 질의 분석이 "2 월에 어디가 싸?" 를 아직 못 뽑는다
-   *    (DESIGN.md 16장 "출시 전에 필요"). 조회만 먼저 둔 것은 일부러다.
+   * 월별 표는 노선 × 달마다 한 행이라 달을 정하면 도착지마다 한 줄이다. 달이 없을 때
+   * 도착지마다 한 줄로 줄이는 것은 `ROW_NUMBER` 다 (같은 값이면 가까운 달).
    */
   async cheapestDests(p: {
     originCity: string;
-    month: string;
+    month: string | null;
+    fromMonth: string;
+    destCities: string[] | null;
     limit: number;
     maxAgeMs: number;
     now?: Date;
   }): Promise<CheapestDestRow[]> {
-    return this.db.select<CheapestDestRow>(
-      `SELECT dest_city, price_per_adult, currency, fetched_at
-         FROM v2_flight_month_prices
-        WHERE origin_city = ? AND depart_month = ? AND currency = 'KRW'
-          AND fetched_at > ?
-        ORDER BY price_per_adult ASC LIMIT ?`,
-      [p.originCity, p.month, staleBefore(p.maxAgeMs, p.now), p.limit],
+    if (p.destCities && !p.destCities.length) return [];
+    const params: unknown[] = [p.originCity, p.month ?? p.fromMonth, staleBefore(p.maxAgeMs, p.now)];
+    let only = '';
+    if (p.destCities) {
+      only = `AND dest_city IN (${p.destCities.map(() => '?').join(', ')})`;
+      params.push(...p.destCities);
+    }
+    const rows = await this.db.select<CheapestDestRow>(
+      `SELECT dest_city, depart_month, price_per_adult, currency FROM (
+         SELECT dest_city, depart_month, price_per_adult, currency,
+                ROW_NUMBER() OVER (PARTITION BY dest_city ORDER BY price_per_adult, depart_month) AS rn
+           FROM v2_flight_month_prices
+          WHERE origin_city = ? AND depart_month ${p.month ? '=' : '>='} ? AND currency = 'KRW'
+            AND fetched_at > ? ${only}
+       ) ranked
+        WHERE rn = 1
+        ORDER BY price_per_adult, depart_month, dest_city
+        LIMIT ?`,
+      [...params, p.limit],
     );
+    return rows.map((r) => ({ ...r, price_per_adult: Number(r.price_per_adult) }));
   }
 
   /**
@@ -232,12 +249,14 @@ export class V2FlightsRepository {
    * 노선이 곧 예상가를 보여줄 수 있는 노선이라, 이 표에 없는 곳을 목록에 올리면 눌러도
    * 값이 없는 카드가 나간다. `priority` 는 이미 한국인 출국 수요 순이라 그대로 쓴다.
    */
-  async popularDests(p: { originCity: string; limit: number }): Promise<PopularDestRow[]> {
+  async popularDests(p: { originCity: string; limit: number; destCities?: string[] }): Promise<PopularDestRow[]> {
+    if (p.destCities && !p.destCities.length) return [];
+    const only = p.destCities ? `AND dest_city IN (${p.destCities.map(() => '?').join(', ')})` : '';
     return this.db.select<PopularDestRow>(
       `SELECT dest_city, priority FROM v2_flight_batch_routes
-        WHERE origin_city = ? AND is_active = TRUE
+        WHERE origin_city = ? AND is_active = TRUE ${only}
         ORDER BY priority DESC, id LIMIT ?`,
-      [p.originCity, p.limit],
+      [p.originCity, ...(p.destCities ?? []), p.limit],
     );
   }
 

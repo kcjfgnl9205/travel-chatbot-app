@@ -8,11 +8,11 @@ import { ParsedQuery } from '../src/modules/v2/ai/query.types';
 import { parseFacilities, parseHours, parseTags } from '../src/modules/v2/admin/places-admin.controller';
 import { PLACE_COLUMNS } from '../src/modules/v2/admin/resources';
 import { parseBody, toApi } from '../src/modules/v2/admin/resource';
-import { categoryLabel, flightBrowseCard, flightCard, placesNotice, stayLine } from '../src/modules/v2/kakao/cards';
+import { categoryLabel, flightBrowseCard, flightCard, flightCheapestCard, placesNotice, stayLine } from '../src/modules/v2/kakao/cards';
 import { V2AnswerService, textOf } from '../src/modules/v2/kakao/answer.service';
 import { IssuedLink } from '../src/modules/v2/links/outbound-link.service';
-import { addMonths, cycleOffset, monthLabel, monthOf, addDays, resolveDate, shortDate, seoulMonth } from '../src/modules/v2/recommend/dates';
-import { DATED_PRICE_MAX_AGE_MS, MONTH_PRICE_MAX_AGE_MS, V2FlightService, defaultAirport, resolveEnd } from '../src/modules/v2/recommend/flight.service';
+import { addMonths, cycleOffset, monthLabel, monthOf, addDays, resolveDate, resolveMonth, shortDate, seoulMonth } from '../src/modules/v2/recommend/dates';
+import { DATED_PRICE_MAX_AGE_MS, MONTH_PRICE_MAX_AGE_MS, V2FlightService, countryOf, defaultAirport, resolveEnd } from '../src/modules/v2/recommend/flight.service';
 import { Meta, RegionRow, resolveRegion, subtreeIds } from '../src/modules/v2/recommend/meta.service';
 import { categoriesOf, linkOf, pickTop, stayOfQuery } from '../src/modules/v2/recommend/place-search.service';
 import { AUTO_PENALTY, boundingBox, formatDistance, rank, tagScore, wantedTags } from '../src/modules/v2/recommend/scoring';
@@ -435,6 +435,17 @@ describe('v2 질의 분석 다듬기', () => {
     // 도착지가 없으면 날짜를 말했어도 박수를 묻지 않는다.
     expect(missingOf({ ...base, flight: { ...base.flight!, destination: null, departMonth: 1, departDay: 12 } }))
       .toEqual([]);
+    // "1월 비행기 가장 싼 곳" — 싼 노선을 골라 보여주니 묻지 않는다.
+    const none = { ...base.flight!, origin: null, destination: null };
+    expect(missingOf({ ...base, flight: { ...none, cheapest: true, departMonth: 1 } })).toEqual([]);
+  });
+
+  it('cheapest 는 true 일 때만 — 모델이 빼먹거나 이상한 값을 주면 false', () => {
+    const of = (cheapest: unknown) =>
+      normalizeQuery({ ...raw, intent: 'FLIGHT_SEARCH', flight: { destination: null, cheapest } }, META, [], 'x').flight!.cheapest;
+    expect(of(true)).toBe(true);
+    expect(of('true')).toBe(false);
+    expect(of(undefined)).toBe(false);
   });
 
   it('종류를 말하지 않았으면 숙소를 뺀 전부', () => {
@@ -557,6 +568,150 @@ describe('v2 항공 도시', () => {
   });
 });
 
+/**
+ * "1월 비행기 가장 싼 곳" · "1월 일본 비행기 가장 싼 곳" — 노선이 아니라 어디가 싼지를 묻는다.
+ * 싼 노선 셋을 고르고, 버튼을 누르면 그 노선을 그 달로 다시 물어 온다 (DESIGN.md 12장).
+ */
+describe('v2 항공 — 최저가 노선', () => {
+  const JP_META: Meta = {
+    ...META,
+    regions: [
+      ...META.regions,
+      { ...region(7, '일본', 'COUNTRY', null, ['japan']), country_code: 'JP' },
+      { ...region(8, '싱가포르', 'COUNTRY', null), country_code: 'SG' },
+      { ...region(9, '몽골', 'COUNTRY', null), country_code: 'MN' },
+    ],
+    flightCities: [
+      ...META.flightCities,
+      { code: 'FUK', name: '후쿠오카', country_code: 'JP', aliases: null, region_id: null, provider_codes: null },
+      // 도시 국가 — 나라 행에 항공 도시가 바로 붙어 있다.
+      { code: 'SIN', name: '싱가포르', country_code: 'SG', aliases: null, region_id: 8, provider_codes: null },
+    ],
+  };
+  const repo = () => ({
+    datedPrice: jest.fn().mockResolvedValue(undefined),
+    monthPrice: jest.fn().mockResolvedValue(undefined),
+    nearestMonthPrice: jest.fn().mockResolvedValue(undefined),
+    insertSearch: jest.fn().mockResolvedValue(1),
+    popularDests: jest.fn().mockResolvedValue([]),
+    destMonthPrices: jest.fn().mockResolvedValue([]),
+    cheapestDests: jest.fn().mockResolvedValue([]),
+  });
+  const parsed = (flight: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    ({
+      nights: null,
+      country: null,
+      ...extra,
+      flight: {
+        origin: null, destination: null, departYear: null, departMonth: null, departDay: null,
+        oneWay: false, adults: 1, children: 0, infants: 0, extraConditions: [], cheapest: false, ...flight,
+      },
+    }) as never;
+  const ctx = { meta: JP_META, today: '2026-12-24', userId: null, utterance: 'x' };
+  const row = (dest: string, month: string, won: number) => ({
+    dest_city: dest, depart_month: month, price_per_adult: won, currency: 'KRW',
+  });
+
+  it('달만 말하면 이번 달부터 앞으로 — 12월에 "1월" 은 내년, "12월" 은 이번 달', () => {
+    expect(resolveMonth({ month: 1 }, '2026-12-24')).toBe('2027-01');
+    expect(resolveMonth({ month: 12 }, '2026-12-24')).toBe('2026-12');
+    expect(resolveMonth({ year: 2027, month: 3 }, '2026-12-24')).toBe('2027-03');
+    expect(resolveMonth({ month: 13 }, '2026-12-24')).toBeNull();
+    expect(resolveMonth({ month: null }, '2026-12-24')).toBeNull();
+  });
+
+  it('"1월 비행기 가장 싼 곳" — 서울에서, 1월 값끼리 견줘 셋', async () => {
+    const r = repo();
+    r.cheapestDests.mockResolvedValue([row('FUK', '2027-01', 99000), row('OSA', '2027-01', 129000)]);
+    const plan = await new V2FlightService(r as never).plan(parsed({ cheapest: true, departMonth: 1 }), ctx);
+    expect(r.cheapestDests).toHaveBeenCalledWith(expect.objectContaining({
+      originCity: 'SEL', month: '2027-01', fromMonth: '2026-12', destCities: null, limit: 3,
+    }));
+    expect(plan).toMatchObject({
+      kind: 'cheapest',
+      origin: { city: { code: 'SEL' } },
+      month: '2027-01',
+      country: null,
+      unpriced: false,
+      picks: [
+        { label: '후쿠오카', price: { perAdult: 99000, month: '2027-01' } },
+        { label: '오사카', price: { perAdult: 129000, month: '2027-01' } },
+      ],
+    });
+    // 고르는 단계라 검색 기록은 남기지 않는다 — 버튼을 눌러 노선을 물을 때 남는다.
+    expect(r.insertSearch).not.toHaveBeenCalled();
+  });
+
+  it('달을 안 말하면 노선마다 가장 싼 달끼리 견준다', async () => {
+    const r = repo();
+    await new V2FlightService(r as never).plan(parsed({ cheapest: true }), ctx);
+    expect(r.cheapestDests).toHaveBeenCalledWith(expect.objectContaining({ month: null, fromMonth: '2026-12' }));
+  });
+
+  it('"1월 일본 가장 싼 곳" — 그 나라 도시만 (출발 도시는 빼고)', async () => {
+    const r = repo();
+    r.cheapestDests.mockResolvedValue([row('OSA', '2027-01', 129000)]);
+    const plan = await new V2FlightService(r as never).plan(
+      parsed({ cheapest: true, destination: '일본', departMonth: 1 }),
+      ctx,
+    );
+    expect(r.cheapestDests).toHaveBeenCalledWith(expect.objectContaining({ destCities: ['OSA', 'FUK'], month: '2027-01' }));
+    expect(plan).toMatchObject({ kind: 'cheapest', country: { code: 'JP', name: '일본' } });
+  });
+
+  it('"일본 항공권" — "가장 싼" 을 안 붙여도 나라는 도시 하나로 못 푸니 싼 순서로 고르게 한다', async () => {
+    const r = repo();
+    const byDest = await new V2FlightService(r as never).plan(parsed({ destination: 'Japan' }), ctx);
+    expect(byDest).toMatchObject({ kind: 'cheapest', country: { code: 'JP' }, month: null });
+    // ⚠️ country 칸은 보지 않는다 — 분석기가 국내 질문마다 "대한민국" 을 채우곤 한다.
+    const byCountry = await new V2FlightService(r as never).plan(parsed({ origin: '서울' }, { country: '대한민국' }), ctx);
+    expect(byCountry).toMatchObject({ kind: 'browse' });
+  });
+
+  it('가격이 하나도 없으면 많이 가는 순서로 채운다 — 누를 것이 남는다', async () => {
+    const r = repo();
+    r.popularDests.mockResolvedValue([{ dest_city: 'OSA', priority: 100 }]);
+    const plan = await new V2FlightService(r as never).plan(parsed({ destination: '일본', departMonth: 1 }), ctx);
+    expect(r.popularDests).toHaveBeenCalledWith({ originCity: 'SEL', limit: 3, destCities: ['OSA', 'FUK'] });
+    expect(plan).toMatchObject({ kind: 'cheapest', unpriced: true, picks: [{ label: '오사카', price: null }] });
+  });
+
+  it('나라는 정확한 이름만 — 도시 국가·항공 도시가 없는 나라·오타는 나라가 아니다', () => {
+    expect(countryOf('일본', JP_META)).toEqual({ code: 'JP', name: '일본' });
+    expect(countryOf(' JAPAN ', JP_META)).toEqual({ code: 'JP', name: '일본' });
+    expect(countryOf('싱가포르', JP_META)).toBeNull();
+    expect(countryOf('몽골', JP_META)).toBeNull();
+    expect(countryOf('일번', JP_META)).toBeNull();
+    expect(countryOf('오사카', JP_META)).toBeNull();
+    expect(countryOf(null, JP_META)).toBeNull();
+  });
+
+  it('버튼을 누른 문장("서울에서 오사카 2027년 1월 항공권") — 그 달 값만 보고, 카드에 그 달을 찍는다', async () => {
+    const r = repo();
+    r.monthPrice.mockResolvedValue({ id: 7, depart_month: '2027-01', price_per_adult: 129000, currency: 'KRW', fetched_at: 'x' });
+    const plan = await new V2FlightService(r as never).plan(
+      parsed({ origin: '서울', destination: '오사카', departYear: 2027, departMonth: 1 }),
+      ctx,
+    );
+    expect(r.monthPrice).toHaveBeenCalledWith(expect.objectContaining({ month: '2027-01' }));
+    expect(r.nearestMonthPrice).not.toHaveBeenCalled();
+    expect(r.datedPrice).not.toHaveBeenCalled();
+    expect(plan).toMatchObject({
+      kind: 'ok', departDate: null, departMonth: '2027-01', returnDate: null,
+      price: { basis: 'month', perAdult: 129000, month: '2027-01' },
+    });
+    expect((plan as { links: unknown[] }).links.length).toBe(3);
+  });
+
+  it('지난 달을 연도까지 말하면 되묻는다', async () => {
+    const plan = await new V2FlightService(repo() as never).plan(
+      parsed({ destination: '오사카', departYear: 2026, departMonth: 3 }),
+      ctx,
+    );
+    expect(plan).toEqual({ kind: 'bad-date' });
+  });
+});
+
 describe('v2 카드', () => {
   const link = (merchant: string | null): IssuedLink => ({
     kind: merchant ? 'BOOKING' : 'MAP',
@@ -639,6 +794,72 @@ describe('v2 카드', () => {
     });
   });
 
+  describe('최저가 노선 카드', () => {
+    const pick = (name: string, month: string | null, won = 0) => ({
+      city: { code: name, name, country_code: 'JP', aliases: null, region_id: null, provider_codes: null },
+      label: name,
+      price: month ? { perAdult: won, currency: 'KRW', month } : null,
+    });
+    const cheapest = (picks: unknown[], extra: Record<string, unknown> = {}) =>
+      ({
+        kind: 'cheapest',
+        origin: { city: { code: 'SEL', name: '서울' }, airport: null, searchAirport: 'ICN', label: '서울' },
+        month: '2027-01',
+        country: null,
+        unpriced: false,
+        picks,
+        ...extra,
+      }) as never;
+    const outputs = (card: unknown): any[] => (card as any).template.outputs;
+
+    it('세 노선을 버튼으로 — 누르면 그 노선을 그 달로 묻는 문장이 된다', () => {
+      const out = outputs(flightCheapestCard(cheapest([
+        pick('후쿠오카', '2027-01', 99000), pick('오사카', '2027-01', 129000), pick('블라디보스토크', '2027-01', 329000),
+      ]), '여행봇'));
+      expect(out[0].textCard.title).toBe('2027년 1월 서울 출발 최저가');
+      expect(out[0].textCard.description).toContain('1. 후쿠오카 99,000원');
+      expect(out[0].textCard.description).toContain('왕복 1인 기준 예상 최저가예요');
+      expect(out[0].textCard.buttons).toEqual([
+        { label: '후쿠오카 99,000원', action: 'message', messageText: '서울에서 후쿠오카 2027년 1월 항공권' },
+        { label: '오사카 129,000원', action: 'message', messageText: '서울에서 오사카 2027년 1월 항공권' },
+        // 버튼 글자 수(14)를 넘으면 이름만.
+        { label: '블라디보스토크', action: 'message', messageText: '서울에서 블라디보스토크 2027년 1월 항공권' },
+      ]);
+      expect(out[1].textCard.description).toBe('여행봇에게 이어서 말하기');
+    });
+
+    it('달을 안 말했으면 노선마다 그 달을 적고, 버튼도 그 달로 묻는다 · 나라는 제목에', () => {
+      const out = outputs(flightCheapestCard(
+        cheapest([pick('오사카', '2027-02', 119000)], { month: null, country: { code: 'JP', name: '일본' } }),
+        null,
+      ));
+      expect(out[0].textCard.title).toBe('서울 출발 일본 최저가');
+      expect(out[0].textCard.description).toContain('1. 오사카 119,000원 (2027년 2월)');
+      expect(out[0].textCard.buttons[0].messageText).toBe('서울에서 오사카 2027년 2월 항공권');
+    });
+
+    it('가격이 없으면 그렇다고 밝히고, 노선이 없으면 말로 안내한다', () => {
+      const unpriced = outputs(flightCheapestCard(cheapest([pick('오사카', null)], { unpriced: true }), null));
+      expect(unpriced[0].textCard.description).toContain('2027년 1월 가격을 아직 모으지 못해');
+      expect(unpriced[0].textCard.buttons[0]).toMatchObject({ label: '오사카', messageText: '서울에서 오사카 2027년 1월 항공권' });
+      const none = outputs(flightCheapestCard(cheapest([], { country: { code: 'JP', name: '일본' } }), null));
+      expect(none[0].simpleText.text).toContain('서울에서 일본 가는 노선을 아직 모으지 못했어요');
+    });
+
+    it('reply 는 고른 노선을 `항공권: ` 으로 기록한다 — 성공한 답으로 센다', async () => {
+      const flights = { plan: jest.fn().mockResolvedValue(cheapest([pick('후쿠오카', '2027-01', 99000)])) };
+      const svc = new V2AnswerService({} as never, {} as never, {} as never, flights as never);
+      const reply = await svc.reply(
+        { intent: 'FLIGHT_SEARCH', missing: [], flight: {} } as never,
+        { meta: META, today: '2026-12-24', now: new Date(), userId: null, utterance: 'x', botName: null } as never,
+      );
+      expect(reply.text).toBe('항공권: 서울 출발 2027-01 최저가 — 후쿠오카 2027-01 99000원');
+      expect(reply.trace.stage).toBe('flight-cheapest');
+      expect(reply.trace.flight).toMatchObject({ origin: 'SEL', destination: '후쿠오카' });
+      expect(reply.links).toEqual([]);
+    });
+  });
+
   it('검수 전·시설 미확인·제휴 링크를 안내한다', () => {
     const notice = placesNotice(
       {
@@ -663,6 +884,7 @@ describe('v2 카드', () => {
         origin: { label: '서울' } as never,
         dest: { label: '오사카' } as never,
         departDate: '2027-01-12',
+        departMonth: null,
         returnDate: '2027-01-15',
         oneWay: false,
         adults: 2,
@@ -695,6 +917,7 @@ describe('v2 카드', () => {
         origin: { label: '서울' } as never,
         dest: { label: '오사카' } as never,
         departDate: '2027-02-10',
+        departMonth: null,
         returnDate: '2027-02-13',
         oneWay: false,
         adults: 3,
@@ -721,6 +944,7 @@ describe('v2 카드', () => {
         origin: { label: '서울' } as never,
         dest: { label: '오사카' } as never,
         departDate: '2027-02-10',
+        departMonth: null,
         returnDate: '2027-02-13',
         oneWay: false,
         adults: 1,
@@ -751,6 +975,7 @@ describe('v2 카드', () => {
         origin: { label: '서울' } as never,
         dest: { label: '오사카' } as never,
         departDate: null,
+        departMonth: null,
         // 날짜를 안 말한 **왕복**이다. `returnDate` 가 null 이어도 편도가 아니다.
         returnDate: null,
         oneWay: false,
@@ -777,6 +1002,7 @@ describe('v2 카드', () => {
         origin: { label: '서울' } as never,
         dest: { label: '오사카' } as never,
         departDate: '2027-02-10',
+        departMonth: null,
         returnDate: '2027-02-13',
         oneWay: false,
         adults: 1,

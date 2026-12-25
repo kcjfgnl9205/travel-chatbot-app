@@ -166,7 +166,9 @@ export function flightCard(plan: Extract<FlightPlan, { kind: 'ok' }>, links: Iss
   //    `returnDate` 는 null 이라, 날짜로 가르면 "날짜 미정 편도" 가 된다.
   const trip = plan.oneWay ? '편도' : '왕복';
   const when = !plan.departDate
-    ? `날짜 미정 ${trip}`
+    ? plan.departMonth
+      ? `${monthLabel(plan.departMonth)} 중 ${trip}`
+      : `날짜 미정 ${trip}`
     : plan.returnDate
       ? `${shortDate(plan.departDate)} ~ ${shortDate(plan.returnDate)} ${trip}`
       : `${shortDate(plan.departDate)} ${trip}`;
@@ -239,8 +241,55 @@ export function flightBrowseCard(
   return t.listCardPages(pages, botName);
 }
 
+const wonOf = (price: { perAdult: number; currency: string }): string =>
+  `${Math.round(price.perAdult).toLocaleString('ko-KR')}${price.currency === 'KRW' ? '원' : ` ${price.currency}`}`;
+
+/**
+ * "1월 비행기 가장 싼 곳" — 싼 노선 셋을 버튼으로 (DESIGN.md 12장 "최저가 노선").
+ *
+ * 버튼을 누르면 `messageText` 가 사용자 발화로 들어온다 — **그 노선을 그 달로** 묻는 문장이라
+ * 그 달 예상가와 판매처 링크가 나온다. 연도까지 적는 것은 일부러다. "1월" 만 적으면 해가
+ * 바뀌는 무렵에 다른 해로 풀릴 수 있다.
+ */
+export function flightCheapestCard(
+  plan: Extract<FlightPlan, { kind: 'cheapest' }>,
+  botName: string | null,
+): t.Json {
+  const from = plan.origin.label;
+  const where = plan.country ? `${plan.country.name} ` : '';
+  const when = plan.month ? `${monthLabel(plan.month)} ` : '';
+  if (!plan.picks.length) {
+    return t.simpleTextWithMention(
+      `${from}에서 ${where}가는 노선을 아직 모으지 못했어요. 가고 싶은 도시를 말해 주세요.\n예) ${EXAMPLES.flight}`,
+      botName,
+    );
+  }
+  const lines = plan.picks.map((p, i) => {
+    if (!p.price) return `${i + 1}. ${p.label}`;
+    const month = plan.month ? '' : ` (${monthLabel(p.price.month)})`;
+    return `${i + 1}. ${p.label} ${wonOf(p.price)}${month}`;
+  });
+  lines.push(
+    plan.unpriced
+      ? `${when}가격을 아직 모으지 못해 많이 가는 곳을 골랐어요. 누르면 판매처 링크를 드려요.`
+      : '왕복 1인 기준 예상 최저가예요. 누르면 판매처 링크를 드려요.',
+  );
+  const buttons = plan.picks.map((p) => {
+    const priced = p.price ? `${p.label} ${wonOf(p.price)}` : p.label;
+    const month = p.price?.month ?? plan.month;
+    return t.messageButton(
+      priced.length <= t.MAX_BUTTON_LABEL ? priced : p.label,
+      `${from}에서 ${p.label}${month ? ` ${monthLabel(month)}` : ''} 항공권`,
+    );
+  });
+  return t.skillResponse([
+    t.textCard({ title: `${when}${from} 출발 ${where}최저가`, description: lines.join('\n'), buttons }),
+    t.mentionCard(botName),
+  ]);
+}
+
 export function flightProblemText(
-  plan: Exclude<FlightPlan, { kind: 'ok' | 'browse' }>,
+  plan: Exclude<FlightPlan, { kind: 'ok' | 'browse' | 'cheapest' }>,
   botName: string | null,
 ): t.Json {
   if (plan.kind === 'bad-date') {
