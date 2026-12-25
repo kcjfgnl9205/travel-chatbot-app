@@ -11,6 +11,8 @@ export const STAGE_LABELS: Record<string, string> = {
   'no-places': '맞는 장소 없음',
   places: '장소 추천',
   'flight-problem': '항공권 조건 부족',
+  'flight-browse': '항공권 둘러보기',
+  'flight-cheapest': '항공권 최저가',
   flight: '항공권',
   'coming-soon': '준비 중',
   help: '사용 안내',

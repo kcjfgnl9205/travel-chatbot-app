@@ -20,6 +20,8 @@ describe('labelOf', () => {
   it('아는 값은 한국어로 바꾼다', () => {
     expect(labelOf(STAGE_LABELS, 'no-places')).toBe('맞는 장소 없음')
     expect(labelOf(INTENT_LABELS, 'FLIGHT_SEARCH')).toBe('항공권')
+    expect(labelOf(STAGE_LABELS, 'flight-cheapest')).toBe('항공권 최저가')
+    expect(labelOf(STAGE_LABELS, 'flight-browse')).toBe('항공권 둘러보기')
   })
 
   it('서버가 늘린 값은 키 그대로 보여 준다', () => {

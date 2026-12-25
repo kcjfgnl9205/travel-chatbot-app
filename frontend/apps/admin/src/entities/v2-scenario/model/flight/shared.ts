@@ -21,7 +21,7 @@ export function textReply(text: string): KakaoBubble[] {
 interface CardInput {
   title: string
   lines: string[]
-  /** 공항 코드를 못 정하면 세 판매처가 한꺼번에 빠진다. */
+  /** 판매처 주소를 못 만들면 셋이 한꺼번에 빠진다 — 셋이 같은 공항 코드를 쓴다. */
   buttons?: KakaoButton[]
 }
 

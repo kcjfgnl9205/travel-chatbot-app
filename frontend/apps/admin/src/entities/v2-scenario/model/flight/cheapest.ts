@@ -13,6 +13,19 @@ interface Pick {
   month?: string
 }
 
+/** 단추 글자 한도 (`MAX_BUTTON_LABEL`). */
+const MAX_BUTTON_LABEL = 14
+
+/**
+ * 단추 글자 — 예상가라 "부터" 뜻으로 `~` 를 붙인다 ("제주 68,000원~").
+ * 14자를 넘으면 `~` 를 떼고, 그래도 넘으면 이름만 (서버 `flightCheapestCard`).
+ */
+function cheapestLabel(p: Pick): string {
+  if (!p.won) return p.name
+  const priced = `${p.name} ${p.won}`
+  return [`${priced}~`, priced].find((l) => l.length <= MAX_BUTTON_LABEL) ?? p.name
+}
+
 interface CheapestInput {
   title: string
   picks: Pick[]
@@ -32,10 +45,7 @@ export function cheapestReply({
     if (!p.won) return `${i + 1}. ${p.name}`
     return `${i + 1}. ${p.name} ${p.won}${p.month ? ` (${p.month})` : ''}`
   })
-  const buttons = picks.map((p) => ({
-    label: p.won ? `${p.name} ${p.won}` : p.name,
-    kind: 'message' as const,
-  }))
+  const buttons = picks.map((p) => ({ label: cheapestLabel(p), kind: 'message' as const }))
   return cardReply({ title, lines: [...lines, note], buttons })
 }
 
@@ -49,7 +59,7 @@ export const CHEAPEST: ScenarioGroup = {
       id: 'cheapest-month',
       title: '달 + 가장 싼 곳',
       utterance: '1월 비행기 가장 싼 곳',
-      why: '그 달 값끼리 견준다. 국내선도 같이 견주므로 제주가 가장 싸면 제주가 1등이다. 버튼은 "서울에서 제주 2027년 1월 항공권"을 보낸다 — 연도까지 적어 해가 바뀌는 무렵에 다른 해로 풀리지 않게 한다.',
+      why: '그 달 값끼리 견준다. "해외"·"국내"를 안 말하면 국내선도 같이 견주므로 제주가 가장 싸면 제주가 1등이다. 버튼 글자는 "제주 68,000원~" — 예상가라 "부터" 뜻으로 ~ 를 붙이고, 14자를 넘으면 ~ 를 뗀다. 버튼은 "서울에서 제주 2027년 1월 항공권"을 보낸다 — 연도까지 적어 해가 바뀌는 무렵에 다른 해로 풀리지 않게 한다.',
       reply: cheapestReply({
         title: '2027년 1월 서울 출발 최저가',
         picks: [
@@ -117,15 +127,29 @@ export const CHEAPEST: ScenarioGroup = {
     },
     {
       id: 'overseas',
-      title: '"해외"라고만 했다 — 아직 해외만 따로 못 고른다',
-      utterance: '싸게 갈 수 있는 해외',
-      why: '"해외"는 나라가 아니라 국내선까지 같이 견준다 — 그래서 제주가 끼어든다. 분석기가 "해외"를 도착지로 넣으면 "도착지(해외)에 맞는 도시나 공항을 찾지 못했어요"가 나올 수도 있다. 해외만 보려면 지금은 나라를 말해야 한다(서버 수정 필요).',
+      title: '"해외"라고 했다',
+      utterance: '최저가 해외 여행지',
+      why: '분석기가 "해외"·"외국"을 flight.area = OVERSEAS 로 준다. 출발지와 다른 나라 도시만 견주므로 제주가 빠진다 — 도쿄에서 "해외"는 일본 밖이다. 분석기가 도착지 칸에 "해외"를 적어 와도 서버가 area 로 옮긴다. "해외 항공권"처럼 "가장 싼"이 없어도 같은 길이다.',
       reply: cheapestReply({
-        title: '서울 출발 최저가',
+        title: '서울 출발 해외 최저가',
         picks: [
-          { name: '제주', won: '59,000원', month: '2027년 3월' },
           { name: '후쿠오카', won: '165,000원', month: '2027년 3월' },
           { name: '타이베이', won: '221,000원', month: '2027년 2월' },
+          { name: '오사카', won: '279,000원', month: '2027년 2월' },
+        ],
+      }),
+    },
+    {
+      id: 'cheapest-domestic',
+      title: '"국내"라고 했다',
+      utterance: '1월 국내 비행기 가장 싼 곳',
+      why: '"국내"는 flight.area = DOMESTIC — 출발지와 같은 나라 도시만 견준다.',
+      reply: cheapestReply({
+        title: '2027년 1월 서울 출발 국내 최저가',
+        picks: [
+          { name: '제주', won: '68,000원' },
+          { name: '부산', won: '79,000원' },
+          { name: '여수', won: '98,000원' },
         ],
       }),
     },

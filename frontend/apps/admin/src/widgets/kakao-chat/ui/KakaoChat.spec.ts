@@ -27,7 +27,7 @@ describe('KakaoChat', () => {
     expect(wrapper.text()).toContain('트립닷컴에서 보기')
   })
 
-  // 공항 코드를 못 정하면 판매처 셋이 한꺼번에 빠진다 — 단추 줄이 통째로 없어야 한다.
+  // 판매처 주소를 하나도 못 만들면 단추가 없다 — 단추 줄이 통째로 없어야 한다.
   it('단추가 없으면 단추 줄을 그리지 않는다', () => {
     const wrapper = mountChat([
       { kind: 'textCard', title: '인천 → 다낭', description: '가격만 있다', buttons: [] },
