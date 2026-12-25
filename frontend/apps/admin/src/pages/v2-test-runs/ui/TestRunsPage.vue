@@ -30,6 +30,7 @@ const { data, isPending, error, refetch } = useTestRunsQuery(
 )
 
 const pending = ref<string | null>(null)
+const composer = ref<InstanceType<typeof TestRunForm> | null>(null)
 // 목록을 다시 받기 전에도 방금 받은 답이 바로 보이게 붙잡아 둔다.
 const sent = ref<TestRun[]>([])
 
@@ -80,7 +81,12 @@ function openDetail(id: number) {
     title="발화 테스트"
     description="카카오와 같은 코드로 답을 만듭니다. 한 채팅방에서 이어서 말하므로 앞 대화가 봇의 이전 대화가 됩니다. 카카오 대화·링크 기록에는 남지 않습니다."
   >
-    <KakaoRoom :turns="turns" :pending="pending" class="mx-auto max-w-3xl">
+    <KakaoRoom
+      :turns="turns"
+      :pending="pending"
+      class="mx-auto max-w-3xl"
+      @say="composer?.send($event)"
+    >
       <template #empty>
         <p v-if="loading">대화를 불러오는 중…</p>
         <p v-else-if="error" role="alert" class="flex items-center gap-2">
@@ -112,6 +118,7 @@ function openDetail(id: number) {
 
       <template #composer>
         <TestRunForm
+          ref="composer"
           :session-id="roomId"
           @sending="pending = $event"
           @ran="onRan"

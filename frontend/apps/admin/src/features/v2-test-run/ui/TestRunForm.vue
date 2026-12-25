@@ -29,25 +29,36 @@ const errorId = useId()
 
 const { mutateAsync, isPending } = useRunTestMutation()
 
+/** 입력창에서 보낸다. 실패하면 친 말을 잃지 않게 돌려놓는다. */
 async function submit() {
-  const said = utterance.value.trim()
-  if (!said || isPending.value) return
-  if (said.length > MAX_UTTERANCE) {
+  const typed = utterance.value
+  if (!typed.trim() || isPending.value) return
+  if (typed.trim().length > MAX_UTTERANCE) {
     error.value = `${MAX_UTTERANCE}자까지 됩니다.`
     return
   }
-  error.value = ''
   // 카톡처럼 보내는 순간 입력창을 비운다.
   utterance.value = ''
+  if (!(await send(typed))) utterance.value = typed
+}
+
+/** 보낸다. 채팅방의 단추를 눌렀을 때는 화면이 바로 부른다 — 치던 말은 건드리지 않는다. */
+async function send(text: string): Promise<boolean> {
+  const said = text.trim()
+  if (!said || isPending.value || said.length > MAX_UTTERANCE) return false
+  error.value = ''
   emit('sending', said)
   try {
     emit('ran', await mutateAsync({ utterance: said, sessionId: props.sessionId, title: null }))
+    return true
   } catch {
-    // 실패 알림은 중앙 에러 토스트가 띄운다. 친 말은 잃지 않게 돌려놓는다.
-    utterance.value = said
+    // 실패 알림은 중앙 에러 토스트가 띄운다.
     emit('failed')
+    return false
   }
 }
+
+defineExpose({ send })
 
 function onEnter(event: KeyboardEvent) {
   // 한글 조합 중 Enter 는 글자를 확정하는 키다 — 여기서 보내면 마지막 글자가 한 번 더 남는다.

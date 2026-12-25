@@ -8,16 +8,30 @@ const isObject = (value: unknown): value is Json =>
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 const list = (value: unknown) => (Array.isArray(value) ? value.filter(isObject) : [])
 
+/** 화면에서 열어도 되는 주소만 — `javascript:` 같은 것은 버린다. */
+function webUrl(value: unknown): string | undefined {
+  const url = text(value)
+  return /^https?:\/\//i.test(url) ? url : undefined
+}
+
 /** 카카오 버튼의 `action` 을 그림용 구분으로 줄인다. 멘션·공유 등은 모양만 같다. */
 function toButton(button: Json): KakaoButton {
   const action = text(button.action)
-  if (action === 'webLink') return { label: text(button.label), kind: 'link' }
-  if (action === 'message') return { label: text(button.label), kind: 'message' }
+  if (action === 'webLink') {
+    const url = webUrl(button.webLinkUrl)
+    return { label: text(button.label), kind: 'link', ...(url ? { url } : {}) }
+  }
+  if (action === 'message') {
+    const said = text(button.messageText)
+    return { label: text(button.label), kind: 'message', ...(said ? { messageText: said } : {}) }
+  }
   return { label: text(button.label) }
 }
 
 function toListItem(item: Json): KakaoListItem {
+  const url = isObject(item.link) ? webUrl(item.link.web) : undefined
   return {
+    ...(url ? { url } : {}),
     title: text(item.title),
     ...(text(item.description) ? { description: text(item.description) } : {}),
     ...(text(item.messageText) ? { messageText: text(item.messageText) } : {}),

@@ -65,4 +65,18 @@ describe('TestRunForm', () => {
     expect(error.text()).toContain('1000자')
     expect(wrapper.find('textarea').attributes('aria-describedby')).toBe(error.attributes('id'))
   })
+
+  it('채팅방 단추로 보낼 때는 치던 말을 건드리지 않는다', async () => {
+    mutateAsync.mockResolvedValue({ id: 2, sessionId: 7 })
+    const wrapper = await typed('치던 말')
+    await (wrapper.vm as unknown as { send: (t: string) => Promise<boolean> }).send(
+      '서울에서 후쿠오카 2027년 1월 항공권',
+    )
+    expect(mutateAsync).toHaveBeenCalledWith({
+      utterance: '서울에서 후쿠오카 2027년 1월 항공권',
+      sessionId: 7,
+      title: null,
+    })
+    expect((wrapper.find('textarea').element as HTMLTextAreaElement).value).toBe('치던 말')
+  })
 })

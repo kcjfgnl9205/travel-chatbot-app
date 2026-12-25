@@ -52,4 +52,45 @@ describe('KakaoChat', () => {
     const wrapper = mountChat([{ kind: 'text', text: '항공권을 찾으려면\n예) 어쩌고' }])
     expect(wrapper.text()).toContain('항공권을 찾으려면')
   })
+
+  it('주소가 있는 단추와 목록 줄은 새 탭으로 여는 링크다', () => {
+    const wrapper = mountChat([
+      {
+        kind: 'textCard',
+        description: '1/12 왕복',
+        buttons: [
+          { label: '트립닷컴에서 보기', kind: 'link', url: 'https://trip.example/a' },
+          { label: '스카이스캐너에서 보기', kind: 'link' },
+        ],
+      },
+      {
+        kind: 'listCard',
+        header: '강릉',
+        items: [{ title: '안목커피', url: 'https://map.example/b' }],
+      },
+    ])
+    const links = wrapper.findAll('a')
+    expect(links.map((a) => a.attributes('href'))).toEqual([
+      'https://trip.example/a',
+      'https://map.example/b',
+    ])
+    for (const a of links) {
+      expect(a.attributes('target')).toBe('_blank')
+      expect(a.attributes('rel')).toBe('noopener noreferrer')
+    }
+    // 주소가 없으면 그림일 뿐이라 링크가 아니다.
+    expect(wrapper.text()).toContain('스카이스캐너에서 보기')
+  })
+
+  // 발화 사례는 그림일 뿐이다 — 누를 수 있는 척하지 않는다.
+  it('말을 보내는 단추도 사례에서는 단추가 아니다', () => {
+    const wrapper = mountChat([
+      {
+        kind: 'textCard',
+        description: '1. 후쿠오카',
+        buttons: [{ label: '후쿠오카', kind: 'message', messageText: '서울에서 후쿠오카 항공권' }],
+      },
+    ])
+    expect(wrapper.findAll('button')).toHaveLength(0)
+  })
 })

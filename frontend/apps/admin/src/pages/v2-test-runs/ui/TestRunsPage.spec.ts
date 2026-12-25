@@ -7,6 +7,7 @@ import TestRunsPage from './TestRunsPage.vue'
 
 const open = vi.fn()
 const runsQuery = vi.fn()
+const send = vi.fn()
 
 vi.mock('@/shared/ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/shared/ui')>()),
@@ -57,7 +58,10 @@ vi.mock('@/features/v2-test-run', () => ({
     name: 'TestRunForm',
     props: { sessionId: { type: Number, default: null } },
     emits: ['sending', 'ran', 'failed'],
-    setup: (props) => () => h('form', { 'data-session': props.sessionId }),
+    setup: (props, { expose }) => {
+      expose({ send })
+      return () => h('form', { 'data-session': props.sessionId })
+    },
   }),
 }))
 
@@ -104,5 +108,11 @@ describe('TestRunsPage', () => {
     await nextTick()
     expect(wrapper.find('[role="status"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('답 13')
+  })
+
+  it('채팅방에서 단추를 누르면 입력창으로 그 문장을 보낸다', () => {
+    const wrapper = mount(TestRunsPage)
+    wrapper.findComponent({ name: 'KakaoRoom' }).vm.$emit('say', '서울에서 오사카 항공권')
+    expect(send).toHaveBeenCalledWith('서울에서 오사카 항공권')
   })
 })

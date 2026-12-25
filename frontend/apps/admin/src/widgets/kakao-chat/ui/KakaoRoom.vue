@@ -18,6 +18,11 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), { pending: null })
 
+defineEmits<{
+  /** 말풍선의 단추·목록 줄을 눌러 보낸 말 */
+  say: [text: string]
+}>()
+
 defineSlots<{
   /** 마지막 말풍선 옆, 시각 위에 붙는 것 */
   meta?: (props: { turn: KakaoTurn }) => unknown
@@ -72,7 +77,7 @@ const userBubble =
           <div class="min-w-0 flex-1 space-y-1.5">
             <p class="text-xs text-slate-700">{{ BOT_NAME }}</p>
             <div v-for="(bubble, index) in turn.reply" :key="index" class="flex items-end gap-1.5">
-              <KakaoBubbleView :bubble="bubble" />
+              <KakaoBubbleView :bubble="bubble" :sayable="!pending" @say="$emit('say', $event)" />
               <div
                 v-if="index === turn.reply.length - 1"
                 class="flex shrink-0 flex-col items-start text-[11px] text-slate-600"

@@ -10,6 +10,10 @@ export interface KakaoButton {
   label: string
   /** `link` 판매처로 나간다 · `message` 누르면 그 말이 다시 발화로 들어온다 */
   kind?: 'link' | 'message'
+  /** 판매처 주소. 있으면 눌러서 새 탭으로 연다 (발화 테스트 — 사례에는 없다). */
+  url?: string
+  /** `message` 단추를 누르면 사용자 말로 다시 들어가는 문장. */
+  messageText?: string
 }
 
 export interface KakaoListItem {
@@ -17,6 +21,8 @@ export interface KakaoListItem {
   description?: string
   /** 누르면 사용자 발화로 다시 들어오는 문장. */
   messageText?: string
+  /** 줄을 누르면 여는 주소 (`link.web`). */
+  url?: string
 }
 
 /** 발화 한 줄과 그때 나가는 답. */

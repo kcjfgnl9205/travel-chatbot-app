@@ -1,20 +1,42 @@
 <script setup lang="ts">
-import type { KakaoBubble } from '@/entities/v2-scenario'
+import type { KakaoBubble, KakaoListItem } from '@/entities/v2-scenario'
 
 interface Props {
   bubble: KakaoBubble
+  /**
+   * 눌러서 말을 보낼 수 있는 채팅방인가. 발화 사례처럼 그림일 뿐인 곳에서는 끈다 —
+   * 누를 수 없는 것을 `<button>` 으로 그리면 스크린리더에 거짓말이 된다.
+   */
+  sayable?: boolean
 }
 
-defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), { sayable: false })
+
+defineEmits<{
+  /** 카톡에서 그 단추·줄을 누르면 사용자 말로 들어가는 문장 */
+  say: [text: string]
+}>()
 
 const panel = 'rounded-2xl rounded-tl-md bg-white shadow-sm ring-1 ring-black/5'
 
 /**
- * 카드 밑 단추. 누를 수 있는 것이 아니라 **카카오에서 어떻게 보이는지 그린 것**이라
- * `<button>` 이 아니다 — 스크린리더에 누를 것이 있다고 알리면 거짓말이 된다.
+ * 카드 밑 단추. 주소가 없으면 **카카오에서 어떻게 보이는지 그린 것**일 뿐이라 `<button>` 이
+ * 아니다 — 스크린리더에 누를 것이 있다고 알리면 거짓말이 된다. 주소가 있으면 링크다.
  */
 const buttonShape =
-  'rounded-lg border border-slate-200 bg-slate-50 py-2 text-center text-sm font-medium text-slate-700 shadow-[0_1px_0_rgb(0_0_0/0.03)]'
+  'block rounded-lg border border-slate-200 bg-slate-50 py-2 text-center text-sm font-medium text-slate-700 shadow-[0_1px_0_rgb(0_0_0/0.03)]'
+/** 목록 줄 — 주소가 있으면 링크, 말을 보낼 수 있으면 단추, 아니면 그림. */
+function rowTag(item: KakaoListItem) {
+  if (item.url) return 'a'
+  return props.sayable && item.messageText ? 'button' : 'div'
+}
+function rowAttrs(item: KakaoListItem) {
+  if (item.url) return { href: item.url, target: '_blank', rel: 'noopener noreferrer' }
+  return rowTag(item) === 'button' ? { type: 'button' } : {}
+}
+
+const linkHover =
+  'transition-colors duration-150 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:outline-none'
 </script>
 
 <template>
@@ -38,9 +60,27 @@ const buttonShape =
       v-if="bubble.buttons?.length"
       class="flex flex-col gap-1.5 border-t border-slate-100 bg-slate-50/40 px-3 py-3"
     >
-      <p v-for="button in bubble.buttons" :key="button.label" :class="buttonShape">
-        {{ button.label }}
-      </p>
+      <template v-for="button in bubble.buttons" :key="button.label">
+        <a
+          v-if="button.url"
+          :href="button.url"
+          target="_blank"
+          rel="noopener noreferrer"
+          :class="[buttonShape, linkHover]"
+        >
+          {{ button.label }}
+          <span class="sr-only">(새 탭)</span>
+        </a>
+        <button
+          v-else-if="sayable && button.messageText"
+          type="button"
+          :class="[buttonShape, linkHover, 'w-full']"
+          @click="$emit('say', button.messageText)"
+        >
+          {{ button.label }}
+        </button>
+        <p v-else :class="buttonShape">{{ button.label }}</p>
+      </template>
     </div>
   </div>
 
@@ -48,9 +88,17 @@ const buttonShape =
   <div v-else-if="bubble.kind === 'listCard'" :class="[panel, 'w-[19rem] overflow-hidden']">
     <p class="px-4 py-3 text-[15px] font-semibold text-slate-900">{{ bubble.header }}</p>
     <ul class="divide-y divide-slate-100 border-t border-slate-100">
-      <li v-for="item in bubble.items" :key="item.title" class="flex gap-3 px-4 py-2.5">
-        <span class="flex-1 text-sm text-slate-800">{{ item.title }}</span>
-        <span v-if="item.description" class="text-sm text-slate-500">{{ item.description }}</span>
+      <li v-for="item in bubble.items" :key="item.title">
+        <component
+          :is="rowTag(item)"
+          v-bind="rowAttrs(item)"
+          :class="['flex w-full gap-3 px-4 py-2.5 text-left', rowTag(item) !== 'div' && linkHover]"
+          @click="rowTag(item) === 'button' && $emit('say', item.messageText!)"
+        >
+          <span class="flex-1 text-sm text-slate-800">{{ item.title }}</span>
+          <span v-if="item.description" class="text-sm text-slate-500">{{ item.description }}</span>
+          <span v-if="item.url" class="sr-only">(새 탭)</span>
+        </component>
       </li>
     </ul>
   </div>

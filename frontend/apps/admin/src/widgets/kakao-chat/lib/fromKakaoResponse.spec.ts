@@ -34,8 +34,8 @@ describe('fromKakaoResponse', () => {
         title: '서울 → 오사카',
         description: '1/12 왕복',
         buttons: [
-          { label: '트립닷컴', kind: 'link' },
-          { label: '다시', kind: 'message' },
+          { label: '트립닷컴', kind: 'link', url: 'https://x' },
+          { label: '다시', kind: 'message', messageText: '다시' },
         ],
       },
     ])
@@ -52,8 +52,21 @@ describe('fromKakaoResponse', () => {
       {
         kind: 'listCard',
         header: '강릉 카페 추천',
-        items: [{ title: '안목커피', description: '바다 앞' }],
+        items: [{ url: 'https://x', title: '안목커피', description: '바다 앞' }],
       },
+    ])
+  })
+
+  // 응답에 든 주소를 화면이 그대로 연다 — 웹 주소가 아니면 버린다.
+  it('http(s) 가 아닌 주소는 버린다', () => {
+    const card = {
+      textCard: {
+        description: '',
+        buttons: [{ label: '보기', action: 'webLink', webLinkUrl: 'javascript:alert(1)' }],
+      },
+    }
+    expect(fromKakaoResponse(wrap(card))).toEqual([
+      { kind: 'textCard', description: '', buttons: [{ label: '보기', kind: 'link' }] },
     ])
   })
 
