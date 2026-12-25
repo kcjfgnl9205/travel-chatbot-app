@@ -438,6 +438,18 @@ describe('v2 질의 분석 다듬기', () => {
     // "1월 비행기 가장 싼 곳" — 싼 노선을 골라 보여주니 묻지 않는다.
     const none = { ...base.flight!, origin: null, destination: null };
     expect(missingOf({ ...base, flight: { ...none, cheapest: true, departMonth: 1 } })).toEqual([]);
+    // "해외 항공권" — 범위를 말했으면 그 안에서 싼 곳을 고르니 묻지 않는다.
+    expect(missingOf({ ...base, flight: { ...none, area: 'OVERSEAS' } })).toEqual([]);
+  });
+
+  it('"해외" · "국내" 는 area — 도착지 칸에 적어 와도 도시로 찾지 않고 area 로 옮긴다', () => {
+    const of = (flight: Record<string, unknown>) =>
+      normalizeQuery({ ...raw, intent: 'FLIGHT_SEARCH', flight }, META, [], 'x').flight!;
+    expect(of({ destination: null, area: 'OVERSEAS' })).toMatchObject({ destination: null, area: 'OVERSEAS' });
+    expect(of({ destination: '해외 여행지', area: null })).toMatchObject({ destination: null, area: 'OVERSEAS' });
+    expect(of({ destination: '외국' })).toMatchObject({ destination: null, area: 'OVERSEAS' });
+    expect(of({ destination: '국내' })).toMatchObject({ destination: null, area: 'DOMESTIC' });
+    expect(of({ destination: '오사카', area: 'abroad' })).toMatchObject({ destination: '오사카', area: null });
   });
 
   it('cheapest 는 true 일 때만 — 모델이 빼먹거나 이상한 값을 주면 false', () => {
@@ -604,7 +616,7 @@ describe('v2 항공 — 최저가 노선', () => {
       ...extra,
       flight: {
         origin: null, destination: null, departYear: null, departMonth: null, departDay: null,
-        oneWay: false, adults: 1, children: 0, infants: 0, extraConditions: [], cheapest: false, ...flight,
+        oneWay: false, adults: 1, children: 0, infants: 0, extraConditions: [], cheapest: false, area: null, ...flight,
       },
     }) as never;
   const ctx = { meta: JP_META, today: '2026-12-24', userId: null, utterance: 'x' };
@@ -666,6 +678,21 @@ describe('v2 항공 — 최저가 노선', () => {
     // ⚠️ country 칸은 보지 않는다 — 분석기가 국내 질문마다 "대한민국" 을 채우곤 한다.
     const byCountry = await new V2FlightService(r as never).plan(parsed({ origin: '서울' }, { country: '대한민국' }), ctx);
     expect(byCountry).toMatchObject({ kind: 'browse' });
+  });
+
+  it('"최저가 해외 여행지" — 출발지와 다른 나라 도시만, "국내" 면 같은 나라만', async () => {
+    const r = repo();
+    const abroad = await new V2FlightService(r as never).plan(parsed({ cheapest: true, area: 'OVERSEAS' }), ctx);
+    expect(r.cheapestDests).toHaveBeenLastCalledWith(expect.objectContaining({ destCities: ['OSA', 'FUK', 'SIN'] }));
+    expect(abroad).toMatchObject({ kind: 'cheapest', country: null, area: 'OVERSEAS' });
+    await new V2FlightService(r as never).plan(parsed({ cheapest: true, area: 'DOMESTIC' }), ctx);
+    expect(r.cheapestDests).toHaveBeenLastCalledWith(expect.objectContaining({ destCities: ['YNY'] }));
+    // 도쿄에서 "해외" 는 일본 밖이다.
+    await new V2FlightService(r as never).plan(parsed({ origin: '오사카', area: 'OVERSEAS' }), ctx);
+    expect(r.cheapestDests).toHaveBeenLastCalledWith(expect.objectContaining({ originCity: 'OSA', destCities: ['SEL', 'YNY', 'SIN'] }));
+    // 나라를 말했으면 나라가 먼저다.
+    const jp = await new V2FlightService(r as never).plan(parsed({ destination: '일본', area: 'OVERSEAS' }), ctx);
+    expect(jp).toMatchObject({ country: { code: 'JP' }, area: null });
   });
 
   it('가격이 하나도 없으면 많이 가는 순서로 채운다 — 누를 것이 남는다', async () => {
@@ -806,6 +833,7 @@ describe('v2 카드', () => {
         origin: { city: { code: 'SEL', name: '서울' }, airport: null, searchAirport: 'ICN', label: '서울' },
         month: '2027-01',
         country: null,
+        area: null,
         unpriced: false,
         picks,
         ...extra,
@@ -820,12 +848,24 @@ describe('v2 카드', () => {
       expect(out[0].textCard.description).toContain('1. 후쿠오카 99,000원');
       expect(out[0].textCard.description).toContain('왕복 1인 기준 예상 최저가예요');
       expect(out[0].textCard.buttons).toEqual([
-        { label: '후쿠오카 99,000원', action: 'message', messageText: '서울에서 후쿠오카 2027년 1월 항공권' },
-        { label: '오사카 129,000원', action: 'message', messageText: '서울에서 오사카 2027년 1월 항공권' },
+        { label: '후쿠오카 99,000원~', action: 'message', messageText: '서울에서 후쿠오카 2027년 1월 항공권' },
+        { label: '오사카 129,000원~', action: 'message', messageText: '서울에서 오사카 2027년 1월 항공권' },
         // 버튼 글자 수(14)를 넘으면 이름만.
         { label: '블라디보스토크', action: 'message', messageText: '서울에서 블라디보스토크 2027년 1월 항공권' },
       ]);
       expect(out[1].textCard.description).toBe('여행봇에게 이어서 말하기');
+    });
+
+    it('"해외" · "국내" 는 제목과 기록에 그 말로', async () => {
+      const plan = cheapest([pick('오사카', '2027-01', 129000)], { area: 'OVERSEAS' });
+      expect(outputs(flightCheapestCard(plan, null))[0].textCard.title).toBe('2027년 1월 서울 출발 해외 최저가');
+      const domestic = cheapest([], { area: 'DOMESTIC' });
+      expect(outputs(flightCheapestCard(domestic, null))[0].simpleText.text).toContain('서울에서 국내 가는 노선을');
+    });
+
+    it('~ 까지 붙이면 14자를 넘을 때는 ~ 만 뗀다', () => {
+      const out = outputs(flightCheapestCard(cheapest([pick('블라디보스토크', '2027-01', 9000)]), null));
+      expect(out[0].textCard.buttons[0].label).toBe('블라디보스토크 9,000원');
     });
 
     it('달을 안 말했으면 노선마다 그 달을 적고, 버튼도 그 달로 묻는다 · 나라는 제목에', () => {

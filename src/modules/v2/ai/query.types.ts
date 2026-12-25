@@ -15,6 +15,10 @@ export interface DateParts {
   day: number | null;
 }
 
+/** "해외 최저가" · "국내 항공권" — 도착지 대신 말한 범위. 출발지 나라를 기준으로 가른다. */
+export const FLIGHT_AREAS = ['OVERSEAS', 'DOMESTIC'] as const;
+export type FlightArea = (typeof FLIGHT_AREAS)[number];
+
 export interface FlightQuery {
   origin: string | null;
   destination: string | null;
@@ -32,6 +36,8 @@ export interface FlightQuery {
    * 되묻지 않고 그 달 최저가 노선을 고른다 (DESIGN.md 12장 "최저가 노선").
    */
   cheapest: boolean;
+  /** 도착지 대신 "해외" · "국내" 를 말했다. 최저가 노선을 그 범위에서만 고른다. */
+  area: FlightArea | null;
 }
 
 export interface ParsedQuery {

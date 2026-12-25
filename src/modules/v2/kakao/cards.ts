@@ -251,12 +251,21 @@ const wonOf = (price: { perAdult: number; currency: string }): string =>
  * 그 달 예상가와 판매처 링크가 나온다. 연도까지 적는 것은 일부러다. "1월" 만 적으면 해가
  * 바뀌는 무렵에 다른 해로 풀릴 수 있다.
  */
+/** 최저가 노선을 고른 범위 — 말한 나라, "해외", "국내". 아무것도 안 말했으면 null. */
+export function cheapestScope(plan: Extract<FlightPlan, { kind: 'cheapest' }>): string | null {
+  if (plan.country) return plan.country.name;
+  if (plan.area === 'OVERSEAS') return '해외';
+  if (plan.area === 'DOMESTIC') return '국내';
+  return null;
+}
+
 export function flightCheapestCard(
   plan: Extract<FlightPlan, { kind: 'cheapest' }>,
   botName: string | null,
 ): t.Json {
   const from = plan.origin.label;
-  const where = plan.country ? `${plan.country.name} ` : '';
+  const scope = cheapestScope(plan);
+  const where = scope ? `${scope} ` : '';
   const when = plan.month ? `${monthLabel(plan.month)} ` : '';
   if (!plan.picks.length) {
     return t.simpleTextWithMention(
@@ -275,10 +284,12 @@ export function flightCheapestCard(
       : '왕복 1인 기준 예상 최저가예요. 누르면 판매처 링크를 드려요.',
   );
   const buttons = plan.picks.map((p) => {
+    // 예상가라 "부터" 뜻으로 ~ 를 붙인다. 14자를 넘으면 ~ 를 떼고, 그래도 넘으면 도시만.
     const priced = p.price ? `${p.label} ${wonOf(p.price)}` : p.label;
+    const label = [`${priced}~`, priced].find((l) => p.price && l.length <= t.MAX_BUTTON_LABEL) ?? p.label;
     const month = p.price?.month ?? plan.month;
     return t.messageButton(
-      priced.length <= t.MAX_BUTTON_LABEL ? priced : p.label,
+      label,
       `${from}에서 ${p.label}${month ? ` ${monthLabel(month)}` : ''} 항공권`,
     );
   });

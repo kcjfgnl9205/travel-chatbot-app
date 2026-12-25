@@ -207,7 +207,7 @@ export class V2AnswerService {
             .join(', ');
           return {
             text: listed
-              ? `항공권: ${plan.origin.label} 출발${plan.country ? ` ${plan.country.name}` : ''}${plan.month ? ` ${plan.month}` : ''} 최저가 — ${listed}`
+              ? `항공권: ${plan.origin.label} 출발${cards.cheapestScope(plan) ? ` ${cards.cheapestScope(plan)}` : ''}${plan.month ? ` ${plan.month}` : ''} 최저가 — ${listed}`
               : textOf(cards.flightCheapestCard(plan, botName)),
             links: [],
             render: () => cards.flightCheapestCard(plan, botName),

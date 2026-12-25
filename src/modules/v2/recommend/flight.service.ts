@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import { LINK_MERCHANTS } from '../../flight/link-offers';
 import { datedSearchUrl } from '../../flight/search-url';
-import { ParsedQuery } from '../ai/query.types';
+import { FlightArea, ParsedQuery } from '../ai/query.types';
 import { DatedPriceRow, DestMonthPriceRow, MonthPriceRow, V2FlightsRepository } from '../db/flights.repository';
 import { addDays, monthOf, resolveDate, resolveMonth } from './dates';
 import { AirportRow, FlightCityRow, Meta, RegionRow, nearest, norm, resolveRegion } from './meta.service';
@@ -100,6 +100,8 @@ export type FlightPlan =
       /** 말한 달 (`YYYY-MM`). 안 말했으면 null 이고 노선마다 가장 싼 달을 쓴다. */
       month: string | null;
       country: FlightCountry | null;
+      /** "해외" · "국내" 를 말했다. 나라를 말했으면 나라가 먼저라 null. */
+      area: FlightArea | null;
       picks: CheapestPick[];
       /** 가격 있는 노선이 하나도 없어 우선순위 순으로 채웠다. */
       unpriced: boolean;
@@ -178,11 +180,14 @@ export class V2FlightService {
     // ⚠️ `parsed.country` 는 보지 않는다. 분석기가 국내 질문마다 "대한민국" 을 채우곤 해서,
     //    그걸 믿으면 "항공권 알려줘" 가 국내선 최저가 목록이 된다. 나라는 도착지로만 받는다.
     const country = countryOf(f.destination, ctx.meta);
-    if (country) return this.cheapest(from, wantMonth, country, ctx);
+    if (country) return this.cheapest(from, wantMonth, country, null, ctx);
     if (!f.destination) {
       // "가장 싼 곳" 이면 값싼 순서로, 아니면 많이 가는 순서로 보여준다. 되물으면 사람이
       // 목적지를 떠올려야 하지만, 목록을 주면 누르기만 하면 된다.
-      return f.cheapest ? this.cheapest(from, wantMonth, null, ctx) : this.browse(from, ctx);
+      // "해외 항공권" 처럼 범위를 말했으면 나라를 말했을 때처럼 싼 곳을 고른다.
+      return f.cheapest || f.area
+        ? this.cheapest(from, wantMonth, null, f.area, ctx)
+        : this.browse(from, ctx);
     }
     const to = resolveEnd(f.destination, ctx.meta);
     if (!to) return { kind: 'unknown-place', which: 'destination', name: f.destination };
@@ -372,19 +377,26 @@ export class V2FlightService {
    *
    * ⚠️ **가격이 하나도 없으면 우선순위 순으로 채운다.** "모으지 못했어요" 로 끝내면 누를
    *    것이 없어 대화가 끊긴다. 그 나라에 노선이 없을 때만 빈 목록이다.
-   * ⚠️ 국내선도 같이 견준다. 서울에서 제주가 가장 싸면 그게 답이다 — 해외만 보고 싶으면
-   *    나라를 말하면 된다.
+   * ⚠️ 범위를 안 말하면 국내선도 같이 견준다. 서울에서 제주가 가장 싸면 그게 답이다.
+   *    "해외" 면 **출발지와 다른 나라**, "국내" 면 같은 나라 도시만 본다 — 도쿄에서 "해외" 는
+   *    일본 밖이다. 나라를 모르는 도시는 어느 쪽에도 넣지 않는다.
    */
   private async cheapest(
     origin: FlightEnd,
     month: string | null,
     country: FlightCountry | null,
+    area: FlightArea | null,
     ctx: FlightContext,
   ): Promise<FlightPlan> {
-    const destCities = country
-      ? ctx.meta.flightCities
-          .filter((c) => c.country_code === country.code && c.code !== origin.city.code)
-          .map((c) => c.code)
+    const home = origin.city.country_code;
+    const inScope = (c: FlightCityRow): boolean => {
+      if (c.code === origin.city.code) return false;
+      if (country) return c.country_code === country.code;
+      if (!c.country_code || !home) return false;
+      return area === 'DOMESTIC' ? c.country_code === home : c.country_code !== home;
+    };
+    const destCities = country || area
+      ? ctx.meta.flightCities.filter(inScope).map((c) => c.code)
       : null;
     const rows = await this.repo.cheapestDests({
       originCity: origin.city.code,
@@ -414,7 +426,7 @@ export class V2FlightService {
         return city ? [{ city, label: city.name, price: null }] : [];
       });
     }
-    return { kind: 'cheapest', origin, month, country, picks, unpriced };
+    return { kind: 'cheapest', origin, month, country, area, picks, unpriced };
   }
 }
 
