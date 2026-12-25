@@ -1,61 +1,49 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 
-import {
-  INTENT_LABELS,
-  STAGE_LABELS,
-  isProblemStage,
-  labelOf,
-  traceOf,
-  useTestRunsQuery,
-  useTestSessionsQuery,
-  type TestRun,
-} from '@/entities/v2-test-run'
+import { useTestRunsQuery, useTestSessionsQuery, type TestRun } from '@/entities/v2-test-run'
 import { TestRunForm } from '@/features/v2-test-run'
-import { formatDateTime } from '@/shared/lib'
-import {
-  AsyncContent,
-  Badge,
-  Button,
-  Card,
-  PaginationBar,
-  usePaginationQuery,
-  useModal,
-} from '@/shared/ui'
-import { KakaoChat, fromKakaoResponse } from '@/widgets/kakao-chat'
+import { Button, Card, useModal } from '@/shared/ui'
+import { KakaoRoom, fromKakaoResponse, type KakaoTurn } from '@/widgets/kakao-chat'
 
 import TestRunDetailModal from './TestRunDetailModal.vue'
 
+/** 채팅방에 불러올 최근 대화 수. 서버 한 쪽 상한이 100 이다. */
+const ROOM_SIZE = 100
+
 const modal = useModal()
 
-const sessionId = ref('')
-const total = ref(0)
-const { page, pageSize, pageSizeOptions, totalPages, setPage, setPageSize } = usePaginationQuery({
-  total,
-  defaultPageSize: 20,
-  pageSizeOptions: [20, 50, 100],
+/**
+ * 채팅방은 하나다 — 가장 최근에 말한 세션에 이어서 말한다. 같은 세션의 앞 대화가 봇의
+ * "이전 대화" 가 되므로 "거기 근처 맛집" 도 그대로 시험된다. 세션이 없으면 처음 보낼 때 생긴다.
+ */
+const { data: sessions, isPending: sessionsPending } = useTestSessionsQuery({
+  pageSize: 1,
+  sort: 'recent',
+})
+const joined = ref<number | null>(null)
+const roomId = computed(() => joined.value ?? sessions.value?.items[0]?.id ?? null)
+
+const { data, isPending, error, refetch } = useTestRunsQuery(
+  () => ({ sessionId: roomId.value, sort: 'recent', page: 1, pageSize: ROOM_SIZE }),
+  { enabled: () => roomId.value !== null },
+)
+
+const pending = ref<string | null>(null)
+// 목록을 다시 받기 전에도 방금 받은 답이 바로 보이게 붙잡아 둔다.
+const sent = ref<TestRun[]>([])
+
+const runs = computed(() => {
+  const loaded = [...(data.value?.items ?? [])].reverse()
+  const ids = new Set(loaded.map((run) => run.id))
+  return [...loaded, ...sent.value.filter((run) => !ids.has(run.id))]
 })
 
-const { data: sessions } = useTestSessionsQuery({ pageSize: 50, sort: 'recent' })
-
-const { data, isPending, error, refetch } = useTestRunsQuery(() => ({
-  page: String(page.value),
-  pageSize: String(pageSize.value),
-  // 묶음을 고르면 말한 차례대로(`order`) — 위에서 아래로 대화처럼 읽힌다. 아니면 최근 것부터.
-  sort: sessionId.value ? 'order' : 'recent',
-  ...(sessionId.value ? { sessionId: sessionId.value } : {}),
-}))
-
-watch(
-  () => data.value?.pagination.total,
-  (value) => {
-    if (value !== undefined) total.value = value
-  },
-  { immediate: true },
-)
-watch(sessionId, () => setPage(1))
-
-const stageOf = (run: TestRun) => traceOf(run)?.stage ?? null
+const timeFormat = new Intl.DateTimeFormat('ko-KR', {
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZone: 'Asia/Seoul',
+})
 
 /** 카카오 응답이 비었으면(분석 실패 등) 봇이 한 말이라도 보여 준다. */
 function replyOf(run: TestRun) {
@@ -64,88 +52,72 @@ function replyOf(run: TestRun) {
   return [{ kind: 'text' as const, text: run.replyText }]
 }
 
-const openDetail = (run: TestRun) => modal.open(TestRunDetailModal, { run }, { once: false })
-
-const sessionTitle = computed(
-  () => sessions.value?.items.find((s) => String(s.id) === sessionId.value)?.title ?? null,
+const turns = computed<KakaoTurn[]>(() =>
+  runs.value.map((run) => ({
+    key: run.id,
+    utterance: run.utterance,
+    reply: replyOf(run),
+    time: timeFormat.format(new Date(run.createdAt)),
+  })),
 )
+
+const loading = computed(() => sessionsPending.value || (roomId.value !== null && isPending.value))
+
+function onRan(run: TestRun) {
+  joined.value = run.sessionId
+  sent.value = [...sent.value, run]
+  pending.value = null
+}
+
+function openDetail(id: number) {
+  const run = runs.value.find((one) => one.id === id)
+  if (run) modal.open(TestRunDetailModal, { run }, { once: false })
+}
 </script>
 
 <template>
-  <div class="space-y-5">
-    <Card
-      title="발화 테스트"
-      description="카카오와 같은 코드로 분석·검색·카드를 만들고 과정을 돌려줍니다. 카카오 대화·링크 기록에는 남지 않습니다."
-    >
-      <TestRunForm />
-    </Card>
-
-    <Card title="실행 기록" :description="sessionTitle ? `묶음: ${sessionTitle}` : '최근 것부터'">
-      <template #actions>
-        <label class="sr-only" for="run-session">묶음</label>
-        <select
-          id="run-session"
-          v-model="sessionId"
-          class="h-9 rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-900 transition focus:ring-2 focus:ring-emerald-500/40 focus:outline-none"
-        >
-          <option value="">묶음 전체</option>
-          <option v-for="session in sessions?.items ?? []" :key="session.id" :value="session.id">
-            #{{ session.id }} {{ session.title ?? '(이름 없음)' }}
-          </option>
-        </select>
+  <Card
+    title="발화 테스트"
+    description="카카오와 같은 코드로 답을 만듭니다. 한 채팅방에서 이어서 말하므로 앞 대화가 봇의 이전 대화가 됩니다. 카카오 대화·링크 기록에는 남지 않습니다."
+  >
+    <KakaoRoom :turns="turns" :pending="pending" class="mx-auto max-w-3xl">
+      <template #empty>
+        <p v-if="loading">대화를 불러오는 중…</p>
+        <p v-else-if="error" role="alert" class="flex items-center gap-2">
+          대화를 불러오지 못했습니다.
+          <Button size="sm" variant="secondary" @click="refetch()">다시 시도</Button>
+        </p>
+        <p v-else>가자고에게 말을 걸어 보세요. 예) 강릉 2박3일 가족끼리 갈만한 호텔</p>
       </template>
 
-      <div class="space-y-5">
-        <AsyncContent
-          :loading="isPending"
-          :error="error"
-          :empty="data?.items.length === 0"
-          empty-text="아직 돌려 본 발화가 없습니다."
-          :skeleton-rows="6"
-          @retry="refetch()"
-        >
-          <ul v-if="data" class="divide-y divide-slate-100">
-            <li
-              v-for="run in data.items"
-              :key="run.id"
-              class="flex flex-col gap-3 py-5 first:pt-0 last:pb-0 lg:flex-row lg:items-start lg:gap-6"
-            >
-              <KakaoChat
-                :utterance="run.utterance"
-                :reply="replyOf(run)"
-                class="lg:w-[26rem] lg:shrink-0"
+      <template #meta="{ turn }">
+        <span class="flex items-center gap-0.5">
+          #{{ turn.key }}
+          <button
+            type="button"
+            class="rounded-full p-0.5 text-slate-600 transition-colors duration-150 hover:bg-black/5 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:outline-none"
+            :aria-label="`실행 #${turn.key} 상세보기`"
+            @click="openDetail(turn.key)"
+          >
+            <svg viewBox="0 0 20 20" fill="currentColor" class="size-3.5" aria-hidden="true">
+              <path
+                fill-rule="evenodd"
+                clip-rule="evenodd"
+                d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-7-4a1 1 0 1 1-2 0 1 1 0 0 1 2 0ZM9 9a.75.75 0 0 0 0 1.5h.253a.25.25 0 0 1 .244.304l-.459 2.066A1.75 1.75 0 0 0 10.747 15H11a.75.75 0 0 0 0-1.5h-.253a.25.25 0 0 1-.244-.304l.459-2.066A1.75 1.75 0 0 0 9.253 9H9Z"
               />
+            </svg>
+          </button>
+        </span>
+      </template>
 
-              <div class="flex flex-1 flex-col items-start gap-2 text-sm text-slate-500">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <Badge size="sm" variant="primary">{{
-                    labelOf(INTENT_LABELS, run.intent)
-                  }}</Badge>
-                  <Badge size="sm" :variant="isProblemStage(stageOf(run)) ? 'warning' : 'neutral'">
-                    {{ labelOf(STAGE_LABELS, stageOf(run)) }}
-                  </Badge>
-                </div>
-                <p>추천 {{ run.placeIds?.length ?? 0 }}곳 · {{ run.totalMs }}ms</p>
-                <p>#{{ run.sessionId }} 묶음 · {{ formatDateTime(run.createdAt) }}</p>
-                <p v-if="run.error" role="alert" class="text-rose-600">
-                  분석 실패: {{ run.error }}
-                </p>
-                <Button size="sm" variant="ghost" @click="openDetail(run)">상세보기</Button>
-              </div>
-            </li>
-          </ul>
-        </AsyncContent>
-
-        <PaginationBar
-          :page="page"
-          :total-pages="totalPages"
-          :page-size="pageSize"
-          :page-size-options="pageSizeOptions"
-          :total="total"
-          @update:page="setPage"
-          @update:page-size="setPageSize"
+      <template #composer>
+        <TestRunForm
+          :session-id="roomId"
+          @sending="pending = $event"
+          @ran="onRan"
+          @failed="pending = null"
         />
-      </div>
-    </Card>
-  </div>
+      </template>
+    </KakaoRoom>
+  </Card>
 </template>

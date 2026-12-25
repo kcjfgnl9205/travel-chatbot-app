@@ -14,9 +14,13 @@ export const testSessionsQueryKey = (query: TestSessionsQuery) =>
   [...testRunQueryKey, 'sessions', query] as const
 
 /** 실행 기록. 세션을 고르면 그 세션 것만, 비우면 전부. */
-export function useTestRunsQuery(query: MaybeRefOrGetter<TestRunsQuery>) {
+export function useTestRunsQuery(
+  query: MaybeRefOrGetter<TestRunsQuery>,
+  options: { enabled?: MaybeRefOrGetter<boolean> } = {},
+) {
   return useQuery({
     queryKey: computed(() => testRunsQueryKey(toValue(query))),
+    enabled: computed(() => toValue(options.enabled ?? true)),
     queryFn: async () => {
       const { data, error, response } = await apiClient.GET('/api/v2/admin/test-runs', {
         params: { query: toValue(query) },
