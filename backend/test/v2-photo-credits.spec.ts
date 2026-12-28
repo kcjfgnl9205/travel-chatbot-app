@@ -11,6 +11,10 @@ describe('사진 출처 페이지', () => {
       'https://commons.wikimedia.org/wiki/File:%EA%B0%95%EB%A6%89.jpg',
     );
     expect(filePageOf('https://upload.wikimedia.org/wikipedia/ko/1/1f/A.jpg')).toBe('https://ko.wikipedia.org/wiki/File:A.jpg');
+    // 위키백과 API 가 실제로 준 주소 (2026-12)
+    expect(
+      filePageOf('https://thumb.wikimedia.org/wikipedia/commons/thumb/1/14/Ojukheon_sarangchae.jpg/960px-Ojukheon_sarangchae.jpg'),
+    ).toBe('https://commons.wikimedia.org/wiki/File:Ojukheon_sarangchae.jpg');
     expect(filePageOf('https://img.test/a.jpg')).toBeNull();
     expect(filePageOf('사진')).toBeNull();
   });

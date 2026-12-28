@@ -12,6 +12,9 @@ export interface PhotoCreditRow {
 /** 한 쪽에 보여주는 사진 수. */
 export const CREDITS_PAGE_SIZE = 100;
 
+/** 위키미디어가 사진을 주는 곳. 원본은 upload, 줄인 사진은 thumb 로 온다. */
+const IMAGE_HOSTS = ['upload.wikimedia.org', 'thumb.wikimedia.org'];
+
 /**
  * 위키미디어 사진 주소 → 그 사진의 **파일 문서**. 저작자와 라이선스는 여기 적혀 있다.
  *
@@ -27,7 +30,7 @@ export function filePageOf(imageUrl: string): string | null {
   } catch {
     return null;
   }
-  if (url.protocol !== 'https:' || url.hostname !== 'upload.wikimedia.org') return null;
+  if (url.protocol !== 'https:' || !IMAGE_HOSTS.includes(url.hostname)) return null;
   const m = /^\/wikipedia\/([a-z-]+)\/(?:thumb\/)?[0-9a-f]\/[0-9a-f]{2}\/([^/]+)/.exec(url.pathname);
   if (!m) return null;
   const host = m[1] === 'commons' ? 'commons.wikimedia.org' : `${m[1]}.wikipedia.org`;

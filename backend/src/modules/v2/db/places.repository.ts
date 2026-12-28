@@ -223,7 +223,8 @@ export class V2PlacesRepository {
       `SELECT p.id, p.name, r.name AS region_name, p.image_url, p.image_source
          FROM v2_places p LEFT JOIN v2_regions r ON r.id = p.region_id
         WHERE p.image_url IS NOT NULL AND ${RECOMMENDABLE}
-          AND (p.image_source LIKE 'http%' OR p.image_url LIKE 'https://upload.wikimedia.org/%')
+          AND (p.image_source LIKE 'http%' OR p.image_url LIKE 'https://upload.wikimedia.org/%'
+               OR p.image_url LIKE 'https://thumb.wikimedia.org/%')
         ORDER BY r.name, p.name, p.id LIMIT ${Math.trunc(limit)} OFFSET ${Math.trunc(offset)}`,
     );
   }
