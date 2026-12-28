@@ -39,6 +39,7 @@ export interface PlaceSearchTrace {
   mode: 'region' | 'nearby';
   /** 후보를 찾은 지역 id (하위 지역 포함). 근처 검색이면 빈 배열. */
   regionIds: number[];
+  /** 실제로 후보를 찾은 종류. 관광지를 물으면 바다도 들어 있다. */
   categories: string[];
   /** 질의 임베딩: used 비교함 · disabled 키 없음 · failed 호출 실패 · skipped 후보 없음. */
   embedding: 'used' | 'disabled' | 'failed' | 'skipped';
@@ -107,6 +108,7 @@ export class V2PlaceSearchService {
   async search(parsed: ParsedQuery, ctx: { meta: Meta; today: string; now?: Date }): Promise<PlaceSearch> {
     const { meta } = ctx;
     const categories = categoriesOf(parsed, meta);
+    const searched = searchedCategories(categories, meta);
     const model = this.embeddings.model;
 
     // 1) 후보 — "거기 근처" 면 기준 장소 주변, 아니면 지역(하위 지역 포함)
@@ -122,16 +124,16 @@ export class V2PlaceSearchService {
       center = { id: Number(ref.id), name: ref.name, lat: Number(ref.lat), lng: Number(ref.lng), region_id: Number(ref.region_id) };
       region = meta.regions.find((r) => r.id === center!.region_id) ?? null;
       radiusM = NEARBY_RADIUS_M;
-      rows = await this.places.nearby(center, categories, radiusM, boundingBox(center.lat, radiusM), model);
+      rows = await this.places.nearby(center, searched, radiusM, boundingBox(center.lat, radiusM), model);
       if (rows.length < TOP_N) {
         radiusM = NEARBY_WIDE_RADIUS_M;
-        rows = await this.places.nearby(center, categories, radiusM, boundingBox(center.lat, radiusM), model);
+        rows = await this.places.nearby(center, searched, radiusM, boundingBox(center.lat, radiusM), model);
       }
     } else {
       region = resolveRegion(parsed.region, meta.regions);
       if (!region) return { kind: 'unknown-region', name: parsed.region ?? '', trace: null };
       regionIds = subtreeIds(region.id, meta.regions);
-      rows = await this.places.candidates(regionIds, categories, model);
+      rows = await this.places.candidates(regionIds, searched, model);
     }
 
     // 2) 필수 시설 — NO 는 뺀다. 모두 YES 인 곳을 먼저, 모자라면 확인 안 된 곳으로 채운다
@@ -210,7 +212,7 @@ export class V2PlaceSearchService {
     const trace: PlaceSearchTrace = {
       mode: center ? 'nearby' : 'region',
       regionIds,
-      categories,
+      categories: searched,
       embedding: query.status,
       candidateCount,
       excludedByFacility,
@@ -288,6 +290,18 @@ export function categoriesOf(parsed: ParsedQuery, meta: Meta): string[] {
   const asked = parsed.categories.filter((c) => known.has(c));
   if (asked.length) return asked;
   return meta.categories.map((c) => c.code).filter((c) => c !== 'STAY');
+}
+
+/**
+ * 후보를 찾을 종류. **관광지를 물으면 바다도 찾는다** — 강릉 관광지에서 경포해변이 빠지면
+ * 이상하다. 반대로 바다를 물은 사람에게 박물관을 섞지는 않는다.
+ *
+ * ⚠️ 카드 제목과 자동 채우기는 `categoriesOf` 를 쓴다. 여기 것을 쓰면 영월 관광지를 물을
+ *    때마다 있지도 않은 영월 바다를 모델로 채우려 든다.
+ */
+export function searchedCategories(asked: string[], meta: Meta): string[] {
+  if (!asked.includes('ATTRACTION') || asked.includes('BEACH')) return asked;
+  return meta.categories.some((c) => c.code === 'BEACH') ? [...asked, 'BEACH'] : asked;
 }
 
 /** 시설이 모두 확인된 곳을 먼저, 모자라면 확인 안 된 곳으로 채운다. 각 묶음 안은 점수순. */

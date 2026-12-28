@@ -14,7 +14,7 @@ import { IssuedLink } from '../src/modules/v2/links/outbound-link.service';
 import { addMonths, cycleOffset, monthLabel, monthOf, addDays, resolveDate, resolveMonth, shortDate, seoulMonth } from '../src/modules/v2/recommend/dates';
 import { DATED_PRICE_MAX_AGE_MS, MONTH_PRICE_MAX_AGE_MS, V2FlightService, countryOf, defaultAirport, resolveEnd } from '../src/modules/v2/recommend/flight.service';
 import { Meta, RegionRow, resolveRegion, subtreeIds } from '../src/modules/v2/recommend/meta.service';
-import { categoriesOf, linkOf, pickTop, stayOfQuery } from '../src/modules/v2/recommend/place-search.service';
+import { categoriesOf, linkOf, pickTop, searchedCategories, stayOfQuery } from '../src/modules/v2/recommend/place-search.service';
 import { AUTO_PENALTY, boundingBox, formatDistance, rank, tagScore, wantedTags } from '../src/modules/v2/recommend/scoring';
 
 const region = (id: number, name: string, level: RegionRow['level'], parent: number | null, aliases: string[] = []): RegionRow => ({
@@ -86,11 +86,33 @@ describe('v2 점수', () => {
         { id: 2, similarity: 0.32, tags, popularity: 0, auto: true },
         { id: 3, similarity: null, tags, popularity: 1, auto: false },
       ],
-      new Map(),
+      new Map([['조용한', 1]]),
     );
     expect(ranked.map((r) => r.id)).toEqual([2, 3, 1]);
     expect(ranked[0].score).toBeCloseTo(0.5 * AUTO_PENALTY);
     expect(ranked.find((r) => r.id === 1)!.similarity).toBe(0);
+  });
+
+  it('원한 태그가 없으면 태그 몫이 인기도로 간다 — 유명한 곳이 앞선다', () => {
+    const tags = new Map<string, number>();
+    const inputs = [
+      { id: 1, similarity: 0.4, tags, popularity: 0.2, auto: false },
+      { id: 2, similarity: 0.34, tags, popularity: 1, auto: false },
+      { id: 3, similarity: 0.3, tags, popularity: 0.1, auto: false },
+    ];
+    const plain = rank(inputs, new Map());
+    expect(plain.map((r) => r.id)).toEqual([2, 1, 3]);
+    expect(plain[0].score).toBeCloseTo(0.4 * 0.5 + 0.5);
+    // 느낌을 말했으면 원래 비율 그대로다.
+    expect(rank(inputs, new Map([['조용한', 1]])).map((r) => r.id)).toEqual([1, 2, 3]);
+  });
+
+  it('관광지를 물으면 바다도 찾고, 바다를 물으면 바다만 찾는다', () => {
+    const meta = { ...META, categories: [...META.categories, { code: 'ATTRACTION', name: '관광지', sort_order: 9 }] };
+    expect(searchedCategories(['ATTRACTION'], meta)).toEqual(['ATTRACTION', 'BEACH']);
+    expect(searchedCategories(['ATTRACTION', 'BEACH'], meta)).toEqual(['ATTRACTION', 'BEACH']);
+    expect(searchedCategories(['BEACH'], meta)).toEqual(['BEACH']);
+    expect(searchedCategories(['CAFE'], meta)).toEqual(['CAFE']);
   });
 
   it('거리 표시와 위경도 폭', () => {
