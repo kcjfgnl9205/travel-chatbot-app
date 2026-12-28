@@ -1165,6 +1165,146 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v2/admin/places/images/fill': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 썸네일이 없는 관광지·바다에 사진 채우기
+     * @description 위키미디어에서 찾는다 (무료, 모델을 안 부른다). 빈 칸만 채우고 사람이 넣은 사진은 안 덮는다. 한 번에 최대 30곳이고, nextAfterId 가 null 이 될 때까지 afterId 로 넘겨 다시 부른다 (`scripts/v2-fill-images.mjs`). 새로 등록된 장소는 서버가 알아서 찾는다.
+     */
+    post: operations['V2PlacesAdminController_fillImages']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/places/fill': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 지역 하나를 모델로 채우기
+     * @description 모델이 그 지역의 장소를 추천 순서대로 내고, 국내는 카카오 로컬로 실존·주소·좌표를 확인한 것만 저장한다. 태그와 임베딩까지 한 번에 만든다. 이미 돌고 있거나 최근에 끝낸 지역이면 skipped=true 다.
+     */
+    post: operations['V2PlacesAdminController_fillRegion']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/places/fill/next': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 아직 안 채운 지역을 이어서 채우기
+     * @description 안 채운 지역을 앞에서부터 limit 곳(최대 3) 돌린다. 여행 동네를 시·군보다 먼저 돌린다 — 같은 장소는 한 번만 들어가므로 좁은 지역이 먼저 가져가야 "해운대 관광지" 가 빈손이 되지 않는다. remaining 이 0 이 될 때까지 다시 부른다 (`scripts/v2-fill-places.mjs`).
+     */
+    post: operations['V2PlacesAdminController_fillNext']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/places/fill/suggest': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * AI 로 후보만 뽑기 (저장하지 않는다)
+     * @description 관리 화면의 "AI 로 뽑기" 버튼. 모델이 그 지역 후보를 내고 국내는 카카오 로컬로 확인한 뒤, **저장하지 않고** 돌려준다. 사람이 고른 것을 `places/import` 로 다시 보내면 그때 들어간다. 넣을 수 없는 후보도 빼지 않고 이유를 달아 보낸다 — 왜 몇 곳밖에 안 남았는지가 보여야 한다. 기록(fill_logs)을 남기지 않으므로 뽑아만 보고 말아도 된다.
+     */
+    post: operations['V2PlacesAdminController_suggest']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/places/import': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 밖에서 만든 장소를 받기
+     * @description 모델을 부르지 않을 뿐 채우기와 **같은 길**을 탄다 — 국내는 카카오 로컬로 실존·주소·좌표를 확인하고, 중복을 거르고, 태그와 임베딩을 만든다. ⚠️ 국내는 보낸 좌표를 쓰지 않는다(지도 링크가 좌표로 핀을 꽂는다). 끝나면 그 지역을 DONE 으로 적어서 일괄 채우기가 모델을 또 쓰지 않게 한다. `?dryRun=true` 면 아무것도 저장하지 않고 몇 곳이 살아남는지만 돌려준다.
+     */
+    post: operations['V2PlacesAdminController_importPlaces']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/places/fill/logs': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * 채우기 기록 지우기 (다시 돌릴 수 있게)
+     * @description 그 지역·종류의 v2_place_fill_logs 줄을 지운다. DONE 이 남아 있으면 일괄 채우기가 영영 건너뛴다. **장소는 지우지 않는다** — 장소를 빼려면 DELETE places/{id} 를 먼저 한다.
+     */
+    delete: operations['V2PlacesAdminController_clearFillLog']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/places/fill/status': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 채우기 진행 상황
+     * @description 지역 몇 곳 중 몇 곳을 끝냈고 장소가 몇 개인가.
+     */
+    get: operations['V2PlacesAdminController_fillStatus']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v2/admin/regions/{id}/tags': {
     parameters: {
       query?: never
@@ -1865,8 +2005,8 @@ export interface paths {
       cookie?: never
     }
     /**
-     * AI 보충 기록 목록
-     * @description AI 검색으로 장소를 보충한 기록 (DESIGN.md 11장). 보충 기능은 아직 없다 — 목록만 본다.
+     * 장소 채우기 기록 목록
+     * @description 어느 지역·종류를 언제 채웠고 몇 개를 받아 몇 개를 넣었나 (DESIGN.md 11장). 같은 조건이 동시에 두 번 돌지 않게 하는 잠금이기도 하다. DONE 이 있는 지역은 일괄 채우기(places/fill/next)가 건너뛴다 — 다시 채우려면 그 줄을 지운다.
      */
     get: operations['V2PlaceFillLogAdminController_list']
     put?: never
@@ -3078,12 +3218,24 @@ export interface components {
       /** @description 현지어 이름 */
       nameLocal: string | null
       /**
+       * @description 영문 이름. 위키미디어 사진 찾기에 쓴다
+       * @example Ojukheon
+       */
+      nameEn: string | null
+      /**
        * @description 설명. 임베딩 문장에 들어간다
        * @example 강릉 바다 앞 4성급 호텔. 오션뷰 객실과 수영장이 있다
        */
       description: string | null
       /** @description 주소 */
       address: string | null
+      /**
+       * @description 카드 썸네일. https 만. 비우면 사진 없이 나간다
+       * @example https://img.example.com/padohotel.jpg
+       */
+      imageUrl: string | null
+      /** @description 사진을 찾은 문서 주소 (저작자 표시용). imageUrl 만 바꾸면 비워진다 */
+      imageSource: string | null
       /**
        * @description 위도
        * @example 37.7951
@@ -3112,9 +3264,9 @@ export interface components {
        */
       popularity: number
       /**
-       * @description 화면 표시용 (대표메뉴, imageUrl, breakTime 등)
+       * @description 화면 표시용 (대표메뉴, area, breakTime 등)
        * @example {
-       *       "imageUrl": "https://img.example.com/padohotel.jpg"
+       *       "area": "죽헌동"
        *     }
        */
       details: {
@@ -3347,12 +3499,24 @@ export interface components {
       /** @description 현지어 이름 */
       nameLocal?: string | null
       /**
+       * @description 영문 이름. 위키미디어 사진 찾기에 쓴다
+       * @example Ojukheon
+       */
+      nameEn?: string | null
+      /**
        * @description 설명. 임베딩 문장에 들어간다
        * @example 강릉 바다 앞 4성급 호텔. 오션뷰 객실과 수영장이 있다
        */
       description?: string | null
       /** @description 주소 */
       address?: string | null
+      /**
+       * @description 카드 썸네일. https 만. 비우면 사진 없이 나간다
+       * @example https://img.example.com/padohotel.jpg
+       */
+      imageUrl?: string | null
+      /** @description 사진을 찾은 문서 주소 (저작자 표시용). imageUrl 만 바꾸면 비워진다 */
+      imageSource?: string | null
       /**
        * @description 위도
        * @example 37.7951
@@ -3381,9 +3545,9 @@ export interface components {
        */
       popularity?: number
       /**
-       * @description 화면 표시용 (대표메뉴, imageUrl, breakTime 등)
+       * @description 화면 표시용 (대표메뉴, area, breakTime 등)
        * @example {
-       *       "imageUrl": "https://img.example.com/padohotel.jpg"
+       *       "area": "죽헌동"
        *     }
        */
       details?: {
@@ -3421,12 +3585,24 @@ export interface components {
       /** @description 현지어 이름 */
       nameLocal?: string | null
       /**
+       * @description 영문 이름. 위키미디어 사진 찾기에 쓴다
+       * @example Ojukheon
+       */
+      nameEn?: string | null
+      /**
        * @description 설명. 임베딩 문장에 들어간다
        * @example 강릉 바다 앞 4성급 호텔. 오션뷰 객실과 수영장이 있다
        */
       description?: string | null
       /** @description 주소 */
       address?: string | null
+      /**
+       * @description 카드 썸네일. https 만. 비우면 사진 없이 나간다
+       * @example https://img.example.com/padohotel.jpg
+       */
+      imageUrl?: string | null
+      /** @description 사진을 찾은 문서 주소 (저작자 표시용). imageUrl 만 바꾸면 비워진다 */
+      imageSource?: string | null
       /**
        * @description 위도
        * @example 37.7951
@@ -3455,9 +3631,9 @@ export interface components {
        */
       popularity?: number
       /**
-       * @description 화면 표시용 (대표메뉴, imageUrl, breakTime 등)
+       * @description 화면 표시용 (대표메뉴, area, breakTime 등)
        * @example {
-       *       "imageUrl": "https://img.example.com/padohotel.jpg"
+       *       "area": "죽헌동"
        *     }
        */
       details?: {
@@ -3585,6 +3761,196 @@ export interface components {
       failed: components['schemas']['V2EmbeddingFailDto'][]
       /** @description 아직 임베딩이 없는 장소 수 (이번 호출 뒤) */
       remaining: number
+    }
+    V2ImageMissingDto: {
+      /** @description 장소 id */
+      id: number
+      /** @description 장소 이름 */
+      name: string
+    }
+    V2ImageFillDto: {
+      /** @description 사진을 넣은 장소 수 */
+      filled: number
+      /** @description 사진을 못 찾은 장소. 관리 화면에서 직접 넣는다 */
+      missing: components['schemas']['V2ImageMissingDto'][]
+      /** @description 다음 호출의 afterId. 끝까지 봤으면 null */
+      nextAfterId: number | null
+    }
+    V2FillBody: {
+      /**
+       * @description 지역 id. 시·군(CITY)과 여행 동네(DISTRICT)만 된다
+       * @example 1
+       */
+      regionId: number
+      /**
+       * @description 종류 코드
+       * @example ATTRACTION
+       * @enum {string}
+       */
+      category: 'ATTRACTION' | 'BEACH'
+    }
+    V2FillDroppedDto: {
+      /** @description 모델이 낸 이름 */
+      name: string
+      /** @description 왜 안 들어갔나 (예: 카카오 로컬에서 못 찾았다) */
+      reason: string
+    }
+    V2FillResultDto: {
+      regionId: number
+      regionName: string
+      /** @description 종류 코드 (ATTRACTION, BEACH) */
+      category: string
+      /** @description 모델이 낸 수 */
+      found: number
+      /** @description 실제로 들어간 수 */
+      saved: number
+      /** @description 빠진 후보와 이유 */
+      dropped: components['schemas']['V2FillDroppedDto'][]
+      /** @description 이번엔 아무것도 안 했다 (다른 서버가 돌고 있거나 최근에 끝냈다) */
+      skipped: boolean
+    }
+    V2FillRunDto: {
+      results: components['schemas']['V2FillResultDto'][]
+      /** @description 아직 안 채운 지역 수 (이번 호출 뒤). 0 이 될 때까지 다시 부른다 */
+      remaining: number
+    }
+    V2SuggestBody: {
+      /**
+       * @description 지역 id
+       * @example 3
+       */
+      regionId?: number
+      /**
+       * @description 지역 이름 (강릉)
+       * @example 강릉
+       */
+      regionName?: string
+      /**
+       * @description 종류 코드
+       * @example ATTRACTION
+       * @enum {string}
+       */
+      category: 'ATTRACTION' | 'BEACH'
+    }
+    V2ImportCenterBody: {
+      /** @description 위도 */
+      lat: number
+      /** @description 경도 */
+      lng: number
+    }
+    V2ImportTagBody: {
+      /**
+       * @description `v2_tags` 에 있는 이름
+       * @example 조용한
+       */
+      name: string
+      /**
+       * @description 0~1. 0.3 이하는 저장하지 않는다
+       * @example 0.8
+       */
+      score: number
+    }
+    V2ImportPlaceBody: {
+      /**
+       * @description 한국인이 지도에서 검색할 표준 표기
+       * @example 오죽헌
+       */
+      name: string
+      /** @description 현지어 표기 (大阪城). 모르면 null */
+      nameLocal: string | null
+      /** @description 영문 표기 (Osaka Castle). 썸네일을 찾는 데 쓴다 — 없으면 사진이 거의 안 붙는다 */
+      nameEn?: string | null
+      /** @description 지역 안에서의 위치 (죽헌동, 난바) */
+      area: string | null
+      /** @description 어떤 곳인지 한 줄. 60자 이내 */
+      description: string | null
+      /** @enum {string} */
+      attractionType: 'NATURE' | 'HISTORY' | 'MUSEUM' | 'THEMEPARK' | 'VIEWPOINT' | 'ETC'
+      /** @description 1인 입장료(원). 무료면 0, 모르면 null */
+      admissionFee: number | null
+      needBooking: boolean | null
+      /** @description 가기 좋은 때 (일출, 노을) */
+      bestTime: string | null
+      /** @description 실내면 true */
+      indoor: boolean | null
+      /** @description 보통 머무는 시간(분) */
+      stayMinutes: number | null
+      /** @description 위도. ⚠️ 국내는 카카오 로컬이 확인한 값으로 덮어쓴다 */
+      lat: number
+      /** @description 경도 */
+      lng: number
+      /** @description 느낌 태그. `v2_tags` 에 있는 이름만, 한 곳에 5~10개 */
+      tags: components['schemas']['V2ImportTagBody'][]
+    }
+    V2SuggestResolvedDto: {
+      /** @description 카카오가 들고 있는 상호 (국내) */
+      name: string
+      address: string | null
+      lat: number
+      lng: number
+      /** @description kakao · ai */
+      source: string
+      /** @description 카카오 장소 id */
+      sourceId: string | null
+    }
+    V2SuggestItemDto: {
+      /** @description places/import 의 한 줄 그대로. 고른 것만 그대로 돌려보낸다 */
+      place: components['schemas']['V2ImportPlaceBody']
+      /**
+       * @description OK 넣을 수 있다 · DUPLICATE 이미 있다 · DROPPED 확인 못 했다
+       * @enum {string}
+       */
+      status: 'OK' | 'DUPLICATE' | 'DROPPED'
+      /** @description OK 가 아닌 이유 */
+      reason: string | null
+      resolved: components['schemas']['V2SuggestResolvedDto'] | null
+    }
+    V2SuggestDto: {
+      regionId: number
+      regionName: string
+      category: string
+      /** @description 해외면 import 에 그대로 같이 보낸다 */
+      center: components['schemas']['V2ImportCenterBody'] | null
+      /** @description 뽑힌 후보 전부. 버려질 것도 이유를 달아 들어 있다 */
+      candidates: components['schemas']['V2SuggestItemDto'][]
+    }
+    V2ImportBody: {
+      /**
+       * @description 지역 id. 없으면 regionName 으로 찾는다
+       * @example 3
+       */
+      regionId?: number
+      /**
+       * @description 지역 이름·별칭 (강릉). 오타 교정까지 같은 규칙
+       * @example 강릉
+       */
+      regionName?: string
+      /**
+       * @description 종류 코드
+       * @example ATTRACTION
+       * @enum {string}
+       */
+      category: 'ATTRACTION' | 'BEACH'
+      /** @description 지역 중심 좌표. **해외에서만 쓴다** — 여기서 멀면 버린다. 없으면 거리로 거르지 않는다 */
+      center?: components['schemas']['V2ImportCenterBody']
+      /** @description 한 지역 몫. 최대 100곳 */
+      places: components['schemas']['V2ImportPlaceBody'][]
+    }
+    V2FillLogDeletedDto: {
+      /** @description 지운 기록 줄 수 (조건별로 여러 줄일 수 있다) */
+      deleted: number
+    }
+    V2FillStatusDto: {
+      /** @description 종류 코드 */
+      category: string
+      /** @description 채울 수 있는 지역 수 (시·군과 여행 동네만) */
+      regions: number
+      /** @description 끝낸 지역 수 */
+      done: number
+      /** @description 아직 안 끝낸 지역 수 */
+      remaining: number
+      /** @description 그 종류로 등록된 장소 수 */
+      places: number
     }
     V2RegionTagDto: {
       tagId: number
@@ -7532,6 +7898,360 @@ export interface operations {
           [name: string]: unknown
         }
         content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_fillImages: {
+    parameters: {
+      query?: {
+        /** @description 이 지역에 바로 붙은 장소만 */
+        regionId?: string
+        /** @description 이 id 다음부터 */
+        afterId?: string
+        limit?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2ImageFillDto']
+        }
+      }
+      /** @description ATTRACTION_IMAGES 가 꺼져 있거나 값이 틀렸다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_fillRegion: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2FillBody']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FillResultDto']
+        }
+      }
+      /** @description 모르는 종류·지역이거나 키가 없다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_fillNext: {
+    parameters: {
+      query?: {
+        category?: 'ATTRACTION' | 'BEACH'
+        limit?: string
+        /** @description 이 나라만 (예: KR) */
+        countryCode?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FillRunDto']
+        }
+      }
+      /** @description 모르는 종류이거나 키가 없다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_suggest: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2SuggestBody']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2SuggestDto']
+        }
+      }
+      /** @description 모르는 지역·종류이거나 키가 없다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_importPlaces: {
+    parameters: {
+      query?: {
+        /** @description 저장하지 않고 검증만 */
+        dryRun?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2ImportBody']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FillResultDto']
+        }
+      }
+      /** @description 모르는 지역·종류이거나 장소 목록이 비었다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_clearFillLog: {
+    parameters: {
+      query: {
+        regionId: string
+        category?: 'ATTRACTION' | 'BEACH'
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FillLogDeletedDto']
+        }
+      }
+      /** @description 지역 id 가 없거나 모르는 종류다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_fillStatus: {
+    parameters: {
+      query?: {
+        category?: 'ATTRACTION' | 'BEACH'
+        countryCode?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2FillStatusDto']
+        }
       }
       /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
       401: {

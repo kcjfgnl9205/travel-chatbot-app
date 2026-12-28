@@ -182,6 +182,19 @@ export class V2FillLogDeletedDto {
   @ApiProperty({ description: '지운 기록 줄 수 (조건별로 여러 줄일 수 있다)' }) deleted!: number;
 }
 
+export class V2ImageMissingDto {
+  @ApiProperty({ description: '장소 id' }) id!: number;
+  @ApiProperty({ description: '장소 이름' }) name!: string;
+}
+
+export class V2ImageFillDto {
+  @ApiProperty({ description: '사진을 넣은 장소 수' }) filled!: number;
+  @ApiProperty({ type: [V2ImageMissingDto], description: '사진을 못 찾은 장소. 관리 화면에서 직접 넣는다' })
+  missing!: V2ImageMissingDto[];
+  @ApiProperty({ type: Number, nullable: true, description: '다음 호출의 afterId. 끝까지 봤으면 null' })
+  nextAfterId!: number | null;
+}
+
 export class V2FillBody {
   @ApiProperty({ description: '지역 id. 시·군(CITY)과 여행 동네(DISTRICT)만 된다', example: 1 })
   regionId!: number;
@@ -201,8 +214,10 @@ export class V2ImportTagBody {
 
 export class V2ImportPlaceBody {
   @ApiProperty({ description: '한국인이 지도에서 검색할 표준 표기', example: '오죽헌' }) name!: string;
-  @ApiProperty({ nullable: true, type: String, description: '현지어·영문 표기. 모르면 null' })
+  @ApiProperty({ nullable: true, type: String, description: '현지어 표기 (大阪城). 모르면 null' })
   nameLocal!: string | null;
+  @ApiProperty({ required: false, nullable: true, type: String, description: '영문 표기 (Osaka Castle). 썸네일을 찾는 데 쓴다 — 없으면 사진이 거의 안 붙는다' })
+  nameEn?: string | null;
   @ApiProperty({ nullable: true, type: String, description: '지역 안에서의 위치 (죽헌동, 난바)' })
   area!: string | null;
   @ApiProperty({ nullable: true, type: String, description: '어떤 곳인지 한 줄. 60자 이내' })

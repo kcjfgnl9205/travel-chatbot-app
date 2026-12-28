@@ -5,6 +5,7 @@ import { createConnection } from 'mysql2/promise';
 import request from 'supertest';
 
 import { runMigrations, splitStatements } from '../src/migrate';
+import { V2PlacesRepository } from '../src/modules/v2/db/places.repository';
 import { MYSQL_POOL_DEFAULTS } from '../src/modules/database/mysql.service';
 import { addDays, addMonths, monthLabel, monthOf, resolveDate, resolveMonth, seoulToday } from '../src/modules/v2/recommend/dates';
 import { ResponsesRequest } from '../src/modules/openai/openai.service';
@@ -236,6 +237,29 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
     expect(edited.body.embedding.stale).toBe(true);
   });
 
+  it('③-2 썸네일 — 빈 칸만 채우고, 임베딩을 낡게 만들지 않고, 사진을 바꾸면 출처를 비운다', async () => {
+    const repo = ctx.app.get(V2PlacesRepository);
+    const id = ids['안목바다카페'];
+    const blank = await repo.blankImages({ categories: ['CAFE'], limit: 10, regionId: ids.anmok, afterId: id - 1, ids: [id] });
+    expect(blank).toEqual([expect.objectContaining({ id, name: '안목바다카페', name_en: null })]);
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(await repo.setBlankImage(id, 'https://img.test/a.jpg', 'https://ko.wikipedia.org/wiki/a')).toBe(true);
+    expect(await repo.setBlankImage(id, 'https://img.test/b.jpg', 'https://ko.wikipedia.org/wiki/b')).toBe(false);
+    const seen = await admin.get(`/places/${id}`);
+    expect(seen.body.place).toMatchObject({ imageUrl: 'https://img.test/a.jpg', imageSource: 'https://ko.wikipedia.org/wiki/a' });
+    expect(seen.body.embedding.stale).toBe(false);
+
+    const other = ids['솔숲카페'];
+    await repo.setBlankImage(other, 'https://img.test/c.jpg', 'https://ko.wikipedia.org/wiki/c');
+    const patched = await admin.patch(`/places/${other}`, { imageUrl: 'https://img.test/mine.jpg' });
+    expect(patched.body.place).toMatchObject({ imageUrl: 'https://img.test/mine.jpg', imageSource: null });
+
+    expect((await admin.post('/places/images/fill?regionId=abc')).status).toBe(400);
+    const empty = await admin.post('/places/images/fill?limit=5'); // 관광지·바다가 아직 없다
+    expect(empty.body).toEqual({ filled: 0, missing: [], nextAfterId: null });
+  });
+
   let firstClick = '';
 
   it('④ 카카오 v2 — 분석 → 후보 → 점수 → listCard, 링크는 /v2/r', async () => {
@@ -277,7 +301,9 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
     // 주차 NO 인 경포로스터리는 빠지고, 확인 안 된 곳은 "확인 필요" 로 나온다.
     const titles = card.listCard.items.map((i: any) => i.title);
     expect(titles).toEqual(['안목바다카페 *', '솔숲카페 *']);
-    expect(card.listCard.items[0].description).toContain('주차 확인 필요');
+    expect(card.listCard.items[0].description).toBe('주차 확인 필요 · 강릉 안목');
+    expect(card.listCard.items[0].imageUrl).toBe('https://img.test/a.jpg');
+    expect(notice.simpleText.text).toContain('사진 출처');
     expect(notice.simpleText.text).toContain('검수 전');
     expect(notice.simpleText.text).not.toContain('제휴링크');
     const url = card.listCard.items[0].link.web;

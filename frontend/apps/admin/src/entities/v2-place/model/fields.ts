@@ -23,6 +23,9 @@ export const PLACE_FIELDS: ResourceField[] = [
     optionsFrom: { resource: 'categories', value: 'code', label: 'name' },
   },
   { key: 'nameLocal', label: '현지어 이름', type: 'text' },
+  { key: 'nameEn', label: '영문 이름', type: 'text', hint: '사진을 찾을 때 쓴다' },
+  { key: 'imageUrl', label: '썸네일', type: 'text', hint: 'https 주소. 비우면 사진 없이 나간다' },
+  { key: 'imageSource', label: '사진 출처', type: 'text', hint: '사진을 바꾸면 함께 고친다' },
   { key: 'description', label: '설명', type: 'multiline', hint: '임베딩 문장에 들어간다' },
   { key: 'address', label: '주소', type: 'text' },
   { key: 'lat', label: '위도', type: 'number', required: true },
@@ -40,7 +43,7 @@ export const PLACE_FIELDS: ResourceField[] = [
   { key: 'verifyStatus', label: '검수', type: 'enum', options: VERIFY_STATUSES },
   { key: 'source', label: '출처', type: 'text', hint: 'manual, tourapi …' },
   { key: 'sourceId', label: '출처 id', type: 'text' },
-  { key: 'details', label: '표시용 정보', type: 'json', hint: '대표메뉴, imageUrl, breakTime 등' },
+  { key: 'details', label: '표시용 정보', type: 'json', hint: '대표메뉴, area, breakTime 등' },
 ]
 
 /** 숙소 상세 (`PUT places/{id}/stay`). */

@@ -5,10 +5,13 @@ import { AppConfig, CONFIG } from '../../../config/app.config';
 import { OpenAiService, parseJsonLoose } from '../../openai/openai.service';
 import { FillTarget, NO_CONDITION, V2FillRepository } from '../db/fill.repository';
 import { V2PlacesRepository } from '../db/places.repository';
-import { Meta, norm, RegionRow, resolveRegion, subtreeIds, V2MetaService } from '../recommend/meta.service';
+import { ancestorNames, Meta, norm, RegionRow, resolveRegion, subtreeIds, V2MetaService } from '../recommend/meta.service';
 import { toBuffer, V2EmbeddingService } from './embedding.service';
 import { V2KakaoLocalService } from './kakao-local.service';
 import { cleanTags, MAX_TAGS, PlaceForText, sourceTextOf } from './place-enrich.service';
+import { V2PlaceImageService } from './place-image.service';
+
+export { ancestorNames };
 
 /**
  * 비어 있는 지역을 채운다 (DESIGN.md 11장).
@@ -87,6 +90,8 @@ const INSTRUCTIONS = `너는 한국인 여행자를 위한 장소 목록을 만�
 export interface FillProposal {
   name: string;
   nameLocal: string | null;
+  /** 영문 이름. 사진 찾기에 쓴다. */
+  nameEn: string | null;
   area: string | null;
   description: string | null;
   attractionType: string;
@@ -146,6 +151,7 @@ export class V2PlaceFillService {
     private readonly openai: OpenAiService,
     private readonly embeddings: V2EmbeddingService,
     private readonly kakaoLocal: V2KakaoLocalService,
+    private readonly images: V2PlaceImageService,
   ) {}
 
   /** 모델이 없으면 아무것도 못 한다. 국내는 카카오 로컬까지 있어야 한다. */
@@ -453,6 +459,7 @@ export class V2PlaceFillService {
           category,
           name: clip(located.name, MAX_NAME),
           nameLocal: proposal.nameLocal ? clip(proposal.nameLocal, MAX_NAME_LOCAL) : null,
+          nameEn: proposal.nameEn ? clip(proposal.nameEn, MAX_NAME_LOCAL) : null,
           description: proposal.description,
           address: located.address ? clip(located.address, MAX_ADDRESS) : null,
           lat: located.lat,
@@ -500,7 +507,10 @@ export class V2PlaceFillService {
       });
     }
 
-    if (!dryRun) await this.embed(saved, meta);
+    if (!dryRun) {
+      await this.embed(saved, meta);
+      this.images.enqueue(saved.map((s) => s.id));
+    }
     return {
       regionId: region.id,
       regionName: region.name,
@@ -643,20 +653,6 @@ export function popularityOf(index: number, total: number): number {
   return Math.round(((total - index) / total) * 100) / 100;
 }
 
-/** 지역과 그 위 지역 이름 (좁은 쪽부터). 카카오 주소 확인과 프롬프트에 함께 쓴다. */
-export function ancestorNames(region: RegionRow, regions: RegionRow[]): string[] {
-  const byId = new Map(regions.map((r) => [r.id, r]));
-  const names: string[] = [];
-  let current: RegionRow | undefined = region;
-  const seen = new Set<number>();
-  while (current && !seen.has(current.id)) {
-    seen.add(current.id);
-    names.push(current.name);
-    current = current.parent_id === null ? undefined : byId.get(current.parent_id);
-  }
-  return names;
-}
-
 function toCenter(raw: { lat?: unknown; lng?: unknown } | undefined): { lat: number; lng: number } | null {
   const lat = Number(raw?.lat);
   const lng = Number(raw?.lng);
@@ -675,6 +671,7 @@ export function toProposals(rows: unknown[], limit: number): FillProposal[] {
     out.push({
       name: clip(name, MAX_NAME),
       nameLocal: text(r.nameLocal),
+      nameEn: text(r.nameEn),
       area: text(r.area),
       description: text(r.description) ? clip(text(r.description)!, MAX_DESCRIPTION) : null,
       attractionType: (ATTRACTION_TYPES as readonly string[]).includes(type) ? type : 'ETC',
@@ -747,6 +744,7 @@ export function fillFormat(tagNames: string[], count: number): Record<string, un
             required: [
               'name',
               'nameLocal',
+              'nameEn',
               'area',
               'description',
               'attractionType',
@@ -761,7 +759,8 @@ export function fillFormat(tagNames: string[], count: number): Record<string, un
             ],
             properties: {
               name: { type: 'string', description: '한국인이 지도에서 검색할 표준 표기' },
-              nameLocal: { type: ['string', 'null'], description: '현지어·영문 표기. 모르면 null' },
+              nameLocal: { type: ['string', 'null'], description: '현지어 표기 (大阪城). 모르면 null' },
+              nameEn: { type: ['string', 'null'], description: '영문 표기 (Osaka Castle). 모르면 null' },
               area: { type: ['string', 'null'], description: '지역 안에서의 위치 (중앙동, 난바). 모르면 null' },
               description: { type: ['string', 'null'], description: '어떤 곳인지 한 줄. 60자 이내' },
               attractionType: { type: 'string', enum: [...ATTRACTION_TYPES] },

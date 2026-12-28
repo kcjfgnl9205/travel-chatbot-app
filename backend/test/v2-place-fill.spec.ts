@@ -37,6 +37,9 @@ const GANGNEUNG = region(3, '강릉', 'CITY', 2);
 const JP = region(10, '일본', 'COUNTRY', null, 'JP');
 const OSAKA = region(11, '오사카', 'CITY', 10, 'JP');
 
+/** 사진 찾기는 여기서 안 돈다. 무엇을 맡겼는지만 본다. */
+const images = { enqueue: jest.fn() };
+
 const META: Meta = {
   categories: [
     { code: 'ATTRACTION', name: '관광지', sort_order: 2 },
@@ -264,6 +267,7 @@ describe('지역 하나 채우기', () => {
       openai as never,
       embeddings as never,
       kakao as never,
+      images as never,
     );
     return { service, fills, places, kakao, inserted, finished, tags, embedded };
   };
@@ -297,6 +301,15 @@ describe('지역 하나 채우기', () => {
       needBooking: false,
       bestTime: null,
     });
+  });
+
+  it('들어간 장소의 사진 찾기를 맡기고, 영문명을 같이 저장한다', async () => {
+    images.enqueue.mockClear();
+    const { service, inserted } = build();
+    openai.handlers.v2_place_fill = () => proposals(['오죽헌', '없는곳'], { nameEn: 'Ojukheon' });
+    await service.fillRegion(3, 'ATTRACTION');
+    expect(inserted[0].place).toMatchObject({ nameEn: 'Ojukheon' });
+    expect(images.enqueue).toHaveBeenCalledWith([1]);
   });
 
   it('⚠️ 카카오가 못 찾은 곳은 버린다 — 그게 실존 확인이다', async () => {
@@ -409,6 +422,7 @@ describe('발화 중 백그라운드 채우기', () => {
       { enabled: true } as never,
       {} as never,
       { enabled: true } as never,
+      images as never,
     );
 
   it('⚠️ 시·도와 나라는 채우지 않는다 — 장소는 가장 좁은 지역에 있어야 한다', () => {
@@ -472,6 +486,7 @@ describe('밖에서 만든 장소 받기 (import)', () => {
       openai as never,
       embeddings as never,
       kakao as never,
+      images as never,
     );
     return { service, fills, places, inserted, marked };
   };
@@ -571,6 +586,7 @@ describe('AI 로 후보만 뽑기 (suggest — 관리 화면 버튼)', () => {
       openai as never,
       embeddings as never,
       kakao as never,
+      images as never,
     );
     return { service, fills, places };
   };

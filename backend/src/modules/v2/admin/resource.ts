@@ -46,6 +46,8 @@ export interface ColumnDef {
   /** 등록 때만 쓴다. 수정할 수 없다 (문자열 기본 키). */
   immutable?: boolean;
   maxLength?: number;
+  /** https 주소만 받는다 (카카오가 http 이미지를 막는다). */
+  https?: boolean;
   min?: number;
   max?: number;
   /** 목록에서 `?key=값` 으로 거를 수 있다. */
@@ -177,6 +179,7 @@ export function checkValue(col: ColumnDef, value: unknown): { value: unknown } |
       const trimmed = value.trim();
       if (!trimmed) return col.nullable ? { value: null } : '비어 있을 수 없다';
       if (col.maxLength && trimmed.length > col.maxLength) return `${col.maxLength}자를 넘는다`;
+      if (col.https && !/^https:\/\/\S+$/i.test(trimmed)) return 'https 주소여야 한다';
       return { value: trimmed };
     }
     case 'int':

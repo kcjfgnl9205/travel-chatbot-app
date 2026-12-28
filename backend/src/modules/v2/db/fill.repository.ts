@@ -36,6 +36,7 @@ export interface NewPlace {
   category: string;
   name: string;
   nameLocal: string | null;
+  nameEn: string | null;
   description: string | null;
   address: string | null;
   lat: number;
@@ -248,14 +249,15 @@ export class V2FillRepository {
       return await this.db.transaction(async (tx) => {
         const result = await tx.execute(
           `INSERT INTO v2_places
-             (region_id, category, name, name_local, description, address, lat, lng,
+             (region_id, category, name, name_local, name_en, description, address, lat, lng,
               stay_minutes, indoor, popularity, details, source, source_id, verify_status)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'AUTO')`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'AUTO')`,
           [
             place.regionId,
             place.category,
             place.name,
             place.nameLocal,
+            place.nameEn,
             place.description,
             place.address,
             place.lat,

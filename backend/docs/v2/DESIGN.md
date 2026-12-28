@@ -165,8 +165,11 @@ CREATE TABLE IF NOT EXISTS v2_places (
   category      VARCHAR(30) NOT NULL,
   name          VARCHAR(100) NOT NULL,
   name_local    VARCHAR(200) NULL,
+  name_en       VARCHAR(200) NULL,
   description   TEXT,
   address       VARCHAR(255),
+  image_url     VARCHAR(1000) NULL,
+  image_source  VARCHAR(1000) NULL,
   lat           DECIMAL(10,7) NOT NULL,
   lng           DECIMAL(10,7) NOT NULL,
   price_level   TINYINT NULL,
@@ -1990,7 +1993,8 @@ SELECT place_id, COUNT(*) AS shown, SUM(click_count > 0) AS clicked
 | `v2_places` | 그 지역에 장소가 없다 | `…아직 찾지 못했어요` + 채울 수 있는 지역이면 `지금 더 찾아보고 있어요` (11장). 다음 질문부터 나온다 |
 | `KAKAO_LOCAL_REST_KEY` | 키가 없다 | **국내 지역이 영영 안 찬다.** 카드에는 아무 표시도 없다 — 그냥 늘 "찾지 못했어요" 다 |
 | `v2_place_embeddings` | 그 장소의 벡터가 없다 | **조용히 유사도 0 이 된다.** 태그와 인기도만으로 줄 세우므로, 말로 적은 분위기("조용한")가 순위에 안 먹는다 |
-| `v2_places.description` | 없다 | 카드 줄에 설명이 빠진다. 거리와 `확인 필요` 만 남는다 |
+| `v2_places.description` | 없다 | 티가 안 난다. 카드는 썸네일·이름·지역만 보여준다 (임베딩 문장은 짧아진다) |
+| `v2_places.image_url` | 없다 | 그 줄만 사진 없이 나간다. 위키미디어에서 찾고, 못 찾은 곳은 관리 화면에서 넣는다 |
 | `v2_places.lat`·`lng` | 없다 | 지도 링크가 엉뚱한 곳을 가리킨다. 근처 검색의 기준으로도 쓸 수 없다 |
 | `v2_place_facilities` | 그 시설이 **확인 안 됨** | 뒤로 밀고 `확인 필요` 를 붙인다. 아예 없는 것과 "없다고 적힌 것" 은 다르다 — 후자만 뺀다 |
 | `v2_places.is_verified` | 검수 전(`auto`) | 이름 뒤에 `*` 가 붙고 카드 밑에 `* 표시는 아직 검수 전 정보예요.` |

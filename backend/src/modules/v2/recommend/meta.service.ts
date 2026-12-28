@@ -110,6 +110,20 @@ export function norm(text: string): string {
   return text.normalize('NFC').replace(/\s+/g, '').toLowerCase();
 }
 
+/** 지역과 그 위 지역 이름 (좁은 쪽부터). 카카오 주소 확인과 프롬프트에 함께 쓴다. */
+export function ancestorNames(region: RegionRow, regions: RegionRow[]): string[] {
+  const byId = new Map(regions.map((r) => [r.id, r]));
+  const names: string[] = [];
+  let current: RegionRow | undefined = region;
+  const seen = new Set<number>();
+  while (current && !seen.has(current.id)) {
+    seen.add(current.id);
+    names.push(current.name);
+    current = current.parent_id === null ? undefined : byId.get(current.parent_id);
+  }
+  return names;
+}
+
 /** 편집거리. 짧은 지명끼리만 비교하므로 단순한 동적 계획법으로 충분하다. */
 export function editDistance(a: string, b: string): number {
   const prev = Array.from({ length: b.length + 1 }, (_, j) => j);

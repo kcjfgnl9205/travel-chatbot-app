@@ -23,7 +23,11 @@ export interface PlacePick {
   regionId: number;
   lat: number;
   lng: number;
-  description: string | null;
+  /** 카드에 적는 지역 ("강릉 죽헌동"). 설명 등 나머지는 DB 와 관리 화면에만 있다. */
+  regionLabel: string;
+  imageUrl: string | null;
+  /** 사진을 찾은 문서. 있으면 카드 아래에 출처를 밝힌다. */
+  imageSource: string | null;
   /** 검수 전 자료. 카드에 표시한다. */
   auto: boolean;
   score: number;
@@ -195,7 +199,9 @@ export class V2PlaceSearchService {
         regionId: Number(r.region_id),
         lat: Number(r.lat),
         lng: Number(r.lng),
-        description: r.description,
+        regionLabel: regionLabel(placeRegion, regionById, r.details?.area),
+        imageUrl: r.image_url,
+        imageSource: r.image_source,
         auto: r.verify_status === 'AUTO',
         score: s.score,
         meters: r.meters === undefined || r.meters === null ? null : Number(r.meters),
@@ -267,6 +273,20 @@ export class V2PlaceSearchService {
 }
 
 const round = (n: number): number => Math.round(n * 10_000) / 10_000;
+
+/**
+ * 카드에 적는 지역. 동네는 위 지역을 붙이고("강릉 안목"), 지역 안 위치를 알면 덧붙인다 —
+ * "강릉 관광지" 다섯 줄이 전부 "강릉" 이면 읽을 것이 없다.
+ */
+export function regionLabel(region: RegionRow | null, byId: Map<number, RegionRow>, area?: unknown): string {
+  const parts: string[] = [];
+  if (region?.level === 'DISTRICT' && region.parent_id !== null) parts.push(byId.get(region.parent_id)?.name ?? '');
+  if (region) parts.push(region.name);
+  const label = parts.filter(Boolean).join(' ');
+  const extra = typeof area === 'string' ? area.trim() : '';
+  if (!extra || label.includes(extra)) return label;
+  return extra.includes(label) ? extra : `${label} ${extra}`;
+}
 
 /** 종류를 말하지 않았으면 숙소를 뺀 전부 (숙소는 따로 물어보는 경우가 대부분이다). */
 export function categoriesOf(parsed: ParsedQuery, meta: Meta): string[] {

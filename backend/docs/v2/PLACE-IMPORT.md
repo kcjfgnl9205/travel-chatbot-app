@@ -100,9 +100,10 @@ curl -s -H "x-debug-token: $TOKEN" "$BASE/api/v2/admin/tags?pageSize=1000"
 | 칸 | 타입 | 규칙 |
 |---|---|---|
 | `name` | string | **한국인이 지도에서 검색할 표준 표기.** 지역 이름을 앞에 붙이지 않는다 (`오죽헌` ○ / `강릉 오죽헌` △). 국내는 이 이름으로 카카오를 찾는다 — **여기가 틀리면 그 줄은 통째로 버려진다** |
-| `nameLocal` | string·null | 현지어·영문 표기 (`大阪城`). 해외는 되도록 채운다 |
+| `nameLocal` | string·null | 현지어 표기 (`大阪城`). 해외는 되도록 채운다 |
+| `nameEn` | string·null | 영문 표기 (`Osaka Castle`). **국내도 채운다** — 썸네일을 이 이름으로 찾는다. v1 에서는 있으면 96%, 없으면 27%만 사진이 붙었다 |
 | `area` | string·null | 지역 안에서의 위치 (`죽헌동`, `난바`) |
-| `description` | string·null | 어떤 곳인지 **한 줄, 60자 이내.** 카드에 그대로 나간다. 광고 문구·감탄사 금지 |
+| `description` | string·null | 어떤 곳인지 **한 줄, 60자 이내.** 카드에는 안 나가고 추천 순위(임베딩)에 쓴다. 광고 문구·감탄사 금지 |
 | `attractionType` | enum | `NATURE · HISTORY · MUSEUM · THEMEPARK · VIEWPOINT · ETC`. `BEACH` 종류는 뭘 보내든 `NATURE` 로 고정된다 |
 | `admissionFee` | int·null | 1인 입장료(원). **무료는 `0`, 모르면 `null`** — 둘은 다르다 |
 | `needBooking` | bool·null | |
@@ -115,6 +116,8 @@ curl -s -H "x-debug-token: $TOKEN" "$BASE/api/v2/admin/tags?pageSize=1000"
 **순서가 곧 인기도다.** 추천 순으로 담으면 1등이 `popularity` 1.0, 꼴찌가 0.1 쯤이 된다. 점수를 따로 보내는 칸은 없다.
 
 ⚠️ **공식 홈페이지 주소는 받지 않는다.** 모델이 그럴듯한 주소를 지어내고 그게 404 로 사용자에게 나가기 때문이다. 사람이 관리 화면에서 넣는다.
+
+⚠️ **사진 주소도 받지 않는다.** 같은 이유다. 등록이 끝나면 서버가 위키미디어에서 찾아 넣는다 (6장).
 
 ---
 
@@ -154,7 +157,7 @@ curl -s -X POST -H "x-debug-token: $TOKEN" -H 'content-type: application/json' \
     "regionId": 3,
     "category": "ATTRACTION",
     "center": { "lat": 37.75, "lng": 128.9 },
-    "places": [ { "name": "오죽헌", "nameLocal": null, "area": "죽헌동",
+    "places": [ { "name": "오죽헌", "nameLocal": null, "nameEn": "Ojukheon", "area": "죽헌동",
       "description": "신사임당과 율곡 이이가 태어난 조선 전기 집",
       "attractionType": "HISTORY", "admissionFee": 3000, "needBooking": false,
       "bestTime": null, "indoor": false, "stayMinutes": 60,
@@ -178,6 +181,12 @@ curl -s -X POST -H "x-debug-token: $TOKEN" -H 'content-type: application/json' \
 4. `v2_places`(AUTO) + `v2_attraction_details` + `v2_place_tags` 저장
 5. 들어간 장소의 임베딩을 한 번에 만든다
 6. 그 지역을 `DONE` 으로 적는다 — **안 적으면 서버 채우기가 이미 채운 지역에 모델을 또 쓴다**
+
+7. 뒤에서 썸네일을 찾는다. 응답을 기다리게 하지 않으므로 몇십 초 뒤에 붙는다
+
+사용자 카드에는 **썸네일·이름·지역**만 나간다. 나머지 칸은 순위와 관리 화면에만 쓴다. 전에 넣은 장소나
+놓친 사진은 `DEBUG_TOKEN=... node scripts/v2-fill-images.mjs --base $BASE` 로 채운다. 못 찾은 곳 목록이
+끝에 나오니 그건 관리 화면에서 직접 넣는다.
 
 같은 지역을 다시 보내도 된다. 선점을 거치지 않으므로 거절당하지 않고, 중복은 3번이 막는다.
 
@@ -244,7 +253,7 @@ dryRun → 고치기 → dryRun → 등록 → test-runs
 | 국내 `saved/found` ≥ 0.7 | 낮으면 이름 표기 문제다. `dropped` 의 이름을 지도에서 직접 검색해 본다 |
 | `test-runs` 의 `trace.stage` = `places` | |
 | `trace.search.embedding` = `used` | |
-| 카드 다섯 줄의 설명이 읽을 만한가 | 광고 문구가 섞였으면 지시문을 고친다 |
+| 카드 다섯 줄에 썸네일이 붙었나 | 많이 비면 `nameEn` 을 확인한다 |
 
 ### 2단계 — 10곳 (품질 보기)
 
@@ -339,11 +348,12 @@ DISTRICT 51곳 → CITY(KR) 159곳 → 해외 226곳   # 반드시 이 순서
 - name 은 **지도 앱에서 검색되는 표준 표기**로 쓴다 (성산일출봉, 오사카성). 지역 이름을 앞에 붙이지 않는다.
   이 이름으로 실존을 확인하므로, 틀리면 그 줄은 통째로 버려진다.
 - 이미 등록된 곳(함께 주는 목록)은 다시 내지 않는다.
+- nameEn 은 영문 표기다 (Osaka Castle). 국내도 채운다. 사진을 이 이름으로 찾는다. 모르면 null.
 - description 은 한 줄 60자 이내. 어떤 곳인지만 적는다. 광고 문구와 감탄사를 쓰지 않는다.
 - tags 는 함께 주는 태그 목록에서만 고른다. 한 곳에 5~10개, score 는 0~1 (0.3 이하는 버려진다).
 - admissionFee 는 무료면 0, 모르면 null 이다. 확실하지 않은 값은 전부 null 로 둔다.
 - lat·lng 는 그 장소의 실제 좌표다. 해외는 이 값이 그대로 쓰이므로 중요하다.
-- 공식 홈페이지 주소는 내지 않는다.
+- 공식 홈페이지와 사진 주소는 내지 않는다.
 - 결과 JSON 만 낸다. 인사말·설명을 쓰지 않는다.
 
 입력으로 주는 것: 지역 경로(대한민국 > 강원 > 강릉), 종류, 이미 등록된 곳, 태그 목록.

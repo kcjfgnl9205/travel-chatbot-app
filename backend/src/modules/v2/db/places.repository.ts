@@ -13,9 +13,20 @@ export interface CandidateRow {
   verify_status: 'VERIFIED' | 'AUTO' | 'REJECTED';
   description: string | null;
   details: Record<string, unknown> | null;
+  image_url: string | null;
+  image_source: string | null;
   embedding: Buffer | null;
   /** 근처 검색일 때만. 기준 장소에서의 거리(m). */
   meters?: number;
+}
+
+/** 사진이 빈 장소. 사진 찾기에 쓰는 칸만. */
+export interface BlankImageRow {
+  id: number;
+  name: string;
+  name_local: string | null;
+  name_en: string | null;
+  region_id: number;
 }
 
 export interface PlaceTagRow {
@@ -60,7 +71,7 @@ export interface EmbeddingRow {
 
 /** 추천에 쓰는 장소 칸. 임베딩 BLOB 은 모델이 맞는 것만 붙는다. */
 const CANDIDATE_COLUMNS = `p.id, p.name, p.category, p.region_id, p.lat, p.lng, p.popularity,
-       p.verify_status, p.description, p.details, e.embedding`;
+       p.verify_status, p.description, p.details, p.image_url, p.image_source, e.embedding`;
 
 /** 추천에서 빼는 장소. 폐업(is_active=0)과 잘못 등록된 곳(REJECTED). */
 const RECOMMENDABLE = `p.is_active = 1 AND p.verify_status <> 'REJECTED'`;
@@ -154,6 +165,47 @@ export class V2PlacesRepository {
   async basics(ids: number[]): Promise<{ id: number; name: string; lat: number; lng: number; region_id: number }[]> {
     if (!ids.length) return [];
     return this.db.select(`SELECT id, name, lat, lng, region_id FROM v2_places WHERE id IN (?)`, [ids]);
+  }
+
+  // ---------------------------------------------------------------- 사진
+  /** 사진이 비어 있는 장소를 id 순으로 (비활성·REJECTED 제외). */
+  async blankImages(input: {
+    categories: string[];
+    limit: number;
+    ids?: number[];
+    regionId?: number;
+    afterId?: number;
+  }): Promise<BlankImageRow[]> {
+    const where = ['p.image_url IS NULL', 'p.category IN (?)', RECOMMENDABLE, 'p.id > ?'];
+    const params: unknown[] = [input.categories, input.afterId ?? 0];
+    if (input.ids) {
+      where.push('p.id IN (?)');
+      params.push(input.ids);
+    }
+    if (input.regionId) {
+      where.push('p.region_id = ?');
+      params.push(input.regionId);
+    }
+    return this.db.select<BlankImageRow>(
+      `SELECT p.id, p.name, p.name_local, p.name_en, p.region_id FROM v2_places p
+        WHERE ${where.join(' AND ')} ORDER BY p.id LIMIT ${Math.max(1, Math.trunc(input.limit))}`,
+      params,
+    );
+  }
+
+  /**
+   * 빈 칸에만 넣는다 — 찾는 사이에 사람이 넣은 사진을 덮지 않는다.
+   *
+   * ⚠️ `updated_at` 을 그대로 둔다. 사진은 임베딩 문장에 안 들어가는데, 시각이 바뀌면
+   *    `lastChangedAt` 이 임베딩을 전부 "낡음" 으로 본다.
+   */
+  async setBlankImage(placeId: number, url: string, source: string): Promise<boolean> {
+    const result = await this.db.execute(
+      `UPDATE v2_places SET image_url = ?, image_source = ?, updated_at = updated_at
+        WHERE id = ? AND image_url IS NULL`,
+      [url, source, placeId],
+    );
+    return result.affectedRows === 1;
   }
 
   // ---------------------------------------------------------------- 관리 화면

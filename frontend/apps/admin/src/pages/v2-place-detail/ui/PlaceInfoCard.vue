@@ -34,6 +34,13 @@ function show(key: string): string {
       </span>
     </div>
 
+    <img
+      v-if="place.imageUrl"
+      :src="place.imageUrl"
+      :alt="`${place.name} 썸네일`"
+      class="h-32 w-32 rounded-xl bg-slate-100 object-cover"
+    />
+
     <dl class="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
       <div v-for="field in rows" :key="field.key" class="flex gap-3 text-sm">
         <dt class="w-28 shrink-0 text-slate-500">{{ field.label }}</dt>

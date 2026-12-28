@@ -5,6 +5,7 @@ import { V2CrudRepository } from './admin/crud.repository';
 import { V2EmbeddingService } from './ai/embedding.service';
 import { V2KakaoLocalService } from './ai/kakao-local.service';
 import { V2PlaceFillService } from './ai/place-fill.service';
+import { V2PlaceImageService } from './ai/place-image.service';
 import { V2QueryAnalyzerService } from './ai/query-analyzer.service';
 import { V2ChatRepository } from './db/chat.repository';
 import { V2FillRepository } from './db/fill.repository';
@@ -28,6 +29,7 @@ const PROVIDERS = [
   V2MetaService,
   V2EmbeddingService,
   V2KakaoLocalService,
+  V2PlaceImageService,
   V2PlaceFillService,
   V2QueryAnalyzerService,
   V2PlaceSearchService,

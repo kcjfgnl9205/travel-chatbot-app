@@ -29,6 +29,7 @@ import PlaceFilters, { type PlaceFilterValue } from './PlaceFilters.vue'
 
 const columns: DataTableColumn[] = [
   { key: 'id', label: 'id', align: 'right' },
+  { key: 'imageUrl', label: '썸네일', class: 'whitespace-nowrap' },
   { key: 'name', label: '이름' },
   { key: 'category', label: '종류', class: 'whitespace-nowrap' },
   { key: 'regionId', label: '지역 id', align: 'right' },
@@ -127,6 +128,17 @@ const description = computed(
           clickable-rows
           @row-click="openDetail"
         >
+          <template #imageUrl="{ row }">
+            <!-- 이름이 바로 옆에 있어 사진은 장식이다(alt=""). -->
+            <img
+              v-if="row.imageUrl"
+              :src="row.imageUrl"
+              alt=""
+              loading="lazy"
+              class="h-10 w-10 rounded-lg bg-slate-100 object-cover"
+            />
+            <span v-else class="text-xs text-slate-400">없음</span>
+          </template>
           <template #category="{ row }">
             <span class="font-mono text-xs text-slate-600">{{ row.category }}</span>
           </template>

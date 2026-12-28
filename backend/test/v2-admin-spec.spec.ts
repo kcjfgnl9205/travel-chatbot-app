@@ -61,7 +61,7 @@ describe('v2 관리 API 명세', () => {
       // 몸통이 없다 — 무엇을 할지는 경로와 쿼리로 다 적혀 있다.
       const writes =
         ['patch', 'put'].includes(method) ||
-        (method === 'post' && !/generate|embedding|fill\/next/.test(path));
+        (method === 'post' && !/generate|embedding|fill\/next|images\/fill/.test(path));
       if (writes) expect({ where, body: Boolean(body) }).toEqual({ where, body: true });
 
       for (const res of typed) {

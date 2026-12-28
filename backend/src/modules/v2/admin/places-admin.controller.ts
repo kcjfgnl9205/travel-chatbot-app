@@ -38,6 +38,7 @@ import {
   MAX_IMPORT,
   V2PlaceFillService,
 } from '../ai/place-fill.service';
+import { V2PlaceImageService } from '../ai/place-image.service';
 import { V2FillRepository } from '../db/fill.repository';
 import { PlaceTagRow, V2PlacesRepository } from '../db/places.repository';
 import { V2MetaService } from '../recommend/meta.service';
@@ -56,6 +57,7 @@ import {
   V2FillBody,
   V2FillLogDeletedDto,
   V2FillResultDto,
+  V2ImageFillDto,
   V2ImportBody,
   V2FillRunDto,
   V2FillStatusDto,
@@ -85,6 +87,8 @@ const MAX_FILL = 100;
  * nginx 가 관리 경로를 120초에 끊으므로 그 안에 끝나는 수로 묶는다.
  */
 const MAX_FILL_REGIONS = 3;
+/** 사진 찾기 한 번에 볼 장소 수. 한 곳에 1~2초라 nginx 120초 안에 끝난다. */
+const MAX_IMAGE_FILL = 30;
 
 /**
  * 장소 관리 (`/api/v2/admin/places`). 장소 본문은 다른 표처럼 목록·등록·수정이고,
@@ -103,6 +107,7 @@ export class V2PlacesAdminController {
     private readonly meta: V2MetaService,
     private readonly fills: V2PlaceFillService,
     private readonly fillRepo: V2FillRepository,
+    private readonly images: V2PlaceImageService,
   ) {}
 
   // ---------------------------------------------------------------- 장소 본문
@@ -174,6 +179,10 @@ export class V2PlacesAdminController {
     }
     if ('verify_status' in values && values.verify_status !== before.verify_status) {
       values.verified_at = values.verify_status === 'VERIFIED' ? new Date() : null;
+    }
+    // 출처는 그 사진의 것이다. 사진만 바꾸면 남의 출처가 남으므로 비운다.
+    if ('image_url' in values && !('image_source' in values) && values.image_url !== before.image_url) {
+      values.image_source = null;
     }
     await this.crud.update(PLACES, id, values);
     return this.detail(id);
@@ -362,6 +371,29 @@ export class V2PlacesAdminController {
     const limit = Math.min(MAX_FILL, Math.max(1, Number(rawLimit) || 50));
     const result = await this.ai(() => this.enrich.fillMissingEmbeddings(limit));
     return { ...result, remaining: await this.places.countMissingEmbeddings(this.embeddings.model) };
+  }
+
+  @Post('images/fill')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: '썸네일이 없는 관광지·바다에 사진 채우기',
+    description:
+      `위키미디어에서 찾는다 (무료, 모델을 안 부른다). 빈 칸만 채우고 사람이 넣은 사진은 안 덮는다. 한 번에 최대 ${MAX_IMAGE_FILL}곳이고, ` +
+      'nextAfterId 가 null 이 될 때까지 afterId 로 넘겨 다시 부른다 (`scripts/v2-fill-images.mjs`). 새로 등록된 장소는 서버가 알아서 찾는다.',
+  })
+  @ApiQuery({ name: 'regionId', required: false, description: '이 지역에 바로 붙은 장소만' })
+  @ApiQuery({ name: 'afterId', required: false, description: '이 id 다음부터' })
+  @ApiQuery({ name: 'limit', required: false, example: 20 })
+  @ApiOkResponse({ type: V2ImageFillDto })
+  @ApiBadRequestResponse({ description: 'ATTRACTION_IMAGES 가 꺼져 있거나 값이 틀렸다' })
+  async fillImages(
+    @Query('regionId') rawRegionId?: string,
+    @Query('afterId') rawAfterId?: string,
+    @Query('limit') rawLimit?: string,
+  ) {
+    if (!this.images.enabled) throw new BadRequestException('ATTRACTION_IMAGES 가 꺼져 있다');
+    const limit = Math.min(MAX_IMAGE_FILL, Math.max(1, Math.trunc(Number(rawLimit)) || 20));
+    return this.images.fill({ regionId: idParam('regionId', rawRegionId), afterId: idParam('afterId', rawAfterId), limit });
   }
 
   // ---------------------------------------------------------------- 장소 채우기 (11장)
@@ -623,6 +655,14 @@ export class V2RegionTagsAdminController {
 }
 
 // ------------------------------------------------------------------ 본문 검사
+/** 쿼리의 id. 비우면 undefined, 틀리면 400 — 조용히 무시하면 한 지역만 보려다 전부를 돈다. */
+function idParam(name: string, raw: string | undefined): number | undefined {
+  if (raw === undefined || raw === '') return undefined;
+  const id = Number(raw);
+  if (!Number.isInteger(id) || id <= 0) throw new BadRequestException(`${name}: 양의 정수여야 한다`);
+  return id;
+}
+
 function tagApi(t: PlaceTagRow) {
   return {
     tagId: Number(t.tag_id),

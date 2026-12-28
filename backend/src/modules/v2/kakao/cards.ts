@@ -127,16 +127,22 @@ export function placesCard(
     ? `${search.center.name} 근처 ${label}`
     : `${search.region?.name ?? ''} ${label} 추천`.trim();
   const items = search.places.map((p, i) =>
-    t.listItem({ title: p.auto ? `${p.name} *` : p.name, description: descriptionOf(p), linkUrl: links[i]?.url }),
+    t.listItem({ title: p.auto ? `${p.name} *` : p.name, description: descriptionOf(p), imageUrl: p.imageUrl, linkUrl: links[i]?.url }),
   );
   return t.listCardWithNotice({ headerTitle: header, items }, placesNotice(search, links, filling), botName);
 }
 
+/**
+ * 지역만 적는다. 설명·입장료 같은 나머지는 DB 에만 둔다.
+ *
+ * 예외는 **사용자가 물은 것** 둘이다 — "근처" 의 거리와, 요청했지만 확인 안 된 시설.
+ * 시설을 말하지 않으면 주차되는 곳을 달랬을 때 전부 되는 줄 안다.
+ */
 function descriptionOf(p: PlacePick): string {
   const parts: string[] = [];
   if (p.meters !== null) parts.push(formatDistance(p.meters));
   if (p.unconfirmed.length) parts.push(`${p.unconfirmed.join('·')} 확인 필요`);
-  if (p.description) parts.push(p.description.replace(/\s+/g, ' '));
+  if (p.regionLabel) parts.push(p.regionLabel);
   return parts.join(' · ');
 }
 
@@ -155,6 +161,7 @@ export function placesNotice(
     lines.push('"확인 필요" 표시는 시설 정보가 확인되지 않은 곳이에요.');
   }
   if (search.places.some((p) => p.auto)) lines.push('* 표시는 아직 검수 전 정보예요.');
+  if (search.places.some((p) => p.imageUrl && p.imageSource)) lines.push('사진 출처: 위키백과·위키미디어 커먼즈');
   if (links.some((l) => l.merchant && AFFILIATE_MERCHANTS.has(l.merchant))) lines.push(AFFILIATE_NOTICE);
   return lines.join('\n');
 }
