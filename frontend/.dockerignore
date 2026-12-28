@@ -1,0 +1,25 @@
+# 이미지 빌드 컨텍스트에서 제외 (컨텍스트는 저장소 루트다 — apps/*/Dockerfile 참고).
+.git
+.gitignore
+node_modules
+**/node_modules
+
+# 빌드/테스트 산출물 — 이미지 안에서 새로 만든다.
+**/dist
+**/dist-ssr
+**/.turbo
+**/coverage
+**/storybook-static
+**/playwright-report
+**/test-results
+**/*.tsbuildinfo
+
+# 시크릿은 이미지에 절대 넣지 않는다 (rules/80). 빌드 타임 값은 --build-arg 로 준다.
+.env
+.env.*
+!.env.example
+
+# AI 가이드·문서는 런타임에 필요 없다.
+.claude
+docs
+**/*.md

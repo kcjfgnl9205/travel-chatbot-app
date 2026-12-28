@@ -1,0 +1,14 @@
+[
+  {
+    "name": "App entry (JS, gzip)",
+    "path": "apps/*/dist/assets/index-*.js",
+    "limit": "100 kB",
+    "running": false
+  },
+  {
+    "name": "App styles (CSS, gzip)",
+    "path": "apps/*/dist/assets/*.css",
+    "limit": "15 kB",
+    "running": false
+  }
+]

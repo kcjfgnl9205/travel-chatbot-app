@@ -9,9 +9,13 @@ name: Deploy to Oracle Cloud Server
 # 이미 SSH_* 로 등록해서 동작을 확인해둔 값이 있다. GitHub Secrets 는 저장 후
 # 값을 다시 읽을 수 없으므로(설계상 그렇다), 굳이 이름을 맞추려고 키를 새로
 # 발급하는 것보다 이미 되는 걸 쓰는 게 낫다.
+# backend/ 를 고친 커밋만 배포한다. frontend/ 는 Cloudflare 가 따로 빌드한다.
 on:
   push:
     branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
 # 배포가 겹치면 같은 컨테이너를 동시에 재생성하려다 이름 충돌로 둘 다 죽는다.
@@ -23,6 +27,9 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
     steps:
       - uses: actions/checkout@v4
 
@@ -30,6 +37,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+          cache-dependency-path: backend/package-lock.json
 
       - run: npm ci
       - run: npm run lint
@@ -63,7 +71,7 @@ jobs:
 
       - uses: docker/build-push-action@v6
         with:
-          context: .
+          context: ./backend
           push: true
           # ⚠️ **서버 CPU 와 맞아야 한다.** 다르면 컨테이너가 `exec format error` 로
           #    안 뜬다. 현재 서버는 Oracle Ampere A1 (ARM64) 이라 기본이 arm64 다.
@@ -140,10 +148,10 @@ jobs:
             # GitHub Secrets → 서버 .env. 마이그레이션과 새 컨테이너가 둘 다 이 파일을 읽으므로
             # remote.sh 보다 먼저 한다. 값은 로그에 안 찍힌다.
             echo "▸ 시크릿 → .env"
-            bash deploy/write-env.sh .env OPENAI_API_KEY MYSQL_HOST MYSQL_PORT MYSQL_USER MYSQL_PASSWORD MYSQL_DATABASE
+            bash backend/deploy/write-env.sh backend/.env OPENAI_API_KEY MYSQL_HOST MYSQL_PORT MYSQL_USER MYSQL_PASSWORD MYSQL_DATABASE
 
             # IMAGE_TAG 가 있으면 remote.sh 는 빌드하지 않고 그 이미지를 받는다.
-            IMAGE_TAG="$IMAGE_TAG" bash deploy/remote.sh
+            IMAGE_TAG="$IMAGE_TAG" bash backend/deploy/remote.sh
 
 # develop 브랜치로 개발 스택을 굴리려면 game-project-be 처럼 분기하면 된다.
 # 다만 서버에 별도 디렉터리·.env·포트(예: 8001)와 nginx vhost(dev-bot.puzmu.com)가
