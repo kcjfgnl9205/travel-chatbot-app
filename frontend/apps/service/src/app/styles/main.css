@@ -1,0 +1,162 @@
+@import 'tailwindcss';
+
+/* Scan the shared design-system package so its Tailwind classes are not purged. */
+@source '../../../../../packages/shared/src';
+
+/* 모션 토큰 — 시간·곡선·각본은 여기 한 곳에서만 정의한다 (`rules/36-motion-and-interaction`).
+   컴포넌트는 이름(유틸)만 쓰고 `<style>` 블록에 키프레임을 두지 않는다. */
+@theme {
+  --ease-soft: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --animate-fade-in: fade-in 150ms ease-out;
+  --animate-fade-out: fade-out 120ms ease-in;
+  --animate-dialog-in: dialog-in 200ms var(--ease-soft);
+  --animate-dialog-out: dialog-out 120ms ease-in;
+  --animate-pop-in: pop-in 150ms var(--ease-soft);
+  --animate-pop-out: pop-out 120ms ease-in;
+  --animate-slide-in-right: slide-in-right 200ms var(--ease-soft);
+  --animate-slide-out-right: slide-out-right 150ms ease-in;
+  --animate-accordion-down: accordion-down 200ms var(--ease-soft);
+  --animate-accordion-up: accordion-up 150ms ease-in;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* 모달 패널은 `-translate-x-1/2 -translate-y-1/2` 로 가운데를 잡는다. 키프레임이 transform 을
+   덮어쓰므로 그 이동을 각본 안에 다시 적어야 패널이 왼쪽 위로 튀지 않는다. */
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@keyframes dialog-out {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.96);
+  }
+}
+
+/* 드롭다운·툴팁처럼 트리거에 붙어 뜨는 것. 쓰는 쪽에서 transform-origin 을 트리거 방향으로 잡는다. */
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes pop-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+@keyframes slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(0.75rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes slide-out-right {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(0.75rem);
+  }
+}
+
+/* 아코디언만 height 를 움직인다 — Reka UI 가 본문 높이를 CSS 변수로 재서 넘겨준다. */
+@keyframes accordion-down {
+  from {
+    height: 0;
+  }
+  to {
+    height: var(--reka-accordion-content-height);
+  }
+}
+
+@keyframes accordion-up {
+  from {
+    height: var(--reka-accordion-content-height);
+  }
+  to {
+    height: 0;
+  }
+}
+
+@layer base {
+  html {
+    font-family:
+      Inter,
+      ui-sans-serif,
+      system-ui,
+      -apple-system,
+      'Segoe UI',
+      Roboto,
+      sans-serif;
+  }
+
+  body {
+    @apply min-h-screen bg-white text-slate-800 antialiased;
+  }
+
+  /* Full-bleed: the header/footer widgets span the viewport and the layout in
+     `App.vue` owns the max-width and padding of the content column. */
+  #app {
+    @apply min-h-screen;
+  }
+}
+
+/* OS 에서 "동작 줄이기"를 켠 사용자에게 움직임은 멀미와 통증이다 — 선택이 아니라 필수. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

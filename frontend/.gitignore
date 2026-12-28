@@ -1,0 +1,32 @@
+# Rename to .gitignore at the monorepo root.
+node_modules
+.DS_Store
+
+# build outputs
+dist
+dist-ssr
+*.local
+
+# Env files — commit only .env.example (rules/80)
+.env
+.env.*
+!.env.example
+
+# turbo
+.turbo
+
+# test / tooling artifacts
+coverage
+storybook-static
+playwright-report
+test-results
+.eslintcache
+
+# editor
+.vscode/*
+!.vscode/extensions.json
+.idea
+*.tsbuildinfo
+
+# Claude Code 검증 훅 캐시 (로컬 전용)
+.claude/.verify-cache

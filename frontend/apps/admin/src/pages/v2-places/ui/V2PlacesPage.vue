@@ -1,0 +1,158 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+
+import {
+  VERIFY_STATUS_LABELS,
+  usePlacesQuery,
+  verifyTone,
+  type Place,
+  type PlacesQuery,
+} from '@/entities/v2-place'
+import { FILL_LIMIT, PlaceFormModal, useEmbeddingMutations } from '@/features/v2-place-edit'
+import { AppRoute } from '@/shared/config/routes'
+import { formatNumber } from '@/shared/lib'
+import {
+  AsyncContent,
+  Badge,
+  Button,
+  Card,
+  DataTable,
+  PaginationBar,
+  useModal,
+  usePaginationQuery,
+  useToast,
+  type DataTableColumn,
+} from '@/shared/ui'
+
+import PlaceFilters, { type PlaceFilterValue } from './PlaceFilters.vue'
+
+const columns: DataTableColumn[] = [
+  { key: 'id', label: 'id', align: 'right' },
+  { key: 'name', label: '이름' },
+  { key: 'category', label: '종류', class: 'whitespace-nowrap' },
+  { key: 'regionId', label: '지역 id', align: 'right' },
+  { key: 'priceLevel', label: '가격대', align: 'right' },
+  { key: 'popularity', label: '인기도', align: 'right' },
+  { key: 'verifyStatus', label: '검수', class: 'whitespace-nowrap' },
+  { key: 'isActive', label: '추천', class: 'whitespace-nowrap' },
+]
+
+const filters = ref<PlaceFilterValue>({})
+const total = ref(0)
+const { page, pageSize, pageSizeOptions, totalPages, setPage, setPageSize } = usePaginationQuery({
+  total,
+  defaultPageSize: 20,
+  pageSizeOptions: [20, 50, 100],
+})
+
+/** 빈 칸은 보내지 않는다 — `?category=` 는 서버에서 "없는 종류" 가 된다. */
+const query = computed<PlacesQuery>(() => {
+  const picked: Record<string, string> = {}
+  for (const [key, value] of Object.entries(filters.value)) {
+    if (value) picked[key] = value
+  }
+  return { ...picked, page: String(page.value), pageSize: String(pageSize.value) } as PlacesQuery
+})
+
+const { data, isPending, error, refetch } = usePlacesQuery(query)
+
+watch(
+  () => data.value?.pagination.total,
+  (value) => {
+    if (value !== undefined) total.value = value
+  },
+  { immediate: true },
+)
+watch(filters, () => setPage(1), { deep: true })
+
+const router = useRouter()
+const modal = useModal()
+const toast = useToast()
+const { fillEmbeddings } = useEmbeddingMutations()
+
+const openForm = () => modal.open(PlaceFormModal, { place: null }, { once: false })
+
+const openDetail = (place: Place) =>
+  router.push({ path: AppRoute.V2PlaceDetail.replace(':id', String(place.id)) })
+
+async function fill() {
+  try {
+    const result = await fillEmbeddings.mutateAsync()
+    const failed = result.failed.length ? `, 실패 ${result.failed.length}개` : ''
+    toast.success(
+      `임베딩 ${result.done.length}개를 만들었습니다 (남은 ${result.remaining}개${failed}).`,
+    )
+  } catch {
+    // 실패 알림은 중앙 에러 토스트가 띄운다.
+  }
+}
+
+const description = computed(
+  () => `추천 대상 장소 (총 ${formatNumber(total.value)}개). 줄을 누르면 상세로 갑니다.`,
+)
+</script>
+
+<template>
+  <Card title="장소" :description="description">
+    <template #actions>
+      <Button
+        size="sm"
+        variant="secondary"
+        :disabled="fillEmbeddings.isPending.value"
+        @click="fill"
+      >
+        {{ fillEmbeddings.isPending.value ? '만드는 중…' : `임베딩 채우기 (${FILL_LIMIT}개씩)` }}
+      </Button>
+      <Button size="sm" @click="openForm">등록</Button>
+    </template>
+
+    <div class="space-y-5">
+      <PlaceFilters v-model="filters" />
+
+      <AsyncContent
+        :loading="isPending"
+        :error="error"
+        :empty="data?.items.length === 0"
+        empty-text="조건에 맞는 장소가 없습니다."
+        :skeleton-rows="8"
+        @retry="refetch()"
+      >
+        <DataTable
+          v-if="data"
+          :columns="columns"
+          :rows="data.items"
+          row-key="id"
+          caption="장소 목록"
+          clickable-rows
+          @row-click="openDetail"
+        >
+          <template #category="{ row }">
+            <span class="font-mono text-xs text-slate-600">{{ row.category }}</span>
+          </template>
+          <template #popularity="{ row }">{{ row.popularity.toFixed(2) }}</template>
+          <template #verifyStatus="{ row }">
+            <Badge size="sm" :variant="verifyTone(row.verifyStatus)">
+              {{ VERIFY_STATUS_LABELS[row.verifyStatus] ?? row.verifyStatus }}
+            </Badge>
+          </template>
+          <template #isActive="{ row }">
+            <span :class="row.isActive ? 'text-slate-700' : 'text-rose-600'">
+              {{ row.isActive ? '쓴다' : '뺐다' }}
+            </span>
+          </template>
+        </DataTable>
+      </AsyncContent>
+
+      <PaginationBar
+        :page="page"
+        :total-pages="totalPages"
+        :page-size="pageSize"
+        :page-size-options="pageSizeOptions"
+        :total="total"
+        @update:page="setPage"
+        @update:page-size="setPageSize"
+      />
+    </div>
+  </Card>
+</template>
