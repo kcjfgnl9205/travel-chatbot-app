@@ -8,6 +8,7 @@ import { CandidateRow, PlaceLinkRow, V2PlacesRepository } from '../db/places.rep
 import { resolveDate } from './dates';
 import { LinkSpec } from './link-spec';
 import { Meta, RegionRow, resolveRegion, subtreeIds } from './meta.service';
+import { isPlainQuery } from './plain-query';
 import { Scored, boundingBox, rank, wantedTags } from './scoring';
 
 /** 한 번에 보여주는 장소 수. 카카오 listCard 는 5줄까지다. */
@@ -49,6 +50,8 @@ export interface PlaceSearchTrace {
   excludedByFacility: { id: number; name: string; facilities: string[] }[];
   /** 원한 태그와 가중치 (말한 느낌·동행 1.0, 짐작한 느낌 0.3). */
   wantedTags: Record<string, number>;
+  /** 지역·종류만 물어 인기도 위주로 줄 세웠는가. */
+  plain: boolean;
   /** 점수순 상위 TRACE_SIZE 곳. picked 가 카드에 나간 곳이다. */
   ranked: RankedTrace[];
 }
@@ -175,7 +178,9 @@ export class V2PlaceSearchService {
       popularity: Number(r.popularity),
       auto: r.verify_status === 'AUTO',
     }));
-    const scored = rank(inputs, wanted);
+    // 시설이나 "거기 근처" 를 말했으면 조건이 있는 질문이다.
+    const plain = !center && !required.length && isPlainQuery(parsed.rewrittenQuery, region, meta);
+    const scored = rank(inputs, wanted, plain);
     const picked = pickTop(scored, unconfirmedOf, TOP_N);
 
     // 4) 링크
@@ -217,6 +222,7 @@ export class V2PlaceSearchService {
       candidateCount,
       excludedByFacility,
       wantedTags: Object.fromEntries(wanted),
+      plain: plain && !wanted.size,
       // 카드에 나간 곳은 순위가 낮아도(시설 미확인으로 밀려 채워진 곳) 꼭 넣는다.
       ranked: scored
         .filter((s, i) => i < TRACE_SIZE || pickedIds.has(s.id))

@@ -4,7 +4,7 @@ import { AppConfig, CONFIG } from '../../../config/app.config';
 import { OpenAiService, parseJsonLoose } from '../../openai/openai.service';
 import { V2PlacesRepository } from '../db/places.repository';
 import { V2Db } from '../db/v2-db.service';
-import { Meta, V2MetaService } from '../recommend/meta.service';
+import { Meta, V2MetaService, ancestorNames } from '../recommend/meta.service';
 import { V2EmbeddingService, toBuffer } from './embedding.service';
 
 /** 이 점수 이하는 저장하지 않는다 (5장 "태그 규칙"). */
@@ -140,19 +140,33 @@ function describe(place: PlaceForText, meta: Meta): string {
 /**
  * 임베딩 문장 (`v2_place_embeddings.source_txt`). 질의의 rewrittenQuery 와 비교되므로
  * 사람이 검색할 때 쓰는 말(지역·종류·느낌)이 들어가야 한다.
+ *
+ * 지역은 위 지역까지 적는다 ("강원 강릉 경포"). 검색은 하위 지역까지 내려가므로, 동네 이름만
+ * 적으면 "강릉 바다" 에서 경포해수욕장이 강릉에 바로 붙은 해변보다 덜 비슷하게 나온다.
  */
 export function sourceTextOf(place: PlaceForText, meta: Meta, tags: string[], facilities: string[]): string {
-  const region = meta.regions.find((r) => r.id === Number(place.region_id));
   const category = meta.categories.find((c) => c.code === place.category);
   const menu = Array.isArray(place.details?.menu) ? place.details.menu.join(', ') : '';
   return [
-    `${region?.name ?? ''} ${category?.name ?? place.category} ${place.name}`.trim() + '.',
+    `${regionPath(Number(place.region_id), meta)} ${category?.name ?? place.category} ${place.name}`.trim() + '.',
     place.description ?? '',
     menu ? `대표메뉴: ${menu}.` : '',
     tags.length ? `${tags.join(', ')}.` : '',
     facilities.length ? `시설: ${facilities.join(', ')}.` : '',
   ]
     .filter(Boolean)
+    .join(' ');
+}
+
+/** 넓은 지역부터 이어 쓴 이름. 나라는 뺀다. 이미 들어 있는 이름은 되풀이하지 않는다 ("제주 제주시" → "제주시"). */
+function regionPath(regionId: number, meta: Meta): string {
+  const region = meta.regions.find((r) => r.id === regionId);
+  if (!region) return '';
+  const countries = new Set(meta.regions.filter((r) => r.level === 'COUNTRY').map((r) => r.name));
+  const names = ancestorNames(region, meta.regions).filter((n) => !countries.has(n));
+  return names
+    .filter((n, i) => !names.slice(0, i).some((narrower) => narrower.includes(n)))
+    .reverse()
     .join(' ');
 }
 

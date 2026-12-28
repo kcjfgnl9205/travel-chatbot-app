@@ -15,6 +15,7 @@ import { addMonths, cycleOffset, monthLabel, monthOf, addDays, resolveDate, reso
 import { DATED_PRICE_MAX_AGE_MS, MONTH_PRICE_MAX_AGE_MS, V2FlightService, countryOf, defaultAirport, resolveEnd } from '../src/modules/v2/recommend/flight.service';
 import { Meta, RegionRow, resolveRegion, subtreeIds } from '../src/modules/v2/recommend/meta.service';
 import { categoriesOf, linkOf, pickTop, searchedCategories, stayOfQuery } from '../src/modules/v2/recommend/place-search.service';
+import { isPlainQuery } from '../src/modules/v2/recommend/plain-query';
 import { AUTO_PENALTY, boundingBox, formatDistance, rank, tagScore, wantedTags } from '../src/modules/v2/recommend/scoring';
 
 const region = (id: number, name: string, level: RegionRow['level'], parent: number | null, aliases: string[] = []): RegionRow => ({
@@ -105,6 +106,31 @@ describe('v2 점수', () => {
     expect(plain[0].score).toBeCloseTo(0.4 * 0.5 + 0.5);
     // 느낌을 말했으면 원래 비율 그대로다.
     expect(rank(inputs, new Map([['조용한', 1]])).map((r) => r.id)).toEqual([1, 2, 3]);
+  });
+
+  it('조건 없는 질문이면 유사도가 꼴찌여도 유명한 곳이 앞선다', () => {
+    const tags = new Map<string, number>();
+    // 운영에서 "강릉 바다" 를 물었을 때의 값이다. 경포해수욕장이 10위였다.
+    const inputs = [
+      { id: 1, similarity: 1, tags, popularity: 0.64, auto: true },
+      { id: 2, similarity: 0, tags, popularity: 1, auto: true },
+    ];
+    expect(rank(inputs, new Map()).map((r) => r.id)).toEqual([1, 2]);
+    expect(rank(inputs, new Map(), true).map((r) => r.id)).toEqual([2, 1]);
+    // 느낌을 말했으면 plain 이어도 원래 비율이다.
+    const wanted = new Map([['조용한', 1]]);
+    expect(rank(inputs, wanted, true)).toEqual(rank(inputs, wanted));
+  });
+
+  it('지역·종류만 물은 질문을 가린다 — 모르는 말이 남으면 아니다', () => {
+    const gangneung = META.regions.find((r) => r.name === '강릉')!;
+    const plain = (text: string) => isPlainQuery(text, gangneung, META);
+    for (const text of ['강릉의 바다를 추천해 주세요.', '강원 강릉 관광지를 추천해줘.', '강릉에서 가볼 만한 곳을 알려주세요', '강릉 유명한 맛집 추천']) {
+      expect([text, plain(text)]).toEqual([text, true]);
+    }
+    for (const text of ['강릉 흑돼지 맛집을 추천해줘.', '강릉에서 일출 보기 좋은 바다', '비 오는 날 강릉 관광지', '속초 바다 추천', '']) {
+      expect([text, plain(text)]).toEqual([text, false]);
+    }
   });
 
   it('관광지를 물으면 바다도 찾고, 바다를 물으면 바다만 찾는다', () => {
@@ -1280,7 +1306,15 @@ describe('v2 태그 생성 다듬기', () => {
       ['오션뷰', '연인'],
       ['수영장'],
     );
-    expect(text).toBe('강릉 숙소 파도호텔. 바다 앞 호텔 오션뷰, 연인. 시설: 수영장.');
+    expect(text).toBe('강원 강릉 숙소 파도호텔. 바다 앞 호텔 오션뷰, 연인. 시설: 수영장.');
+  });
+
+  it('임베딩 문장에 위 지역까지 적는다 — "강릉 바다" 에서 경포가 안 밀리게', () => {
+    const beach = { id: 1, name: '경포해수욕장', name_local: null, category: 'BEACH', region_id: 4, description: null, address: null, details: null };
+    expect(sourceTextOf(beach, META, [], [])).toBe('강원 강릉 경포 바다 경포해수욕장.');
+    // 위 지역 이름을 품은 이름이면 되풀이하지 않는다.
+    const regions = [...META.regions, region(7, '제주', 'STATE', 1), region(8, '제주시', 'CITY', 7)];
+    expect(sourceTextOf({ ...beach, region_id: 8 }, { ...META, regions }, [], [])).toBe('제주시 바다 경포해수욕장.');
   });
 });
 
