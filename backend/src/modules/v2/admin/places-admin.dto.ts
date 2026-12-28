@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 
+import { IMPORT_CATEGORIES } from '../ai/place-fill.service';
 import { ATTRACTION_COLUMNS, PLACE_COLUMNS, STAY_COLUMNS } from './resources';
 import { bodyClass, listClass, responseClass } from './resource';
 
@@ -155,7 +156,7 @@ export class V2FillDroppedDto {
 export class V2FillResultDto {
   @ApiProperty() regionId!: number;
   @ApiProperty() regionName!: string;
-  @ApiProperty({ description: '종류 코드 (ATTRACTION, BEACH)' }) category!: string;
+  @ApiProperty({ description: '종류 코드 (ATTRACTION, BEACH, RESTAURANT, CAFE)' }) category!: string;
   @ApiProperty({ description: '모델이 낸 수' }) found!: number;
   @ApiProperty({ description: '실제로 들어간 수' }) saved!: number;
   @ApiProperty({ type: [V2FillDroppedDto], description: '빠진 후보와 이유' })
@@ -222,8 +223,8 @@ export class V2ImportPlaceBody {
   area!: string | null;
   @ApiProperty({ nullable: true, type: String, description: '어떤 곳인지 한 줄. 60자 이내' })
   description!: string | null;
-  @ApiProperty({ enum: ['NATURE', 'HISTORY', 'MUSEUM', 'THEMEPARK', 'VIEWPOINT', 'ETC'] })
-  attractionType!: string;
+  @ApiProperty({ required: false, enum: ['NATURE', 'HISTORY', 'MUSEUM', 'THEMEPARK', 'VIEWPOINT', 'ETC'], description: '관광지만. 비우면 ETC' })
+  attractionType?: string;
   @ApiProperty({ nullable: true, type: Number, description: '1인 입장료(원). 무료면 0, 모르면 null' })
   admissionFee!: number | null;
   @ApiProperty({ nullable: true, type: Boolean }) needBooking!: boolean | null;
@@ -231,6 +232,10 @@ export class V2ImportPlaceBody {
   bestTime!: string | null;
   @ApiProperty({ nullable: true, type: Boolean, description: '실내면 true' }) indoor!: boolean | null;
   @ApiProperty({ nullable: true, type: Number, description: '보통 머무는 시간(분)' }) stayMinutes!: number | null;
+  @ApiProperty({ required: false, nullable: true, type: Number, minimum: 1, maximum: 4, description: '맛집·카페만. 1(저렴)~4(고가), 그 지역 물가 기준' })
+  priceLevel?: number | null;
+  @ApiProperty({ required: false, type: [String], description: '맛집·카페만. 대표메뉴 최대 5개', example: ['순두부전골'] })
+  menu?: string[];
   @ApiProperty({ description: '위도. ⚠️ 국내는 카카오 로컬이 확인한 값으로 덮어쓴다' }) lat!: number;
   @ApiProperty({ description: '경도' }) lng!: number;
   @ApiProperty({ type: [V2ImportTagBody], description: '느낌 태그. `v2_tags` 에 있는 이름만, 한 곳에 5~10개' })
@@ -242,7 +247,7 @@ export class V2ImportBody {
   regionId?: number;
   @ApiProperty({ required: false, description: '지역 이름·별칭 (강릉). 오타 교정까지 같은 규칙', example: '강릉' })
   regionName?: string;
-  @ApiProperty({ description: '종류 코드', enum: ['ATTRACTION', 'BEACH'], example: 'ATTRACTION' })
+  @ApiProperty({ description: '종류 코드', enum: IMPORT_CATEGORIES, example: 'ATTRACTION' })
   category!: string;
   @ApiProperty({
     required: false,

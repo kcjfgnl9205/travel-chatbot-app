@@ -144,9 +144,11 @@ function describe(place: PlaceForText, meta: Meta): string {
 export function sourceTextOf(place: PlaceForText, meta: Meta, tags: string[], facilities: string[]): string {
   const region = meta.regions.find((r) => r.id === Number(place.region_id));
   const category = meta.categories.find((c) => c.code === place.category);
+  const menu = Array.isArray(place.details?.menu) ? place.details.menu.join(', ') : '';
   return [
     `${region?.name ?? ''} ${category?.name ?? place.category} ${place.name}`.trim() + '.',
     place.description ?? '',
+    menu ? `대표메뉴: ${menu}.` : '',
     tags.length ? `${tags.join(', ')}.` : '',
     facilities.length ? `시설: ${facilities.join(', ')}.` : '',
   ]

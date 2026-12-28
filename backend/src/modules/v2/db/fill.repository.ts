@@ -43,6 +43,7 @@ export interface NewPlace {
   lng: number;
   stayMinutes: number | null;
   indoor: boolean | null;
+  priceLevel: number | null;
   popularity: number;
   details: Record<string, unknown> | null;
   source: string;
@@ -250,8 +251,8 @@ export class V2FillRepository {
         const result = await tx.execute(
           `INSERT INTO v2_places
              (region_id, category, name, name_local, name_en, description, address, lat, lng,
-              stay_minutes, indoor, popularity, details, source, source_id, verify_status)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'AUTO')`,
+              stay_minutes, indoor, price_level, popularity, details, source, source_id, verify_status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'AUTO')`,
           [
             place.regionId,
             place.category,
@@ -264,6 +265,7 @@ export class V2FillRepository {
             place.lng,
             place.stayMinutes,
             place.indoor,
+            place.priceLevel,
             place.popularity,
             place.details ? JSON.stringify(place.details) : null,
             place.source,

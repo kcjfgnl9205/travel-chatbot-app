@@ -1,6 +1,6 @@
 # 관광지 데이터 채우기 — 조사부터 등록까지
 
-- 대상: 지역 436곳(국내 시·군 159 + 여행 동네 51, 해외 항공 도시 226)에 관광지·바다를 채우는 일
+- 대상: 지역 436곳(국내 시·군 159 + 여행 동네 51, 해외 항공 도시 226)에 관광지·바다·맛집·카페를 채우는 일
 - 읽는 사람: 데이터를 만들 **에이전트**와 그걸 돌리는 사람
 - 설계 배경은 [DESIGN.md 11장](./DESIGN.md)에 있다. 이 문서는 **어떤 API 를 어떤 순서로 부르는가**만 다룬다
 
@@ -110,8 +110,20 @@ curl -s -H "x-debug-token: $TOKEN" "$BASE/api/v2/admin/tags?pageSize=1000"
 | `bestTime` | string·null | 가기 좋은 때 (`일출`, `노을`). 30자 |
 | `indoor` | bool·null | 실내면 true. 비 오는 날 추천에 쓴다 |
 | `stayMinutes` | int·null | 보통 머무는 시간(분). 비우면 관광지 90 · 바다 60 |
+| `priceLevel` | int·null | **맛집·카페만.** 1(저렴)~4(고가), 그 지역 물가 기준 |
+| `menu` | string[] | **맛집·카페만.** 대표메뉴 최대 5개. 순위(임베딩)에 쓴다 |
 | `lat`, `lng` | number | ⚠️ **국내는 쓰이지 않는다** (카카오 값으로 덮는다). 해외는 이 값이 그대로 들어간다 |
 | `tags` | array | `[{ "name": "조용한", "score": 0.8 }]` — 3-3 의 목록에서만 |
+
+### 맛집·카페
+
+`attractionType`·`admissionFee`·`needBooking`·`bestTime` 은 빼고 `priceLevel`·`menu` 를 넣는다. 확인 기준이 관광지보다 엄격하다.
+
+- 카카오에서 **음식점·카페로 등록된 곳만** 받는다. 주소도 그 시·군이어야 한다 (강릉에 속초 지점은 안 된다)
+- 지점이 여럿이면 `name` 에 **지점명까지** 적는다 (`테라로사 경포호수점`)
+- ⚠️ 폐업이 잦다. **웹 검색으로 최근 영업을 확인한 곳만** 넣는다
+- 사진은 자동으로 안 붙는다. 관리 화면에서 넣는다
+- 관리 화면의 "AI 로 뽑기"·`places/fill` 은 안 된다. 받기(`import`)만 된다
 
 **순서가 곧 인기도다.** 추천 순으로 담으면 1등이 `popularity` 1.0, 꼴찌가 0.1 쯤이 된다. 점수를 따로 보내는 칸은 없다.
 
@@ -169,7 +181,7 @@ curl -s -X POST -H "x-debug-token: $TOKEN" -H 'content-type: application/json' \
 | 칸 | |
 |---|---|
 | `regionId` | 또는 `regionName` (`"강릉"`). 이름은 별칭·오타 교정까지 발화와 같은 규칙으로 찾는다 |
-| `category` | `ATTRACTION` · `BEACH` |
+| `category` | `ATTRACTION` · `BEACH` · `RESTAURANT` · `CAFE` |
 | `center` | **해외에서만 쓴다.** 지역 중심 좌표에서 80km 넘게 떨어진 후보를 버리는 기준이다. 없으면 거리로 거르지 않는다 |
 | `places` | 한 번에 **한 지역 몫, 100곳까지** |
 
@@ -351,6 +363,8 @@ DISTRICT 51곳 → CITY(KR) 159곳 → 해외 226곳   # 반드시 이 순서
 - nameEn 은 영문 표기다 (Osaka Castle). 국내도 채운다. 사진을 이 이름으로 찾는다. 모르면 null.
 - description 은 한 줄 60자 이내. 어떤 곳인지만 적는다. 광고 문구와 감탄사를 쓰지 않는다.
 - tags 는 함께 주는 태그 목록에서만 고른다. 한 곳에 5~10개, score 는 0~1 (0.3 이하는 버려진다).
+- 맛집·카페면 attractionType·admissionFee·needBooking·bestTime 대신 priceLevel(1~4)·menu(최대 5개)를 넣는다.
+  웹 검색으로 최근 영업을 확인한 곳만 넣고, 지점이 여럿이면 name 에 지점명까지 적는다.
 - admissionFee 는 무료면 0, 모르면 null 이다. 확실하지 않은 값은 전부 null 로 둔다.
 - lat·lng 는 그 장소의 실제 좌표다. 해외는 이 값이 그대로 쓰이므로 중요하다.
 - 공식 홈페이지와 사진 주소는 내지 않는다.

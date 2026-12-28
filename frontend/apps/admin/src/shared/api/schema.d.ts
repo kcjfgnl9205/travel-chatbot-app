@@ -1256,7 +1256,7 @@ export interface paths {
     put?: never
     /**
      * 밖에서 만든 장소를 받기
-     * @description 모델을 부르지 않을 뿐 채우기와 **같은 길**을 탄다 — 국내는 카카오 로컬로 실존·주소·좌표를 확인하고, 중복을 거르고, 태그와 임베딩을 만든다. ⚠️ 국내는 보낸 좌표를 쓰지 않는다(지도 링크가 좌표로 핀을 꽂는다). 끝나면 그 지역을 DONE 으로 적어서 일괄 채우기가 모델을 또 쓰지 않게 한다. `?dryRun=true` 면 아무것도 저장하지 않고 몇 곳이 살아남는지만 돌려준다.
+     * @description 모델을 부르지 않을 뿐 채우기와 **같은 길**을 탄다 — 국내는 카카오 로컬로 실존·주소·좌표를 확인하고, 중복을 거르고, 태그와 임베딩을 만든다. 맛집·카페도 받는다. ⚠️ 국내는 보낸 좌표를 쓰지 않는다(지도 링크가 좌표로 핀을 꽂는다). 끝나면 그 지역을 DONE 으로 적어서 일괄 채우기가 모델을 또 쓰지 않게 한다. `?dryRun=true` 면 아무것도 저장하지 않고 몇 곳이 살아남는지만 돌려준다.
      */
     post: operations['V2PlacesAdminController_importPlaces']
     delete?: never
@@ -3798,7 +3798,7 @@ export interface components {
     V2FillResultDto: {
       regionId: number
       regionName: string
-      /** @description 종류 코드 (ATTRACTION, BEACH) */
+      /** @description 종류 코드 (ATTRACTION, BEACH, RESTAURANT, CAFE) */
       category: string
       /** @description 모델이 낸 수 */
       found: number
@@ -3864,8 +3864,11 @@ export interface components {
       area: string | null
       /** @description 어떤 곳인지 한 줄. 60자 이내 */
       description: string | null
-      /** @enum {string} */
-      attractionType: 'NATURE' | 'HISTORY' | 'MUSEUM' | 'THEMEPARK' | 'VIEWPOINT' | 'ETC'
+      /**
+       * @description 관광지만. 비우면 ETC
+       * @enum {string}
+       */
+      attractionType?: 'NATURE' | 'HISTORY' | 'MUSEUM' | 'THEMEPARK' | 'VIEWPOINT' | 'ETC'
       /** @description 1인 입장료(원). 무료면 0, 모르면 null */
       admissionFee: number | null
       needBooking: boolean | null
@@ -3875,6 +3878,15 @@ export interface components {
       indoor: boolean | null
       /** @description 보통 머무는 시간(분) */
       stayMinutes: number | null
+      /** @description 맛집·카페만. 1(저렴)~4(고가), 그 지역 물가 기준 */
+      priceLevel?: number | null
+      /**
+       * @description 맛집·카페만. 대표메뉴 최대 5개
+       * @example [
+       *       "순두부전골"
+       *     ]
+       */
+      menu?: string[]
       /** @description 위도. ⚠️ 국내는 카카오 로컬이 확인한 값으로 덮어쓴다 */
       lat: number
       /** @description 경도 */
@@ -3930,7 +3942,7 @@ export interface components {
        * @example ATTRACTION
        * @enum {string}
        */
-      category: 'ATTRACTION' | 'BEACH'
+      category: 'ATTRACTION' | 'BEACH' | 'RESTAURANT' | 'CAFE'
       /** @description 지역 중심 좌표. **해외에서만 쓴다** — 여기서 멀면 버린다. 없으면 거리로 거르지 않는다 */
       center?: components['schemas']['V2ImportCenterBody']
       /** @description 한 지역 몫. 최대 100곳 */
@@ -8187,7 +8199,7 @@ export interface operations {
     parameters: {
       query: {
         regionId: string
-        category?: 'ATTRACTION' | 'BEACH'
+        category?: 'ATTRACTION' | 'BEACH' | 'RESTAURANT' | 'CAFE'
       }
       header?: never
       path?: never
@@ -8236,7 +8248,7 @@ export interface operations {
   V2PlacesAdminController_fillStatus: {
     parameters: {
       query?: {
-        category?: 'ATTRACTION' | 'BEACH'
+        category?: 'ATTRACTION' | 'BEACH' | 'RESTAURANT' | 'CAFE'
         countryCode?: string
       }
       header?: never

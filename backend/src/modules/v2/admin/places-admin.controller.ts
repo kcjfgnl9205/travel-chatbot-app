@@ -34,7 +34,10 @@ import {
   FILL_CATEGORIES,
   FillCategory,
   FillUnavailableError,
+  IMPORT_CATEGORIES,
+  ImportCategory,
   isFillCategory,
+  isImportCategory,
   MAX_IMPORT,
   V2PlaceFillService,
 } from '../ai/place-fill.service';
@@ -476,7 +479,7 @@ export class V2PlacesAdminController {
     summary: '밖에서 만든 장소를 받기',
     description:
       '모델을 부르지 않을 뿐 채우기와 **같은 길**을 탄다 — 국내는 카카오 로컬로 실존·주소·좌표를 확인하고, ' +
-      '중복을 거르고, 태그와 임베딩을 만든다. ⚠️ 국내는 보낸 좌표를 쓰지 않는다(지도 링크가 좌표로 핀을 꽂는다). ' +
+      '중복을 거르고, 태그와 임베딩을 만든다. 맛집·카페도 받는다. ⚠️ 국내는 보낸 좌표를 쓰지 않는다(지도 링크가 좌표로 핀을 꽂는다). ' +
       '끝나면 그 지역을 DONE 으로 적어서 일괄 채우기가 모델을 또 쓰지 않게 한다. ' +
       '`?dryRun=true` 면 아무것도 저장하지 않고 몇 곳이 살아남는지만 돌려준다.',
   })
@@ -501,23 +504,23 @@ export class V2PlacesAdminController {
       '**장소는 지우지 않는다** — 장소를 빼려면 DELETE places/{id} 를 먼저 한다.',
   })
   @ApiQuery({ name: 'regionId', required: true, example: 3 })
-  @ApiQuery({ name: 'category', required: false, enum: FILL_CATEGORIES, example: 'ATTRACTION' })
+  @ApiQuery({ name: 'category', required: false, enum: IMPORT_CATEGORIES, example: 'ATTRACTION' })
   @ApiOkResponse({ type: V2FillLogDeletedDto })
   @ApiBadRequestResponse({ description: '지역 id 가 없거나 모르는 종류다' })
   async clearFillLog(@Query('regionId') rawRegionId?: string, @Query('category') rawCategory?: string) {
     const regionId = Number(rawRegionId);
     if (!Number.isInteger(regionId) || regionId <= 0) throw new BadRequestException('regionId 가 필요하다');
-    const category = fillCategory(rawCategory ?? 'ATTRACTION');
+    const category = importCategory(rawCategory ?? 'ATTRACTION');
     return { deleted: await this.fillRepo.clear(regionId, category) };
   }
 
   @Get('fill/status')
   @ApiOperation({ summary: '채우기 진행 상황', description: '지역 몇 곳 중 몇 곳을 끝냈고 장소가 몇 개인가.' })
-  @ApiQuery({ name: 'category', required: false, enum: FILL_CATEGORIES, example: 'ATTRACTION' })
+  @ApiQuery({ name: 'category', required: false, enum: IMPORT_CATEGORIES, example: 'ATTRACTION' })
   @ApiQuery({ name: 'countryCode', required: false })
   @ApiOkResponse({ type: V2FillStatusDto })
   async fillStatus(@Query('category') rawCategory?: string, @Query('countryCode') countryCode?: string) {
-    const category = fillCategory(rawCategory ?? 'ATTRACTION');
+    const category = importCategory(rawCategory ?? 'ATTRACTION');
     const totals = await this.fillRepo.totals(category, country(countryCode));
     return { category, ...totals, remaining: totals.regions - totals.done };
   }
@@ -781,6 +784,15 @@ export function fillCategory(value: unknown): FillCategory {
   return code;
 }
 
+/** 받기와 기록은 맛집·카페까지 된다. 우리 모델로 채우는 것(`fillCategory`)만 좁다. */
+export function importCategory(value: unknown): ImportCategory {
+  const code = String(value ?? '').toUpperCase();
+  if (!isImportCategory(code)) {
+    throw new BadRequestException(`category: ${IMPORT_CATEGORIES.join(' · ')} 중 하나여야 한다`);
+  }
+  return code;
+}
+
 /** 나라 코드는 두 글자뿐이다. 빈 값이면 전부. */
 function country(value: string | undefined): string | undefined {
   const code = (value ?? '').trim().toUpperCase();
@@ -791,7 +803,7 @@ function country(value: string | undefined): string | undefined {
 export function importArgs(body: unknown): {
   regionId?: number;
   regionName?: string;
-  category: FillCategory;
+  category: ImportCategory;
   center: { lat: number; lng: number } | null;
   places: unknown[];
 } {
@@ -809,7 +821,7 @@ export function importArgs(body: unknown): {
   return {
     regionId: Number.isInteger(regionId) && regionId > 0 ? regionId : undefined,
     regionName: regionName || undefined,
-    category: fillCategory(raw.category),
+    category: importCategory(raw.category),
     center: centerOf(raw.center),
     places,
   };

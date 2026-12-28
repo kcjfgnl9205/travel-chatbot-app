@@ -1,11 +1,12 @@
 import { BadRequestException } from '@nestjs/common';
 
-import { fillArgs, fillCategory, importArgs } from '../src/modules/v2/admin/places-admin.controller';
-import { nameMatches, pick } from '../src/modules/v2/ai/kakao-local.service';
+import { fillArgs, fillCategory, importArgs, importCategory } from '../src/modules/v2/admin/places-admin.controller';
+import { nameMatches, pick, pickFood } from '../src/modules/v2/ai/kakao-local.service';
 import {
   ancestorNames,
   distanceKm,
   FillUnavailableError,
+  localNames,
   locateOverseas,
   popularityOf,
   toProposals,
@@ -100,6 +101,38 @@ describe('카카오 로컬 — 국내 장소가 실제로 있는지', () => {
   });
 });
 
+describe('카카오 로컬 — 맛집·카페', () => {
+  const doc = (id: string, name: string, group: string, address = '강원특별자치도 강릉시 초당동 1') => ({
+    id, place_name: name, category_group_code: group, address_name: address, road_address_name: '', x: '128.9', y: '37.7',
+  });
+  const cafe = { prefer: 'CE7' as const };
+
+  it('주차장 같은 다른 업종은 이름이 맞아도 버린다', () => {
+    expect(pickFood([doc('1', '테라로사 주차장', 'PK6')], '테라로사', ['강릉'], cafe)).toBeNull();
+    expect(pickFood([doc('1', '테라로사 주차장', 'PK6'), doc('2', '테라로사 경포호수점', 'CE7')], '테라로사', ['강릉'], cafe)?.placeId).toBe('2');
+  });
+
+  it('⚠️ 다른 시·군 지점과 한 글자 다른 가게는 버린다', () => {
+    expect(pickFood([doc('1', '테라로사', 'CE7', '강원특별자치도 속초시 1')], '테라로사', ['강릉'], cafe)).toBeNull();
+    expect(pickFood([doc('1', '할배국밥', 'FD6')], '할매국밥', ['강릉'], { prefer: 'FD6' })).toBeNull();
+  });
+
+  it('이름이 똑같은 것, 물어본 업종을 먼저 집는다', () => {
+    const docs = [doc('1', '보사노바 2호점', 'CE7'), doc('2', '보사노바', 'FD6'), doc('3', '보사노바', 'CE7')];
+    expect(pickFood(docs, '보사노바', ['강릉'], cafe)?.placeId).toBe('3');
+  });
+
+  it('주소는 시·군까지만 올라가 확인한다 — 시·군이 없는 동네는 시·도', () => {
+    const anmok = region(4, '안목', 'DISTRICT', 3);
+    const seoul = region(5, '서울', 'STATE', 1);
+    const hongdae = region(6, '홍대', 'DISTRICT', 5);
+    const all = [...META.regions, anmok, seoul, hongdae];
+    expect(localNames(GANGNEUNG, all)).toEqual(['강릉']);
+    expect(localNames(anmok, all)).toEqual(['안목', '강릉']);
+    expect(localNames(hongdae, all)).toEqual(['홍대', '서울']);
+  });
+});
+
 describe('모델 출력 정리', () => {
   it('이름 없는 줄은 버리고, 모르는 종류는 ETC 로, 음수 입장료는 모름으로', () => {
     const out = toProposals(
@@ -127,6 +160,19 @@ describe('모델 출력 정리', () => {
 
   it('입장료 0 은 무료다 — null 로 바꾸지 않는다', () => {
     expect(toProposals([{ name: '경포해변', admissionFee: 0 }], 10)[0].admissionFee).toBe(0);
+  });
+
+  it('⚠️ 모르는 값(null·빈 칸)을 0 으로 바꾸지 않는다 — 입장료면 무료, 좌표면 적도 앞바다가 된다', () => {
+    const [p] = toProposals([{ name: 'a', admissionFee: null, lat: null, lng: '' }], 10);
+    expect(p).toMatchObject({ admissionFee: null, lat: null, lng: null });
+    expect(toProposals([{ name: 'a', admissionFee: '' }], 10)[0].admissionFee).toBeNull();
+    expect(toProposals([{ name: 'a', admissionFee: '3000' }], 10)[0].admissionFee).toBe(3000);
+  });
+
+  it('가격대는 1~4 만, 대표메뉴는 다섯 개까지', () => {
+    const [p] = toProposals([{ name: 'a', priceLevel: 2, menu: ['1', '2', '', '4', '5', '6', '7'] }], 10);
+    expect(p).toMatchObject({ priceLevel: 2, menu: ['1', '2', '4', '5', '6'] });
+    expect(toProposals([{ name: 'a', priceLevel: 9 }], 10)[0].priceLevel).toBeNull();
   });
 
   it('요청한 수를 넘으면 자른다', () => {
@@ -165,7 +211,11 @@ describe('순위와 좌표', () => {
 });
 
 describe('관리 API 입력', () => {
-  it('모르는 종류는 400 이다 — 맛집은 아직 채우지 않는다', () => {
+  it('맛집·카페는 받기만 한다 — 우리 모델로는 채우지 않는다', () => {
+    expect(importCategory('restaurant')).toBe('RESTAURANT');
+    expect(importCategory('CAFE')).toBe('CAFE');
+    expect(() => importCategory('STAY')).toThrow(BadRequestException);
+    expect(importArgs({ regionId: 3, category: 'CAFE', places: [{ name: 'x' }] }).category).toBe('CAFE');
     expect(() => fillCategory('RESTAURANT')).toThrow(BadRequestException);
     expect(fillCategory('attraction')).toBe('ATTRACTION');
     expect(fillCategory('BEACH')).toBe('BEACH');
@@ -507,6 +557,21 @@ describe('밖에서 만든 장소 받기 (import)', () => {
     expect(result).toMatchObject({ regionName: '강릉', found: 2, saved: 2 });
     expect(inserted[0]).toMatchObject({ lat: 37.77, lng: 128.87, source: 'kakao', sourceId: 'kakao-오죽헌' });
     expect(openai.calls).toHaveLength(0); // 모델을 부르지 않는다
+  });
+
+  it('맛집 — 관광지 상세 없이 가격대·대표메뉴를 넣고, 엄격한 기준으로 확인한다', async () => {
+    const find = jest.fn(async (name: string) => ({ name, address: 'a', lat: 37.7, lng: 128.8, placeId: 'k' }));
+    const { service, fills, inserted } = build({ kakao: { enabled: true, find } });
+    await service.importPlaces({
+      regionId: 3,
+      category: 'RESTAURANT',
+      places: [place('초당할머니순두부', { priceLevel: 1, menu: ['순두부백반'], admissionFee: 0 })],
+    });
+    expect(find).toHaveBeenCalledWith('초당할머니순두부', ['강릉'], { prefer: 'FD6' });
+    expect(inserted[0]).toMatchObject({ category: 'RESTAURANT', priceLevel: 1, details: { menu: ['순두부백반'] }, stayMinutes: 60 });
+    expect(fills.insertPlace.mock.calls[0][1 as never]).toBeNull();
+    expect(embeddings.calls[0][0]).toContain('대표메뉴: 순두부백반.');
+    expect(openai.calls).toHaveLength(0);
   });
 
   it('지역을 이름으로도 찾는다 — 별칭·오타 교정이 발화와 같은 규칙이다', async () => {

@@ -7,7 +7,7 @@ import { FillTarget, NO_CONDITION, V2FillRepository } from '../db/fill.repositor
 import { V2PlacesRepository } from '../db/places.repository';
 import { ancestorNames, Meta, norm, RegionRow, resolveRegion, subtreeIds, V2MetaService } from '../recommend/meta.service';
 import { toBuffer, V2EmbeddingService } from './embedding.service';
-import { V2KakaoLocalService } from './kakao-local.service';
+import { KakaoPlace, V2KakaoLocalService } from './kakao-local.service';
 import { cleanTags, MAX_TAGS, PlaceForText, sourceTextOf } from './place-enrich.service';
 import { V2PlaceImageService } from './place-image.service';
 
@@ -57,6 +57,27 @@ export const FILL_SPECS = {
 
 export type FillCategory = keyof typeof FILL_SPECS;
 
+/**
+ * 밖에서 만든 것만 받는 종류 (`places/import`). **`FILL_SPECS` 에 넣지 않는 것은 일부러다** —
+ * 거기 넣으면 맛집을 물을 때마다 우리 모델이 채우기 시작하는데, 폐업이 잦아 학습 지식이
+ * 가장 잘 틀리는 종류다. 웹 검색을 하는 에이전트가 만든 것만 받는다.
+ */
+const FOOD_SPECS = {
+  RESTAURANT: { detail: null, fixedType: null, stayMinutes: 60, kakaoGroup: 'FD6' as const },
+  CAFE: { detail: null, fixedType: null, stayMinutes: 60, kakaoGroup: 'CE7' as const },
+} as const;
+
+type FoodCategory = keyof typeof FOOD_SPECS;
+export type ImportCategory = FillCategory | FoodCategory;
+
+const IMPORT_SPECS = { ...FILL_SPECS, ...FOOD_SPECS };
+
+export const IMPORT_CATEGORIES = Object.keys(IMPORT_SPECS) as ImportCategory[];
+
+export const isImportCategory = (code: string): code is ImportCategory => code in IMPORT_SPECS;
+
+const isFood = (category: ImportCategory): category is FoodCategory => category in FOOD_SPECS;
+
 export const FILL_CATEGORIES = Object.keys(FILL_SPECS) as FillCategory[];
 
 export const isFillCategory = (code: string): code is FillCategory => code in FILL_SPECS;
@@ -68,6 +89,7 @@ const MAX_DESCRIPTION = 120;
 const MAX_NAME = 100;
 const MAX_NAME_LOCAL = 200;
 const MAX_ADDRESS = 255;
+const MAX_MENU = 5;
 
 /** 한 번에 받을 장소 수 상한. 지역 하나 몫이다 — 그보다 많으면 지역이 섞였다는 뜻이다. */
 export const MAX_IMPORT = 100;
@@ -100,6 +122,10 @@ export interface FillProposal {
   bestTime: string | null;
   indoor: boolean | null;
   stayMinutes: number | null;
+  /** 1(저렴)~4(고가). 맛집·카페. */
+  priceLevel: number | null;
+  /** 대표메뉴. 맛집·카페. */
+  menu: string[];
   lat: number | null;
   lng: number | null;
   tags: { name: string; score: number }[];
@@ -320,7 +346,7 @@ export class V2PlaceFillService {
   async importPlaces(input: {
     regionId?: number;
     regionName?: string;
-    category: FillCategory;
+    category: ImportCategory;
     center?: { lat: number; lng: number } | null;
     places: unknown[];
     dryRun?: boolean;
@@ -412,7 +438,7 @@ export class V2PlaceFillService {
    */
   private async save(input: {
     region: RegionRow;
-    category: FillCategory;
+    category: ImportCategory;
     meta: Meta;
     domestic: boolean;
     proposals: FillProposal[];
@@ -421,8 +447,9 @@ export class V2PlaceFillService {
     dryRun: boolean;
   }): Promise<FillResult> {
     const { region, category, meta, domestic, proposals, center, existing, dryRun } = input;
-    const spec = FILL_SPECS[category];
+    const spec = IMPORT_SPECS[category];
     const ancestors = ancestorNames(region, meta.regions);
+    const food = isFood(category);
 
     const dropped: FillResult['dropped'] = [];
     const taken = new Set(existing.map(norm));
@@ -437,7 +464,9 @@ export class V2PlaceFillService {
       taken.add(key);
 
       const located = domestic
-        ? await this.locateDomestic(proposal, ancestors)
+        ? food
+          ? await this.locateFood(proposal, category, region, meta.regions)
+          : await this.locateDomestic(proposal, ancestors)
         : locateOverseas(proposal, center, this.config.v2FillMaxKm);
       if ('reason' in located) {
         dropped.push({ name: proposal.name, reason: located.reason });
@@ -447,6 +476,7 @@ export class V2PlaceFillService {
       const tags = cleanTags(proposal.tags, meta);
       const details: Record<string, unknown> = {};
       if (proposal.area) details.area = proposal.area;
+      if (food && proposal.menu.length) details.menu = proposal.menu;
 
       if (dryRun) {
         saved.push({ id: 0, place: {} as PlaceForText, tags });
@@ -466,6 +496,7 @@ export class V2PlaceFillService {
           lng: located.lng,
           stayMinutes: proposal.stayMinutes ?? spec.stayMinutes,
           indoor: proposal.indoor,
+          priceLevel: food ? proposal.priceLevel : null,
           popularity: popularityOf(index, proposals.length),
           details: Object.keys(details).length ? details : null,
           source: located.source,
@@ -570,16 +601,20 @@ export class V2PlaceFillService {
     proposal: FillProposal,
     ancestors: string[],
   ): Promise<Located | { reason: string }> {
-    const found = await this.kakaoLocal.find(proposal.name, ancestors);
-    if (!found) return { reason: '카카오 로컬에서 못 찾았다' };
-    return {
-      name: found.name,
-      address: found.address,
-      lat: found.lat,
-      lng: found.lng,
-      source: 'kakao',
-      sourceId: found.placeId,
-    };
+    return locatedBy(await this.kakaoLocal.find(proposal.name, ancestors));
+  }
+
+  /** 국내 맛집·카페. 업종과 시·군까지 맞아야 한다 — 같은 상호가 전국에 있다. */
+  private async locateFood(
+    proposal: FillProposal,
+    category: FoodCategory,
+    region: RegionRow,
+    regions: RegionRow[],
+  ): Promise<Located | { reason: string }> {
+    const found = await this.kakaoLocal.find(proposal.name, localNames(region, regions), {
+      prefer: FOOD_SPECS[category].kakaoGroup,
+    });
+    return locatedBy(found);
   }
 
   /** 들어간 장소의 임베딩. 실패해도 장소는 남는다 — 순위에서 분위기만 안 먹는다. */
@@ -602,6 +637,26 @@ export class V2PlaceFillService {
       this.logger.warn(`fill: 임베딩 실패 — 장소는 남는다 err=${(err as Error).message}`);
     }
   }
+}
+
+const locatedBy = (found: KakaoPlace | null): Located | { reason: string } =>
+  found
+    ? { name: found.name, address: found.address, lat: found.lat, lng: found.lng, source: 'kakao', sourceId: found.placeId }
+    : { reason: '카카오 로컬에서 못 찾았다' };
+
+/**
+ * 주소로 확인할 지역 이름. 동네와 **그것이 속한 시·군 하나까지만** 올라간다 (홍대는 시·군이
+ * 없어 서울). 강릉 맛집을 "강원" 으로 확인하면 속초 가게가 통과한다.
+ */
+export function localNames(region: RegionRow, regions: RegionRow[]): string[] {
+  const names = [region.name];
+  let current: RegionRow | undefined = region;
+  while (current?.level === 'DISTRICT' && names.length < 5) {
+    const parentId: number | null = current.parent_id;
+    current = regions.find((r) => r.id === parentId);
+    if (current) names.push(current.name);
+  }
+  return names;
 }
 
 interface Located {
@@ -680,6 +735,10 @@ export function toProposals(rows: unknown[], limit: number): FillProposal[] {
       bestTime: text(r.bestTime) ? clip(text(r.bestTime)!, 30) : null,
       indoor: typeof r.indoor === 'boolean' ? r.indoor : null,
       stayMinutes: stayMinutes(r.stayMinutes),
+      priceLevel: priceLevel(r.priceLevel),
+      menu: Array.isArray(r.menu)
+        ? r.menu.map(text).filter((m): m is string => m !== null).map((m) => clip(m, 30)).slice(0, MAX_MENU)
+        : [],
       lat: finite(r.lat, 90),
       lng: finite(r.lng, 180),
       tags: Array.isArray(r.tags)
@@ -696,7 +755,7 @@ export function toProposals(rows: unknown[], limit: number): FillProposal[] {
 
 /** 0 은 무료고 null 은 모름이다 (4장 "컬럼 규칙"). 음수와 말이 안 되는 값은 모름으로. */
 function positiveInt(value: unknown): number | null {
-  const n = Number(value);
+  const n = numeric(value);
   if (!Number.isFinite(n) || n < 0 || n > 10_000_000) return null;
   return Math.round(n);
 }
@@ -707,8 +766,19 @@ function stayMinutes(value: unknown): number | null {
   return Math.min(1440, Math.round(n));
 }
 
+function priceLevel(value: unknown): number | null {
+  const n = numeric(value);
+  return Number.isInteger(n) && n >= 1 && n <= 4 ? n : null;
+}
+
+/** ⚠️ `Number(null)` 과 `Number('')` 은 0 이다. 그대로 쓰면 모르는 입장료가 "무료" 로 저장된다. */
+function numeric(value: unknown): number {
+  if (typeof value === 'number') return value;
+  return typeof value === 'string' && value.trim() ? Number(value) : NaN;
+}
+
 function finite(value: unknown, limit: number): number | null {
-  const n = Number(value);
+  const n = numeric(value);
   return Number.isFinite(n) && Math.abs(n) <= limit ? n : null;
 }
 

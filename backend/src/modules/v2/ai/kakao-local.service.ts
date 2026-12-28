@@ -25,9 +25,24 @@ const KEYWORD_URL = 'https://dapi.kakao.com/v2/local/search/keyword.json';
 
 /** 한 번에 받아 볼 후보 수. 이름이 맞는 첫 줄만 쓰므로 많이 받을 이유가 없다. */
 const SIZE = 5;
+/** 음식점·카페는 주차장·지점이 앞에 섞여 나온다. 카카오 상한까지 받는다. */
+const FOOD_SIZE = 15;
 
 /** 관광명소·문화시설. 같은 이름의 음식점·학원보다 먼저 본다. */
 const PREFERRED_GROUPS = new Set(['AT4', 'CT1']);
+
+/**
+ * 음식점(FD6)·카페(CE7)를 찾을 때의 엄격한 기준. 관광지 기준을 그대로 쓰면 "테라로사" 에
+ * 주차장이, 강릉 맛집에 속초 지점이 들어온다 (주소에 "강원" 만 있어도 통과한다).
+ *
+ * - 업종이 음식점이나 카페인 것만. `prefer` 와 같은 업종을 먼저 본다 (빵집은 둘 중 어디든 있다)
+ * - 이름은 품는 관계만. 한 글자 차이는 다른 가게다 (할매국밥 / 할배국밥)
+ * - 주소는 넘겨받은 지역 이름이 그대로 들어 있어야 한다. 넓은 지역은 부르는 쪽이 뺀다
+ */
+export interface FoodMatch {
+  prefer: 'FD6' | 'CE7';
+}
+const FOOD_GROUPS = new Set(['FD6', 'CE7']);
 
 export interface KakaoPlace {
   /** 카카오가 가진 상호. 모델이 준 이름 대신 이것을 저장한다 — 지도와 글자가 맞는다. */
@@ -67,19 +82,19 @@ export class V2KakaoLocalService {
    *
    * 못 찾으면 `null` 이고, 부르는 쪽은 그 후보를 버린다.
    */
-  async find(name: string, regionNames: string[]): Promise<KakaoPlace | null> {
+  async find(name: string, regionNames: string[], food?: FoodMatch): Promise<KakaoPlace | null> {
     if (!this.enabled) throw new Error('KAKAO_LOCAL_REST_KEY 가 없어 국내 장소를 확인할 수 없다');
     const queries = regionNames.length ? [`${regionNames[0]} ${name}`, name] : [name];
     for (const query of queries) {
-      const documents = await this.search(query);
-      const picked = pick(documents, name, regionNames);
+      const documents = await this.search(query, food ? FOOD_SIZE : SIZE);
+      const picked = food ? pickFood(documents, name, regionNames, food) : pick(documents, name, regionNames);
       if (picked) return picked;
     }
     return null;
   }
 
-  private async search(query: string): Promise<Document[]> {
-    const url = `${KEYWORD_URL}?query=${encodeURIComponent(query)}&size=${SIZE}`;
+  private async search(query: string, size: number): Promise<Document[]> {
+    const url = `${KEYWORD_URL}?query=${encodeURIComponent(query)}&size=${size}`;
     try {
       return await fetchWithTimeout(
         url,
@@ -115,6 +130,33 @@ export function pick(documents: Document[], wanted: string, regionNames: string[
   if (!matched.length) return null;
   const best =
     matched.find((d) => PREFERRED_GROUPS.has(d.category_group_code ?? '')) ?? matched[0];
+  return toPlace(best);
+}
+
+/** 음식점·카페 한 곳. 기준은 `FoodMatch` 에 있다. */
+export function pickFood(
+  documents: Document[],
+  wanted: string,
+  regionNames: string[],
+  food: FoodMatch,
+): KakaoPlace | null {
+  const target = norm(wanted);
+  const areas = regionNames.map(norm).filter((n) => n.length >= 2);
+  if (!target) return null;
+  const scored = documents.flatMap((d) => {
+    const name = norm(d.place_name ?? '');
+    const address = norm(`${d.address_name ?? ''} ${d.road_address_name ?? ''}`);
+    const area = areas.findIndex((n) => address.includes(n));
+    if (!name || !(name.includes(target) || target.includes(name))) return [];
+    if (!FOOD_GROUPS.has(d.category_group_code ?? '') || area < 0) return [];
+    // 작을수록 좋다: 좁은 지역 → 이름이 똑같은 것 → 물어본 업종. 같으면 카카오 순서.
+    return [{ d, rank: area * 4 + (name === target ? 0 : 2) + (d.category_group_code === food.prefer ? 0 : 1) }];
+  });
+  if (!scored.length) return null;
+  return toPlace(scored.reduce((a, b) => (b.rank < a.rank ? b : a)).d);
+}
+
+function toPlace(best: Document): KakaoPlace | null {
   const lat = Number(best.y);
   const lng = Number(best.x);
   if (!best.id || !best.place_name || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;

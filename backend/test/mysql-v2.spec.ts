@@ -5,6 +5,7 @@ import { createConnection } from 'mysql2/promise';
 import request from 'supertest';
 
 import { runMigrations, splitStatements } from '../src/migrate';
+import { V2FillRepository } from '../src/modules/v2/db/fill.repository';
 import { V2PlacesRepository } from '../src/modules/v2/db/places.repository';
 import { MYSQL_POOL_DEFAULTS } from '../src/modules/database/mysql.service';
 import { addDays, addMonths, monthLabel, monthOf, resolveDate, resolveMonth, seoulToday } from '../src/modules/v2/recommend/dates';
@@ -258,6 +259,20 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
     expect((await admin.post('/places/images/fill?regionId=abc')).status).toBe(400);
     const empty = await admin.post('/places/images/fill?limit=5'); // 관광지·바다가 아직 없다
     expect(empty.body).toEqual({ filled: 0, missing: [], nextAfterId: null });
+  });
+
+  it('③-3 받은 맛집 한 줄 — 가격대·대표메뉴가 들어가고 관광지 상세는 없다', async () => {
+    const id = await ctx.app.get(V2FillRepository).insertPlace(
+      {
+        regionId: ids.gangneung, category: 'RESTAURANT', name: '초당순두부', nameLocal: null, nameEn: null, description: '순두부 집',
+        address: null, lat: 37.79, lng: 128.91, stayMinutes: 60, indoor: true, priceLevel: 1, popularity: 1,
+        details: { menu: ['순두부백반'] }, source: 'kakao', sourceId: 'food-1',
+      },
+      null,
+    );
+    const seen = await admin.get(`/places/${id}`);
+    expect(seen.body).toMatchObject({ attraction: null, place: { priceLevel: 1, popularity: 1, indoor: true, details: { menu: ['순두부백반'] } } });
+    expect((await admin.del(`/places/${id}`)).status).toBe(200);
   });
 
   let firstClick = '';
