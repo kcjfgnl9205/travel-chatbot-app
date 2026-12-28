@@ -5,7 +5,7 @@ import { AppConfig, CONFIG } from '../../../config/app.config';
 import { OpenAiService, parseJsonLoose } from '../../openai/openai.service';
 import { FillTarget, NO_CONDITION, V2FillRepository } from '../db/fill.repository';
 import { V2PlacesRepository } from '../db/places.repository';
-import { Meta, norm, RegionRow, subtreeIds, V2MetaService } from '../recommend/meta.service';
+import { Meta, norm, RegionRow, resolveRegion, subtreeIds, V2MetaService } from '../recommend/meta.service';
 import { toBuffer, V2EmbeddingService } from './embedding.service';
 import { V2KakaoLocalService } from './kakao-local.service';
 import { cleanTags, MAX_TAGS, PlaceForText, sourceTextOf } from './place-enrich.service';
@@ -66,6 +66,9 @@ const MAX_NAME = 100;
 const MAX_NAME_LOCAL = 200;
 const MAX_ADDRESS = 255;
 
+/** 한 번에 받을 장소 수 상한. 지역 하나 몫이다 — 그보다 많으면 지역이 섞였다는 뜻이다. */
+export const MAX_IMPORT = 100;
+
 export class FillUnavailableError extends Error {}
 
 const INSTRUCTIONS = `너는 한국인 여행자를 위한 장소 목록을 만드는 사람이다.
@@ -95,6 +98,26 @@ export interface FillProposal {
   lat: number | null;
   lng: number | null;
   tags: { name: string; score: number }[];
+}
+
+/** 뽑아만 본 후보 하나. 화면이 체크박스로 보여주고, 고른 것을 `places/import` 로 돌려보낸다. */
+export interface SuggestItem {
+  /** `places/import` 의 한 줄 그대로. 국내는 이름·좌표가 카카오 값으로 바뀌어 있다. */
+  place: FillProposal;
+  /** OK 넣을 수 있다 · DUPLICATE 이미 있다 · DROPPED 확인 못 했다 */
+  status: 'OK' | 'DUPLICATE' | 'DROPPED';
+  reason: string | null;
+  /** 카카오(국내)나 좌표 확인(해외)이 돌려준 값. 화면이 주소를 보여줄 때 쓴다. */
+  resolved: { name: string; address: string | null; lat: number; lng: number; source: string; sourceId: string | null } | null;
+}
+
+export interface SuggestResult {
+  regionId: number;
+  regionName: string;
+  category: string;
+  /** 모델이 말한 지역 중심. 해외면 `import` 에 그대로 같이 보내야 거리로 거를 수 있다. */
+  center: { lat: number; lng: number } | null;
+  candidates: SuggestItem[];
 }
 
 export interface FillResult {
@@ -213,6 +236,120 @@ export class V2PlaceFillService {
   }
 
   /**
+   * 모델에게 후보를 받아 **저장하지 않고 돌려준다** (관리 API `places/fill/suggest`).
+   *
+   * 관리 화면의 "AI 로 뽑기" 버튼이 쓴다. `fillRegion` 은 뽑는 즉시 다 넣어 버리는데,
+   * 사람이 보고 고르려면 그 사이에 멈출 자리가 있어야 한다. 그래서 **앞부분(모델 +
+   * 검증)만** 돌고, 고른 것을 `places/import` 로 다시 보내면 뒷부분이 돈다.
+   *
+   * 검증까지 여기서 하는 까닭: 화면에 모델이 말한 이름이 아니라 **카카오가 들고 있는
+   * 이름·주소**를 보여줘야 사람이 "이게 그 집이 맞나" 를 판단할 수 있다. 버려질 후보도
+   * 빼지 않고 이유를 달아 보낸다 — 왜 세 곳밖에 안 남았는지가 보여야 한다.
+   *
+   * ⚠️ 기록(`v2_place_fill_logs`)을 남기지 않는다. 뽑아만 보고 안 고를 수 있고, 그걸
+   *    "채웠다" 로 적으면 일괄 채우기가 그 지역을 건너뛴다.
+   */
+  async suggest(input: {
+    regionId?: number;
+    regionName?: string;
+    category: FillCategory;
+  }): Promise<SuggestResult> {
+    if (!this.enabled) throw new FillUnavailableError('OPENAI_API_KEY 가 없어 후보를 뽑을 수 없다');
+    const meta = await this.meta.get();
+    const region = this.regionOf(meta, input.regionId, input.regionName);
+    const domestic = region.country_code === 'KR';
+    if (domestic && !this.kakaoLocal.enabled) {
+      throw new FillUnavailableError('KAKAO_LOCAL_REST_KEY 가 없어 국내 장소를 확인할 수 없다');
+    }
+
+    const ancestors = ancestorNames(region, meta.regions);
+    const existing = await this.fills.existingNames(subtreeIds(region.id, meta.regions), input.category);
+    const taken = new Set(existing.map(norm));
+    const { proposals, center } = await this.ask(region, input.category, meta, ancestors, existing);
+
+    const candidates: SuggestItem[] = [];
+    for (const proposal of proposals) {
+      const key = norm(proposal.name);
+      if (!key || taken.has(key)) {
+        candidates.push({ place: proposal, status: 'DUPLICATE', reason: '이미 등록된 곳', resolved: null });
+        continue;
+      }
+      taken.add(key);
+      const located = domestic
+        ? await this.locateDomestic(proposal, ancestors)
+        : locateOverseas(proposal, center, this.config.v2FillMaxKm);
+      if ('reason' in located) {
+        candidates.push({ place: proposal, status: 'DROPPED', reason: located.reason, resolved: null });
+        continue;
+      }
+      candidates.push({
+        // 화면이 고른 것을 그대로 import 로 돌려보낼 수 있게, 확인된 값으로 바꿔 둔다.
+        place: { ...proposal, name: located.name, lat: located.lat, lng: located.lng },
+        status: 'OK',
+        reason: null,
+        resolved: { name: located.name, address: located.address, lat: located.lat, lng: located.lng, source: located.source, sourceId: located.sourceId },
+      });
+    }
+
+    this.logger.log(
+      `suggest region=${region.name} category=${input.category} ` +
+        `ok=${candidates.filter((c) => c.status === 'OK').length}/${candidates.length}`,
+    );
+    return { regionId: region.id, regionName: region.name, category: input.category, center, candidates };
+  }
+
+  /**
+   * 밖에서 만든 장소를 받는다 (관리 API `places/import`).
+   *
+   * **모델을 부르지 않을 뿐, 나머지는 `fillRegion` 과 같은 길이다** — 국내는 카카오
+   * 로컬로 실존·주소·좌표를 확인하고, 중복을 거르고, 태그와 임베딩을 만든다.
+   * 길을 따로 내면 그쪽으로 들어온 장소만 임베딩이 없어 순위가 조용히 달라진다.
+   *
+   * ⚠️ **들어온 좌표는 국내에서 쓰지 않는다.** 누가 만들었든 확인되지 않은 좌표이고,
+   *    국내 지도 링크는 좌표로 핀을 꽂는다. 해외는 그대로 쓰되 중심에서 먼 것만 버린다.
+   *
+   * 끝나면 그 지역을 `DONE` 으로 적는다. 안 적으면 일괄 채우기가 **이미 채운 지역에
+   * 모델을 또 쓴다.**
+   */
+  async importPlaces(input: {
+    regionId?: number;
+    regionName?: string;
+    category: FillCategory;
+    center?: { lat: number; lng: number } | null;
+    places: unknown[];
+    dryRun?: boolean;
+  }): Promise<FillResult> {
+    const meta = await this.meta.get();
+    const region = this.regionOf(meta, input.regionId, input.regionName);
+    const domestic = region.country_code === 'KR';
+    if (domestic && !this.kakaoLocal.enabled) {
+      throw new FillUnavailableError('KAKAO_LOCAL_REST_KEY 가 없어 국내 장소를 확인할 수 없다');
+    }
+
+    const dryRun = input.dryRun === true;
+    const existing = await this.fills.existingNames(subtreeIds(region.id, meta.regions), input.category);
+    const proposals = toProposals(input.places, MAX_IMPORT);
+    const result = await this.save({
+      region,
+      category: input.category,
+      meta,
+      domestic,
+      proposals,
+      center: input.center ?? null,
+      existing,
+      dryRun,
+    });
+    if (!dryRun) {
+      await this.fills.markDone(region.id, input.category, NO_CONDITION, result.found, result.saved);
+    }
+    this.logger.log(
+      `import region=${region.name} category=${input.category} found=${result.found} saved=${result.saved}` +
+        `${dryRun ? ' (dryRun)' : ''}`,
+    );
+    return result;
+  }
+
+  /**
    * 발화가 들어왔는데 결과가 모자랄 때 (11장). **기다리지 않는다** — 카카오 콜백은
    * 한 번뿐이라 지금 응답에 끼울 수 없고, 다음 질문부터 나온다.
    *
@@ -242,11 +379,44 @@ export class V2PlaceFillService {
   }
 
   // ---------------------------------------------------------------- 내부
+  /** id 나 이름으로 지역을 찾는다. 장소를 넣을 수 없는 단계면 여기서 막는다. */
+  private regionOf(meta: Meta, regionId?: number, regionName?: string): RegionRow {
+    const region = regionId
+      ? meta.regions.find((r) => r.id === regionId)
+      : resolveRegion(regionName ?? '', meta.regions);
+    if (!region) throw new FillUnavailableError(`없는 지역: ${regionId ?? regionName ?? ''}`);
+    if (region.level !== 'CITY' && region.level !== 'DISTRICT') {
+      throw new FillUnavailableError(
+        `${region.name} 은 ${region.level} 이다. 장소는 시·군(CITY)과 여행 동네(DISTRICT)에만 넣는다`,
+      );
+    }
+    return region;
+  }
+
   private async run(region: RegionRow, category: FillCategory, meta: Meta, domestic: boolean): Promise<FillResult> {
-    const spec = FILL_SPECS[category];
     const ancestors = ancestorNames(region, meta.regions);
     const existing = await this.fills.existingNames(subtreeIds(region.id, meta.regions), category);
     const { proposals, center } = await this.ask(region, category, meta, ancestors, existing);
+    return this.save({ region, category, meta, domestic, proposals, center, existing, dryRun: false });
+  }
+
+  /**
+   * 후보를 실제로 넣는다. **모델이 냈든 밖에서 들어왔든 같은 길을 탄다** — 검증·중복·
+   * 태그·임베딩이 한쪽에만 걸리면, 그쪽으로 들어온 장소는 순위가 조용히 다르게 나온다.
+   */
+  private async save(input: {
+    region: RegionRow;
+    category: FillCategory;
+    meta: Meta;
+    domestic: boolean;
+    proposals: FillProposal[];
+    center: { lat: number; lng: number } | null;
+    existing: string[];
+    dryRun: boolean;
+  }): Promise<FillResult> {
+    const { region, category, meta, domestic, proposals, center, existing, dryRun } = input;
+    const spec = FILL_SPECS[category];
+    const ancestors = ancestorNames(region, meta.regions);
 
     const dropped: FillResult['dropped'] = [];
     const taken = new Set(existing.map(norm));
@@ -271,6 +441,11 @@ export class V2PlaceFillService {
       const tags = cleanTags(proposal.tags, meta);
       const details: Record<string, unknown> = {};
       if (proposal.area) details.area = proposal.area;
+
+      if (dryRun) {
+        saved.push({ id: 0, place: {} as PlaceForText, tags });
+        continue;
+      }
 
       const placeId = await this.fills.insertPlace(
         {
@@ -325,7 +500,7 @@ export class V2PlaceFillService {
       });
     }
 
-    await this.embed(saved, meta);
+    if (!dryRun) await this.embed(saved, meta);
     return {
       regionId: region.id,
       regionName: region.name,

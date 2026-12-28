@@ -521,8 +521,11 @@ export const FILL_LOGS: ResourceDef = {
   path: 'place-fill-logs',
   table: 'v2_place_fill_logs',
   tag: 'v2 관리 · 기록',
-  label: 'AI 보충 기록',
-  description: 'AI 검색으로 장소를 보충한 기록 (DESIGN.md 11장). 보충 기능은 아직 없다 — 목록만 본다.',
+  label: '장소 채우기 기록',
+  description:
+    '어느 지역·종류를 언제 채웠고 몇 개를 받아 몇 개를 넣었나 (DESIGN.md 11장). ' +
+    '같은 조건이 동시에 두 번 돌지 않게 하는 잠금이기도 하다. ' +
+    'DONE 이 있는 지역은 일괄 채우기(places/fill/next)가 건너뛴다 — 다시 채우려면 그 줄을 지운다.',
   pk: null,
   columns: [
     { column: 'region_id', type: 'int', description: '지역', readOnly: true, filter: true },

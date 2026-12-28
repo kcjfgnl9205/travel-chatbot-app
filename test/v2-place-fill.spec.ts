@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 
-import { fillArgs, fillCategory } from '../src/modules/v2/admin/places-admin.controller';
+import { fillArgs, fillCategory, importArgs } from '../src/modules/v2/admin/places-admin.controller';
 import { nameMatches, pick } from '../src/modules/v2/ai/kakao-local.service';
 import {
   ancestorNames,
@@ -171,6 +171,24 @@ describe('관리 API 입력', () => {
   it('지역 id 가 없으면 400', () => {
     expect(() => fillArgs({ category: 'ATTRACTION' })).toThrow(BadRequestException);
     expect(fillArgs({ regionId: 3, category: 'BEACH' })).toEqual({ regionId: 3, category: 'BEACH' });
+  });
+
+  it('import — 지역은 id 나 이름 중 하나, 장소는 한 지역 몫까지', () => {
+    expect(() => importArgs({ category: 'ATTRACTION', places: [{ name: 'x' }] })).toThrow(BadRequestException);
+    expect(() => importArgs({ regionName: '강릉', category: 'ATTRACTION', places: [] })).toThrow(BadRequestException);
+    expect(() =>
+      importArgs({ regionId: 3, category: 'ATTRACTION', places: Array.from({ length: 101 }, () => ({ name: 'x' })) }),
+    ).toThrow(BadRequestException);
+    expect(importArgs({ regionName: '강릉', category: 'ATTRACTION', places: [{ name: 'x' }] })).toMatchObject({
+      regionName: '강릉',
+      category: 'ATTRACTION',
+      center: null,
+    });
+  });
+
+  it('import — 말이 안 되는 중심 좌표는 없는 것으로 본다 (거리로 안 거를 뿐이다)', () => {
+    const args = importArgs({ regionId: 3, category: 'BEACH', center: { lat: 999, lng: 0 }, places: [{ name: 'x' }] });
+    expect(args.center).toBeNull();
   });
 });
 
@@ -405,5 +423,208 @@ describe('발화 중 백그라운드 채우기', () => {
 
   it('꺼 두면 시작하지 않는다', () => {
     expect(service({ v2FillOnDemand: false }).startInBackground(GANGNEUNG, ['ATTRACTION'])).toBe(false);
+  });
+});
+
+describe('밖에서 만든 장소 받기 (import)', () => {
+  const embeddings = new FakeV2EmbeddingService();
+  const openai = new FakeOpenAiService();
+
+  const place = (name: string, over: Record<string, unknown> = {}) => ({
+    name,
+    description: `${name} 설명`,
+    attractionType: 'HISTORY',
+    lat: 1.1, // ⚠️ 엉뚱한 좌표 — 국내면 카카오 값으로 덮여야 한다
+    lng: 2.2,
+    tags: [{ name: '조용한', score: 0.9 }],
+    ...over,
+  });
+
+  const build = (over: { kakao?: unknown } = {}) => {
+    const inserted: Record<string, unknown>[] = [];
+    const marked: unknown[] = [];
+    const fills = {
+      existingNames: jest.fn().mockResolvedValue([]),
+      insertPlace: jest.fn(async (p: Record<string, unknown>) => {
+        inserted.push(p);
+        return inserted.length;
+      }),
+      markDone: jest.fn(async (...args: unknown[]) => void marked.push(args)),
+      claim: jest.fn(),
+      finish: jest.fn(),
+    };
+    const places = { replaceTags: jest.fn(), saveEmbedding: jest.fn() };
+    const kakao = over.kakao ?? {
+      enabled: true,
+      find: jest.fn(async (name: string) => ({
+        name,
+        address: '강원 강릉시 1',
+        lat: 37.77,
+        lng: 128.87,
+        placeId: `kakao-${name}`,
+      })),
+    };
+    const service = new V2PlaceFillService(
+      { v2FillMaxKm: 80 } as never,
+      fills as never,
+      places as never,
+      { get: async () => META } as never,
+      openai as never,
+      embeddings as never,
+      kakao as never,
+    );
+    return { service, fills, places, inserted, marked };
+  };
+
+  beforeEach(() => {
+    openai.reset();
+    embeddings.reset();
+  });
+
+  it('⚠️ 국내는 보낸 좌표를 안 쓴다 — 카카오가 확인한 값으로 넣는다', async () => {
+    const { service, inserted } = build();
+    const result = await service.importPlaces({
+      regionId: 3,
+      category: 'ATTRACTION',
+      places: [place('오죽헌'), place('선교장')],
+    });
+
+    expect(result).toMatchObject({ regionName: '강릉', found: 2, saved: 2 });
+    expect(inserted[0]).toMatchObject({ lat: 37.77, lng: 128.87, source: 'kakao', sourceId: 'kakao-오죽헌' });
+    expect(openai.calls).toHaveLength(0); // 모델을 부르지 않는다
+  });
+
+  it('지역을 이름으로도 찾는다 — 별칭·오타 교정이 발화와 같은 규칙이다', async () => {
+    const { service } = build();
+    await expect(service.importPlaces({ regionName: '강릉', category: 'ATTRACTION', places: [place('오죽헌')] }))
+      .resolves.toMatchObject({ regionId: 3, saved: 1 });
+  });
+
+  it('⚠️ 시·도에는 못 넣는다 — 하위 지역 검색에 안 잡힌다', async () => {
+    const { service } = build();
+    await expect(
+      service.importPlaces({ regionName: '강원', category: 'ATTRACTION', places: [place('오죽헌')] }),
+    ).rejects.toThrow(FillUnavailableError);
+  });
+
+  it('해외는 보낸 좌표를 쓰되 중심에서 먼 것은 버린다', async () => {
+    const { service, inserted } = build();
+    const result = await service.importPlaces({
+      regionId: 11,
+      category: 'ATTRACTION',
+      center: { lat: 34.69, lng: 135.5 },
+      places: [place('오사카성', { lat: 34.6873, lng: 135.5259 }), place('엉뚱한곳', { lat: 48.85, lng: 2.35 })],
+    });
+    expect(result).toMatchObject({ found: 2, saved: 1 });
+    expect(inserted[0]).toMatchObject({ lat: 34.6873, source: 'ai', sourceId: null });
+  });
+
+  it('끝나면 그 지역을 DONE 으로 적는다 — 일괄 채우기가 모델을 또 쓰지 않게', async () => {
+    const { service, marked } = build();
+    await service.importPlaces({ regionId: 3, category: 'ATTRACTION', places: [place('오죽헌')] });
+    expect(marked[0]).toEqual([3, 'ATTRACTION', '', 1, 1]);
+  });
+
+  it('dryRun 은 아무것도 저장하지 않고 몇 곳이 살아남는지만 센다', async () => {
+    const { service, fills, places, marked } = build({
+      kakao: { enabled: true, find: jest.fn(async (name: string) => (name === '없는곳' ? null : { name, address: 'a', lat: 37.7, lng: 128.8, placeId: 'k' })) },
+    });
+    const result = await service.importPlaces({
+      regionId: 3,
+      category: 'ATTRACTION',
+      places: [place('오죽헌'), place('없는곳')],
+      dryRun: true,
+    });
+
+    expect(result).toMatchObject({ found: 2, saved: 1 });
+    expect(result.dropped[0].reason).toBe('카카오 로컬에서 못 찾았다');
+    expect(fills.insertPlace).not.toHaveBeenCalled();
+    expect(places.saveEmbedding).not.toHaveBeenCalled();
+    expect(marked).toHaveLength(0);
+  });
+});
+
+describe('AI 로 후보만 뽑기 (suggest — 관리 화면 버튼)', () => {
+  const openai = new FakeOpenAiService();
+  const embeddings = new FakeV2EmbeddingService();
+
+  const build = () => {
+    const fills = {
+      existingNames: jest.fn().mockResolvedValue(['선교장']),
+      insertPlace: jest.fn(),
+      claim: jest.fn(),
+      finish: jest.fn(),
+      markDone: jest.fn(),
+    };
+    const places = { replaceTags: jest.fn(), saveEmbedding: jest.fn() };
+    const kakao = {
+      enabled: true,
+      find: jest.fn(async (name: string) =>
+        name === '없는곳' ? null : { name: `강릉 ${name}`, address: '강원 강릉시 1', lat: 37.77, lng: 128.87, placeId: `k-${name}` },
+      ),
+    };
+    const service = new V2PlaceFillService(
+      { v2FillModel: 'm', v2FillEffort: 'low', v2FillTimeoutMs: 1000, v2FillCount: 12, v2FillMaxKm: 80 } as never,
+      fills as never,
+      places as never,
+      { get: async () => META } as never,
+      openai as never,
+      embeddings as never,
+      kakao as never,
+    );
+    return { service, fills, places };
+  };
+
+  beforeEach(() => {
+    openai.reset();
+    embeddings.reset();
+    openai.handlers.v2_place_fill = () => ({
+      center: { lat: 37.75, lng: 128.9 },
+      places: ['오죽헌', '선교장', '없는곳'].map((name) => ({
+        name,
+        description: `${name} 설명`,
+        attractionType: 'HISTORY',
+        lat: 1,
+        lng: 2,
+        tags: [{ name: '조용한', score: 0.8 }],
+      })),
+    });
+  });
+
+  it('저장하지 않고 후보를 돌려준다 — 기록도 안 남긴다', async () => {
+    const { service, fills, places } = build();
+    const result = await service.suggest({ regionId: 3, category: 'ATTRACTION' });
+
+    expect(result).toMatchObject({ regionId: 3, regionName: '강릉', center: { lat: 37.75, lng: 128.9 } });
+    expect(fills.insertPlace).not.toHaveBeenCalled();
+    expect(fills.markDone).not.toHaveBeenCalled();
+    expect(fills.claim).not.toHaveBeenCalled();
+    expect(places.saveEmbedding).not.toHaveBeenCalled();
+  });
+
+  it('넣을 수 없는 후보도 빼지 않고 이유를 단다 — 왜 몇 곳뿐인지 보여야 한다', async () => {
+    const { service } = build();
+    const { candidates } = await service.suggest({ regionId: 3, category: 'ATTRACTION' });
+
+    expect(candidates.map((c) => [c.place.name, c.status, c.reason])).toEqual([
+      ['강릉 오죽헌', 'OK', null],
+      ['선교장', 'DUPLICATE', '이미 등록된 곳'],
+      ['없는곳', 'DROPPED', '카카오 로컬에서 못 찾았다'],
+    ]);
+  });
+
+  it('고른 것을 그대로 import 로 돌려보낼 수 있다 — 이름·좌표가 확인된 값으로 바뀌어 있다', async () => {
+    const { service } = build();
+    const { candidates } = await service.suggest({ regionId: 3, category: 'ATTRACTION' });
+    const ok = candidates.find((c) => c.status === 'OK')!;
+
+    expect(ok.place).toMatchObject({ name: '강릉 오죽헌', lat: 37.77, lng: 128.87 });
+    expect(ok.resolved).toMatchObject({ address: '강원 강릉시 1', source: 'kakao', sourceId: 'k-오죽헌' });
+  });
+
+  it('지역 이름으로도 뽑는다. 시·도면 막는다', async () => {
+    const { service } = build();
+    await expect(service.suggest({ regionName: '강릉', category: 'ATTRACTION' })).resolves.toMatchObject({ regionId: 3 });
+    await expect(service.suggest({ regionName: '강원', category: 'ATTRACTION' })).rejects.toThrow(FillUnavailableError);
   });
 });

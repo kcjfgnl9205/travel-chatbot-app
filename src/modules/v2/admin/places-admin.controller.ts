@@ -35,6 +35,7 @@ import {
   FillCategory,
   FillUnavailableError,
   isFillCategory,
+  MAX_IMPORT,
   V2PlaceFillService,
 } from '../ai/place-fill.service';
 import { V2FillRepository } from '../db/fill.repository';
@@ -53,7 +54,9 @@ import {
   StayDto,
   V2EmbeddingFillDto,
   V2FillBody,
+  V2FillLogDeletedDto,
   V2FillResultDto,
+  V2ImportBody,
   V2FillRunDto,
   V2FillStatusDto,
   V2GeneratedTagsDto,
@@ -63,6 +66,8 @@ import {
   V2PlaceHoursBody,
   V2PlaceTagsBody,
   V2RegionTagsDto,
+  V2SuggestBody,
+  V2SuggestDto,
 } from './places-admin.dto';
 import { ATTRACTION_COLUMNS, PLACES, PLACE_COLUMNS, REGIONS, STAY_COLUMNS } from './resources';
 import { checkValue, parseBody, toApi } from './resource';
@@ -404,6 +409,76 @@ export class V2PlacesAdminController {
     return this.fill(() => this.fills.fillNext(category, limit, country(countryCode)));
   }
 
+  @Post('fill/suggest')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'AI 로 후보만 뽑기 (저장하지 않는다)',
+    description:
+      '관리 화면의 "AI 로 뽑기" 버튼. 모델이 그 지역 후보를 내고 국내는 카카오 로컬로 확인한 뒤, ' +
+      '**저장하지 않고** 돌려준다. 사람이 고른 것을 `places/import` 로 다시 보내면 그때 들어간다. ' +
+      '넣을 수 없는 후보도 빼지 않고 이유를 달아 보낸다 — 왜 몇 곳밖에 안 남았는지가 보여야 한다. ' +
+      '기록(fill_logs)을 남기지 않으므로 뽑아만 보고 말아도 된다.',
+  })
+  @ApiBody({ type: V2SuggestBody })
+  @ApiOkResponse({ type: V2SuggestDto })
+  @ApiBadRequestResponse({ description: '모르는 지역·종류이거나 키가 없다' })
+  async suggest(@Body() body: unknown) {
+    const raw = (body ?? {}) as Record<string, unknown>;
+    const regionId = Number(raw.regionId);
+    const regionName = typeof raw.regionName === 'string' ? raw.regionName.trim() : '';
+    if (!Number.isInteger(regionId) && !regionName) {
+      throw new BadRequestException('regionId 나 regionName 중 하나는 있어야 한다');
+    }
+    return this.fill(() =>
+      this.fills.suggest({
+        regionId: Number.isInteger(regionId) && regionId > 0 ? regionId : undefined,
+        regionName: regionName || undefined,
+        category: fillCategory(raw.category),
+      }),
+    );
+  }
+
+  @Post('import')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: '밖에서 만든 장소를 받기',
+    description:
+      '모델을 부르지 않을 뿐 채우기와 **같은 길**을 탄다 — 국내는 카카오 로컬로 실존·주소·좌표를 확인하고, ' +
+      '중복을 거르고, 태그와 임베딩을 만든다. ⚠️ 국내는 보낸 좌표를 쓰지 않는다(지도 링크가 좌표로 핀을 꽂는다). ' +
+      '끝나면 그 지역을 DONE 으로 적어서 일괄 채우기가 모델을 또 쓰지 않게 한다. ' +
+      '`?dryRun=true` 면 아무것도 저장하지 않고 몇 곳이 살아남는지만 돌려준다.',
+  })
+  @ApiQuery({ name: 'dryRun', required: false, description: '저장하지 않고 검증만' })
+  @ApiBody({ type: V2ImportBody })
+  @ApiOkResponse({ type: V2FillResultDto })
+  @ApiBadRequestResponse({ description: '모르는 지역·종류이거나 장소 목록이 비었다' })
+  async importPlaces(@Body() body: unknown, @Query('dryRun') dryRun?: string) {
+    const input = importArgs(body);
+    return this.fill(() => this.fills.importPlaces({ ...input, dryRun: dryRun === 'true' }));
+  }
+
+  /**
+   * ⚠️ 경로가 `fill/logs` 인 것은 두 토막이어야 하기 때문이다. `DELETE fill` 로 두면
+   *    위의 `DELETE :id` 가 먼저 잡아 `id=fill` 로 400 을 낸다 (Nest 는 등록 순서다).
+   */
+  @Delete('fill/logs')
+  @ApiOperation({
+    summary: '채우기 기록 지우기 (다시 돌릴 수 있게)',
+    description:
+      '그 지역·종류의 v2_place_fill_logs 줄을 지운다. DONE 이 남아 있으면 일괄 채우기가 영영 건너뛴다. ' +
+      '**장소는 지우지 않는다** — 장소를 빼려면 DELETE places/{id} 를 먼저 한다.',
+  })
+  @ApiQuery({ name: 'regionId', required: true, example: 3 })
+  @ApiQuery({ name: 'category', required: false, enum: FILL_CATEGORIES, example: 'ATTRACTION' })
+  @ApiOkResponse({ type: V2FillLogDeletedDto })
+  @ApiBadRequestResponse({ description: '지역 id 가 없거나 모르는 종류다' })
+  async clearFillLog(@Query('regionId') rawRegionId?: string, @Query('category') rawCategory?: string) {
+    const regionId = Number(rawRegionId);
+    if (!Number.isInteger(regionId) || regionId <= 0) throw new BadRequestException('regionId 가 필요하다');
+    const category = fillCategory(rawCategory ?? 'ATTRACTION');
+    return { deleted: await this.fillRepo.clear(regionId, category) };
+  }
+
   @Get('fill/status')
   @ApiOperation({ summary: '채우기 진행 상황', description: '지역 몇 곳 중 몇 곳을 끝냈고 장소가 몇 개인가.' })
   @ApiQuery({ name: 'category', required: false, enum: FILL_CATEGORIES, example: 'ATTRACTION' })
@@ -670,4 +745,41 @@ export function fillCategory(value: unknown): FillCategory {
 function country(value: string | undefined): string | undefined {
   const code = (value ?? '').trim().toUpperCase();
   return /^[A-Z]{2}$/.test(code) ? code : undefined;
+}
+
+/** `POST places/import` 의 몸통. 지역은 id 나 이름 중 하나면 된다. */
+export function importArgs(body: unknown): {
+  regionId?: number;
+  regionName?: string;
+  category: FillCategory;
+  center: { lat: number; lng: number } | null;
+  places: unknown[];
+} {
+  const raw = (body ?? {}) as Record<string, unknown>;
+  const regionId = Number(raw.regionId);
+  const regionName = typeof raw.regionName === 'string' ? raw.regionName.trim() : '';
+  if (!Number.isInteger(regionId) && !regionName) {
+    throw new BadRequestException('regionId 나 regionName 중 하나는 있어야 한다');
+  }
+  const places = Array.isArray(raw.places) ? raw.places : null;
+  if (!places?.length) throw new BadRequestException('places: 장소가 하나도 없다');
+  if (places.length > MAX_IMPORT) {
+    throw new BadRequestException(`places: 한 번에 ${MAX_IMPORT}곳까지다 (지역 하나 몫)`);
+  }
+  return {
+    regionId: Number.isInteger(regionId) && regionId > 0 ? regionId : undefined,
+    regionName: regionName || undefined,
+    category: fillCategory(raw.category),
+    center: centerOf(raw.center),
+    places,
+  };
+}
+
+/** 지역 중심. 말이 안 되는 값이면 없는 것으로 본다 — 거리로 안 거를 뿐이다. */
+function centerOf(value: unknown): { lat: number; lng: number } | null {
+  const raw = (value ?? {}) as Record<string, unknown>;
+  const lat = Number(raw.lat);
+  const lng = Number(raw.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lat, lng };
 }

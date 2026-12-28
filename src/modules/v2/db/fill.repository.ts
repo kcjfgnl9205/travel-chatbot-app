@@ -175,6 +175,46 @@ export class V2FillRepository {
     );
   }
 
+  /**
+   * 밖에서 넣은 지역을 끝난 것으로 적는다 (관리 API `places/import`).
+   *
+   * 선점(`claim`)을 거치지 않고 바로 쓴다. 가져올 잠금이 없어서가 아니라 **거절당하면
+   * 안 되기 때문**이다 — 에이전트가 같은 지역을 다시 보내는 것은 정상이고, 그때
+   * "최근에 끝냈다" 고 막으면 보낸 데이터가 조용히 버려진다. 같은 장소가 두 번
+   * 들어가는 것은 고유 키와 이름 비교가 막는다.
+   */
+  async markDone(
+    regionId: number,
+    category: string,
+    conditionKey: string,
+    found: number,
+    saved: number,
+  ): Promise<void> {
+    await this.db.execute(
+      `INSERT INTO v2_place_fill_logs (region_id, category, condition_key, status, found_count, saved_count, searched_at)
+       VALUES (?, ?, ?, 'DONE', ?, ?, UTC_TIMESTAMP(3)) AS new
+       ON DUPLICATE KEY UPDATE
+         status = 'DONE',
+         found_count = v2_place_fill_logs.found_count + new.found_count,
+         saved_count = v2_place_fill_logs.saved_count + new.saved_count,
+         searched_at = new.searched_at`,
+      [regionId, category, conditionKey, Math.min(found, 32_000), Math.min(saved, 32_000)],
+    );
+  }
+
+  /**
+   * 그 지역·종류의 채우기 기록을 지운다. **다시 돌릴 수 있게 하는 유일한 길이다** —
+   * `DONE` 이 있으면 일괄 채우기가 영영 건너뛰는데, 기록 표는 복합 키라 일반 삭제
+   * 경로(`/{id}`)가 없다. 장소는 건드리지 않는다.
+   */
+  async clear(regionId: number, category: string): Promise<number> {
+    const result = await this.db.execute(
+      'DELETE FROM v2_place_fill_logs WHERE region_id = ? AND category = ?',
+      [regionId, category],
+    );
+    return result.affectedRows;
+  }
+
   async log(regionId: number, category: string, conditionKey: string): Promise<FillLogRow | undefined> {
     return this.db.one<FillLogRow>(
       `SELECT * FROM v2_place_fill_logs WHERE region_id = ? AND category = ? AND condition_key = ?`,

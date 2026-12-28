@@ -896,12 +896,55 @@ const similarity = (a: Float32Array, b: Float32Array) => {
 액티비티를 뒤로 미룬 것은 **폐업이 잦아 모델 지식이 가장 잘 틀리는 곳**이라서다.
 국내는 카카오 로컬이 폐업을 한 겹 걸러 주지만, 그래도 "요즘 뜨는 카페" 는 모델이 모른다.
 
-### 두 가지 길
+### 세 가지 길
 
-| 길 | 언제 | 어디까지 |
+| 길 | 누가 후보를 내나 | 어디까지 |
 |---|---|---|
-| 일괄 | 관리 API `POST places/fill/next` (스크립트가 반복해서 부른다) | 아직 안 채운 지역을 앞에서부터 |
-| 발화 중 | 결과가 `V2_FILL_MIN_RESULTS`(5)보다 적을 때 | 물어본 지역 하나, 물어본 종류만 |
+| 일괄 | 우리 모델 (`POST places/fill/next`, 스크립트가 반복해서 부른다) | 아직 안 채운 지역을 앞에서부터 |
+| 발화 중 | 우리 모델 (결과가 `V2_FILL_MIN_RESULTS`(5)보다 적을 때) | 물어본 지역 하나, 물어본 종류만 |
+| 받기 | **밖에서** (`POST places/import`) | 보낸 만큼. 한 번에 한 지역 몫(100곳)까지 |
+
+**셋이 같은 뒷부분을 탄다**(`save`). 검증·중복·태그·임베딩이 한쪽에만 걸리면 그쪽으로
+들어온 장소만 임베딩이 없어 순위가 조용히 달라진다 — 18-2 의 "가장 알아채기 어려운 고장"이
+그것이다.
+
+#### 뽑기와 저장을 가른 까닭
+
+관리 화면의 "AI 로 뽑기" 버튼은 `places/fill` 이 아니라 `places/fill/suggest` 를 부른다.
+`fill` 은 뽑는 즉시 다 넣어 버리는데, **사람이 보고 고르려면 그 사이에 멈출 자리가 있어야
+한다.** `suggest` 는 모델 + 검증까지만 하고 저장하지 않으며, 기록도 남기지 않는다 —
+뽑아만 보고 안 고를 수 있고, 그걸 "채웠다" 로 적으면 일괄 채우기가 그 지역을 건너뛴다.
+
+화면에는 **모델이 말한 이름이 아니라 카카오가 들고 있는 이름·주소**를 보여준다. 그래야
+사람이 "이게 그 집이 맞나" 를 판단할 수 있다. 버려질 후보도 빼지 않고 이유를 달아 보낸다 —
+왜 몇 곳밖에 안 남았는지가 보여야 한다.
+
+#### 밖에서 만든 장소 받기
+
+지역 목록만 뽑아 밖에서 에이전트로 만들고, 결과만 보내는 길이다. 모델 호출만 빠질 뿐
+나머지는 같다.
+
+```
+POST /api/v2/admin/places/import?dryRun=false
+{
+  "regionId": 3,                 // 또는 "regionName": "강릉" (별칭·오타 교정까지 발화와 같은 규칙)
+  "category": "ATTRACTION",
+  "center": { "lat": 37.75, "lng": 128.9 },   // 해외에서만 쓴다. 없으면 거리로 안 거른다
+  "places": [ … 모델이 내는 것과 똑같은 모양 … ]
+}
+```
+
+| 규칙 | 왜 |
+|---|---|
+| ⚠️ **국내는 보낸 좌표를 쓰지 않는다** | 누가 만들었든 확인되지 않은 좌표다. 카카오 로컬로 다시 찾고, **못 찾으면 그 줄은 버린다** |
+| 해외는 보낸 좌표를 쓴다 | 대신 `center` 에서 `V2_FILL_MAX_KM` 넘게 떨어지면 버린다 |
+| 끝나면 그 지역을 `DONE` 으로 적는다 | 안 적으면 일괄 채우기가 **이미 채운 지역에 모델을 또 쓴다** |
+| 선점(`claim`)을 거치지 않는다 | 같은 지역을 다시 보내는 것은 정상이다. "최근에 끝냈다" 고 막으면 보낸 데이터가 조용히 버려진다. 중복은 고유 키와 이름 비교가 막는다 |
+| `?dryRun=true` | 아무것도 저장하지 않고 **몇 곳이 살아남는지**만 돌려준다. 형식을 맞출 때 먼저 한 지역으로 재 본다 |
+
+밖에서 채울 때의 차례와 API 는 [PLACE-IMPORT.md](./PLACE-IMPORT.md) 에 따로 적었다.
+지역 목록은 `scripts/v2-fill-regions.mjs` 가 뽑는다 — id·이름·`대한민국 > 강원 > 강릉 > 경포`
+형태의 경로까지. **동네가 시·군보다 먼저** 나오므로 그 순서대로 돌리면 된다.
 
 발화 중 채우기는 **기다리지 않는다.** 카카오 콜백은 한 번뿐이라(2장) 이번 답에는 못
 넣는다. 있는 결과로 바로 답하고 카드에 `지금 더 찾아보고 있어요. 잠시 뒤에 다시 물어봐
@@ -970,6 +1013,10 @@ UPDATE v2_place_fill_logs
 ```
 DEBUG_TOKEN=... node scripts/v2-fill-places.mjs --base https://서버주소
 DEBUG_TOKEN=... node scripts/v2-fill-places.mjs --category BEACH --country KR
+
+# 밖에서 채울 지역 목록 (동네 먼저, 경로 포함)
+DEBUG_TOKEN=... node scripts/v2-fill-regions.mjs --base https://서버주소 > regions.json
+DEBUG_TOKEN=... node scripts/v2-fill-regions.mjs --pending --category ATTRACTION --format text
 ```
 
 **서버에 장기 작업을 두지 않으려고** 이렇게 했다. 한 번의 요청이 지역 두세 곳에서
@@ -1635,6 +1682,9 @@ SELECT place_id, COUNT(*) AS shown, SUM(click_count > 0) AS clicked
 | `POST places/fill` | 지역 하나를 모델로 채우기 (11장). 몸통은 `{regionId, category}` |
 | `POST places/fill/next` | 아직 안 채운 지역을 이어서 (`?category=&limit=&countryCode=`). `remaining` 이 0 이 될 때까지 부른다 |
 | `GET places/fill/status` | 채우기 진행 — 지역 몇 곳 중 몇 곳, 장소 몇 개 |
+| `POST places/fill/suggest` | **AI 로 후보만 뽑기 — 저장하지 않는다.** 관리 화면이 체크박스로 보여주고, 고른 것을 `import` 로 보낸다 |
+| `POST places/import` | 밖에서 만든 장소 받기 (11장). `?dryRun=true` 면 검증만 |
+| `DELETE places/fill/logs` | 채우기 기록 지우기 (그 지역을 다시 돌릴 수 있게). 장소는 안 지운다 |
 | `regions/{id}/tags` | 지역 태그 보기·바꾸기 |
 | `GET flight-countries` | 항공 도시가 있는 나라와 도시·공항 수. 나라 → 도시 선택의 첫 칸 (아래) |
 | `POST test-runs` | 발화 테스트. 카카오와 같은 코드로 분석·검색·카드를 만들고 과정을 돌려준다 (아래) |
