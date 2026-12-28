@@ -19,7 +19,7 @@
     "docker:build:admin": "docker build -f apps/admin/Dockerfile -t travel-chatbot-admin-admin:local .",
     "docker:build:service": "docker build -f apps/service/Dockerfile -t travel-chatbot-admin-service:local .",
     "commit": "cz",
-    "prepare": "husky"
+    "prepare": "cd .. && husky frontend/.husky"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.0.2",

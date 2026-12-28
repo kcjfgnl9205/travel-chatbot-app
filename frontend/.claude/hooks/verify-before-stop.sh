@@ -24,14 +24,16 @@ esac
 # 2) 명시적 탈출구
 [ "${CLAUDE_SKIP_VERIFY:-0}" = "1" ] && exit 0
 
-ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+# git 루트는 모노레포 루트다. 이 훅은 frontend(= .claude 의 부모) 기준으로 돈다.
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT" || exit 0
+git rev-parse --git-dir >/dev/null 2>&1 || exit 0
 [ -f package.json ] || exit 0
 
 # 3) 변경된 소스 파일 추리기 (문서·설정만 바뀐 세션은 게이트를 돌리지 않는다)
-CHANGED=$(git status --porcelain --untracked-files=all 2>/dev/null \
-  | sed 's/^...//' \
-  | sed 's/.* -> //' \
+# --relative·ls-files 는 cwd(frontend) 아래만, cwd 기준 경로로 준다 — backend 변경은 빠진다.
+CHANGED=$({ git diff --name-only --relative HEAD; git ls-files --others --exclude-standard; } 2>/dev/null \
+  | sort -u \
   | grep -E '\.(ts|tsx|vue|js|mjs|cjs|css)$' \
   | grep -vE '(^|/)(dist|coverage|node_modules|storybook-static|playwright-report|test-results)/' \
   || true)

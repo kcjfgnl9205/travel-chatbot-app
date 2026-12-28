@@ -1,1 +1,1 @@
-npm run type-check
+cd frontend && npm run type-check

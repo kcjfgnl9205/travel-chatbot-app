@@ -10,7 +10,10 @@
 # 받으려면 먼저 `docker login ghcr.io` 가 되어 있어야 한다 (CI 는 알아서 한다).
 set -euo pipefail
 
-APP_DIR="${APP_DIR:-/opt/gajago}"
+# 저장소 루트(/opt/gajago)가 아니라 backend/ 에서 돈다 — compose·deploy·.env 가 여기 있다.
+# ⚠️ 모노레포로 합치기 전 커밋으로 되돌리면 backend/ 가 비어 compose 파일이 없다.
+#    그때만 `APP_DIR=/opt/gajago bash deploy/remote.sh` 처럼 옛 위치를 넘긴다.
+APP_DIR="${APP_DIR:-/opt/gajago/backend}"
 cd "$APP_DIR"
 
 # 배포가 겹치면 안 된다.
