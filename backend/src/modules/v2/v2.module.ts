@@ -10,6 +10,7 @@ import { V2LinksModule } from './links/v2-links.module';
  *
  *   POST /api/v2/kakao/router   카카오 스킬
  *   GET  /v2/r/{clickId}        링크 클릭 추적 + 애드픽 변환
+ *   GET  /v2/photo-credits      사진 출처·저작권 (공개 페이지)
  *   /api/v2/admin/*             관리 API
  *   /api/v2/flight-prices       항공권 최저가 수집 (외부 배치, 토큰이 따로다)
  */

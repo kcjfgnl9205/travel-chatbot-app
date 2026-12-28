@@ -279,6 +279,12 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(await repo.setBlankImage(id, 'https://img.test/a.jpg', 'https://ko.wikipedia.org/wiki/a')).toBe(true);
     expect(await repo.setBlankImage(id, 'https://img.test/b.jpg', 'https://ko.wikipedia.org/wiki/b')).toBe(false);
+    const credits = await http().get('/v2/photo-credits');
+    expect(credits.status).toBe(200);
+    expect(credits.type).toBe('text/html');
+    expect(credits.text).toContain('안목바다카페 <small>안목</small>');
+    expect(credits.text).toContain('href="https://ko.wikipedia.org/wiki/a"');
+    expect((await http().get('/v2/photo-credits?page=2')).text).toContain('표시할 사진이 없습니다');
     const seen = await admin.get(`/places/${id}`);
     expect(seen.body.place).toMatchObject({ imageUrl: 'https://img.test/a.jpg', imageSource: 'https://ko.wikipedia.org/wiki/a' });
     expect(seen.body.embedding.stale).toBe(false);

@@ -8,6 +8,7 @@ import { AffiliateLinksRepository } from '../../database/repositories/affiliate-
 import { V2AffiliateLinksRepository } from '../db/links.repository';
 import { V2CoreModule } from '../v2-core.module';
 import { V2OutboundLinkService } from './outbound-link.service';
+import { V2PhotoCreditsController } from './photo-credits.controller';
 import { V2RedirectController } from './redirect.controller';
 import { V2_AFFILIATE } from './v2-links.tokens';
 
@@ -17,7 +18,7 @@ import { V2_AFFILIATE } from './v2-links.tokens';
  */
 @Module({
   imports: [AdpickModule, V2CoreModule],
-  controllers: [V2RedirectController],
+  controllers: [V2RedirectController, V2PhotoCreditsController],
   providers: [
     V2AffiliateLinksRepository,
     V2OutboundLinkService,

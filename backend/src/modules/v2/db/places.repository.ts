@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
+import { PhotoCreditRow } from '../links/photo-credits';
 import { V2Db, V2Tx } from './v2-db.service';
 
 export interface CandidateRow {
@@ -213,6 +214,17 @@ export class V2PlacesRepository {
     await this.db.execute(
       'UPDATE v2_places SET image_url = ?, image_source = NULL, updated_at = updated_at WHERE id = ?',
       [url, placeId],
+    );
+  }
+
+  /** 출처를 밝힐 사진 (공개 페이지). 직접 올린 사진처럼 출처가 없는 것은 뺀다. */
+  async photoCredits(limit: number, offset: number): Promise<PhotoCreditRow[]> {
+    return this.db.select<PhotoCreditRow>(
+      `SELECT p.id, p.name, r.name AS region_name, p.image_url, p.image_source
+         FROM v2_places p LEFT JOIN v2_regions r ON r.id = p.region_id
+        WHERE p.image_url IS NOT NULL AND ${RECOMMENDABLE}
+          AND (p.image_source LIKE 'http%' OR p.image_url LIKE 'https://upload.wikimedia.org/%')
+        ORDER BY r.name, p.name, p.id LIMIT ${Math.trunc(limit)} OFFSET ${Math.trunc(offset)}`,
     );
   }
 

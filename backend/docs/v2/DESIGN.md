@@ -1658,7 +1658,7 @@ SELECT place_id, COUNT(*) AS shown, SUM(click_count > 0) AS clicked
 
 - [ ] 장소 정보 갱신 주기와 폐업 처리 방법
 - [ ] 예약 링크(`v2_place_links`)가 아직 열리는지 주기적으로 확인하는 방법
-- [ ] 사진 사용 권한 확인
+- [ ] 사진 사용 권한 확인 — 위키미디어 사진의 저작자·라이선스는 공개 페이지 `GET /v2/photo-credits` 에서 파일 문서로 이어 밝힌다. ⚠️ **사용자가 이 페이지를 찾을 수 있어야 한다** — 카드에는 링크가 없으므로 챗봇 도움말이나 채널 소개에 주소를 적는다. 직접 올린 사진은 이 페이지에 안 나오므로 올릴 때 권한을 확인한다
 - [ ] 결과가 없을 때 조건을 완화하는 순서
 - [ ] OpenAI 장애 시 대체 응답, 사용자별 호출 제한
 - [ ] 대화 저장에 대한 개인정보 처리 방침과 보관 기간
@@ -1673,6 +1673,7 @@ SELECT place_id, COUNT(*) AS shown, SUM(click_count > 0) AS clicked
 |---|---|
 | `POST /api/v2/kakao/router` | 카카오 스킬. 대화 저장 → 질의 분석 → 장소 추천(listCard) 또는 항공권 링크(textCard). `KAKAO_RESPONSE_BUDGET_SECONDS`를 넘기면 콜백이 켜진 블록은 `useCallback` 뒤 콜백으로 보낸다. 코스·여행지 추천은 "준비 중" 안내다 |
 | `GET /v2/r/{clickId}` | 클릭 수를 올리고 302. 호텔·항공권은 애드픽 커미션 링크로 바꾼다 (13장) |
+| `GET /v2/photo-credits` | 사진 출처·저작권 페이지. 로그인 없이 연다. 사진마다 저작자·라이선스가 적힌 위키미디어 파일 문서로 잇는다 |
 | `/api/v2/admin/*` | 관리 API. 관리 화면과 같은 토큰(로그인 Bearer 또는 `X-Debug-Token`)으로 연다 |
 
 관리 API:
