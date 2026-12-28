@@ -381,11 +381,11 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
     expect(card.listCard.header.title).toBe('강릉 카페 추천');
     // 주차 NO 인 경포로스터리는 빠지고, 확인 안 된 곳은 "확인 필요" 로 나온다.
     const titles = card.listCard.items.map((i: any) => i.title);
-    expect(titles).toEqual(['안목바다카페 *', '솔숲카페 *']);
+    expect(titles).toEqual(['안목바다카페', '솔숲카페']);
     expect(card.listCard.items[0].description).toBe('주차 확인 필요 · 강릉 안목');
     expect(card.listCard.items[0].imageUrl).toBe('https://img.test/a.jpg');
-    expect(notice.simpleText.text).toContain('사진 출처');
-    expect(notice.simpleText.text).toContain('검수 전');
+    expect(notice.simpleText.text).toContain('확인 필요');
+    expect(notice.simpleText.text).not.toMatch(/사진 출처|검수 전/);
     expect(notice.simpleText.text).not.toContain('제휴링크');
     const url = card.listCard.items[0].link.web;
     expect(url).toMatch(/^http:\/\/testserver\/v2\/r\/[A-Za-z0-9_-]{12}$/);
@@ -421,7 +421,7 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
     const res = await kakao('거기 근처 카페');
     const card = res.body.template.outputs[0].listCard;
     expect(card.header.title).toBe('안목바다카페 근처 카페');
-    expect(card.items[0].title).toBe('솔숲카페 *');
+    expect(card.items[0].title).toBe('솔숲카페');
     expect(card.items[0].description).toMatch(/^\d(\.\d)?km|^\d+m/);
     // 분석기에 직전 추천 장소가 갔다.
     const last = ctx.openai.calls.filter((c) => (c.format as any)?.name === 'v2_query').pop()!;

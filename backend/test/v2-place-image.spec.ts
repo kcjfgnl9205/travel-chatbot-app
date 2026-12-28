@@ -28,8 +28,8 @@ describe('카드의 지역', () => {
 
 describe('장소 카드', () => {
   const pick = (over: Record<string, unknown>) => ({
-    id: 1, name: '오죽헌', category: 'ATTRACTION', regionId: 3, regionLabel: '강릉 죽헌동', imageUrl: null, imageSource: null,
-    auto: false, meters: null, unconfirmed: [], ...over,
+    id: 1, name: '오죽헌', category: 'ATTRACTION', regionId: 3, regionLabel: '강릉 죽헌동', imageUrl: null,
+    meters: null, unconfirmed: [], ...over,
   });
   const card = (places: unknown[]) =>
     placesCard(
@@ -37,16 +37,15 @@ describe('장소 카드', () => {
       [], { categories: [{ code: 'ATTRACTION', name: '관광지', sort_order: 1 }] } as unknown as Meta, null,
     ) as any;
 
-  it('썸네일·이름·지역만 나가고, 위키미디어 사진이면 출처를 밝힌다', () => {
-    const outputs = card([pick({ imageUrl: 'https://img/a.jpg', imageSource: 'https://ko.wikipedia.org/wiki/x' })]).template.outputs;
+  it('썸네일·이름·지역만 나가고, 안내 말풍선은 없다', () => {
+    const outputs = card([pick({ imageUrl: 'https://img/a.jpg' })]).template.outputs;
     expect(outputs[0].listCard.items[0]).toEqual({ title: '오죽헌', description: '강릉 죽헌동', imageUrl: 'https://img/a.jpg' });
-    expect(outputs[1].simpleText.text).toContain('사진 출처: 위키백과·위키미디어 커먼즈');
+    expect(outputs.map((o: object) => Object.keys(o)[0])).toEqual(['listCard', 'textCard']);
   });
 
   it('사진이 없으면 사진 없이 나간다', () => {
     const outputs = card([pick({})]).template.outputs;
     expect(outputs[0].listCard.items[0]).toEqual({ title: '오죽헌', description: '강릉 죽헌동' });
-    expect(JSON.stringify(outputs)).not.toContain('사진 출처');
   });
 });
 

@@ -31,8 +31,15 @@ describe('V2ScenariosPage', () => {
     expect(wrapper.findAllComponents(ScenarioCase).length).toBeGreaterThan(0)
   })
 
-  it.each(['hotel', 'attraction'])('%s 는 아직 준비 중으로 보여 준다', (tab) => {
-    route.query = { tab }
+  it('관광지 사례를 보여 준다', () => {
+    route.query = { tab: 'attraction' }
+    const wrapper = mountPage()
+    expect(wrapper.text()).toContain('관광지 발화 사례')
+    expect(wrapper.findAllComponents(ScenarioCase).length).toBeGreaterThan(0)
+  })
+
+  it('호텔은 아직 준비 중으로 보여 준다', () => {
+    route.query = { tab: 'hotel' }
     const wrapper = mountPage()
     expect(wrapper.text()).toContain('준비 중입니다.')
     expect(wrapper.findAllComponents(ScenarioCase)).toHaveLength(0)

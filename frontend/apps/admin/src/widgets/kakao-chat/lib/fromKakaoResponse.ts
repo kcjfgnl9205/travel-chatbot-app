@@ -30,8 +30,10 @@ function toButton(button: Json): KakaoButton {
 
 function toListItem(item: Json): KakaoListItem {
   const url = isObject(item.link) ? webUrl(item.link.web) : undefined
+  const imageUrl = webUrl(item.imageUrl)
   return {
     ...(url ? { url } : {}),
+    ...(imageUrl ? { imageUrl } : {}),
     title: text(item.title),
     ...(text(item.description) ? { description: text(item.description) } : {}),
     ...(text(item.messageText) ? { messageText: text(item.messageText) } : {}),

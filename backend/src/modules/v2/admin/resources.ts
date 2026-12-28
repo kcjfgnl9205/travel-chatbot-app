@@ -733,7 +733,7 @@ export const PLACE_COLUMNS: ColumnDef[] = [
     column: 'verify_status',
     type: 'enum',
     values: VERIFY_STATUSES,
-    description: 'VERIFIED 사람이 확인 · AUTO 자동 등록 (점수 ×0.9, "방문 전 확인") · REJECTED 추천 제외',
+    description: 'VERIFIED 사람이 확인 · AUTO 자동 등록 (점수 ×0.9) · REJECTED 추천 제외',
     filter: true,
     example: 'VERIFIED',
   },

@@ -3327,7 +3327,7 @@ export interface components {
       /** @description 추천에 쓸지. 폐업하면 false (지우지 않는다) */
       isActive: boolean
       /**
-       * @description VERIFIED 사람이 확인 · AUTO 자동 등록 (점수 ×0.9, "방문 전 확인") · REJECTED 추천 제외
+       * @description VERIFIED 사람이 확인 · AUTO 자동 등록 (점수 ×0.9) · REJECTED 추천 제외
        * @example VERIFIED
        * @enum {string}
        */
@@ -3608,7 +3608,7 @@ export interface components {
       /** @description 추천에 쓸지. 폐업하면 false (지우지 않는다) */
       isActive?: boolean
       /**
-       * @description VERIFIED 사람이 확인 · AUTO 자동 등록 (점수 ×0.9, "방문 전 확인") · REJECTED 추천 제외
+       * @description VERIFIED 사람이 확인 · AUTO 자동 등록 (점수 ×0.9) · REJECTED 추천 제외
        * @example VERIFIED
        * @enum {string}
        */
@@ -3694,7 +3694,7 @@ export interface components {
       /** @description 추천에 쓸지. 폐업하면 false (지우지 않는다) */
       isActive?: boolean
       /**
-       * @description VERIFIED 사람이 확인 · AUTO 자동 등록 (점수 ×0.9, "방문 전 확인") · REJECTED 추천 제외
+       * @description VERIFIED 사람이 확인 · AUTO 자동 등록 (점수 ×0.9) · REJECTED 추천 제외
        * @example VERIFIED
        * @enum {string}
        */

@@ -48,6 +48,22 @@ describe('KakaoChat', () => {
     expect(wrapper.text()).toContain('방콕')
   })
 
+  it('목록 줄에 썸네일이 있으면 그리고, 없는 줄은 글만 둔다', () => {
+    const wrapper = mountChat([
+      {
+        kind: 'listCard',
+        header: '강릉 관광지 추천',
+        items: [
+          { title: '오죽헌', description: '강릉 죽헌동', imageUrl: 'https://img.example/a.jpg' },
+          { title: '선교장' },
+        ],
+      },
+    ])
+    const rows = wrapper.findAll('li')
+    expect(rows[0]!.find('img').attributes('src')).toBe('https://img.example/a.jpg')
+    expect(rows[1]!.find('img').exists()).toBe(false)
+  })
+
   it('줄바꿈이 있는 안내도 한 말풍선에 담는다', () => {
     const wrapper = mountChat([{ kind: 'text', text: '항공권을 찾으려면\n예) 어쩌고' }])
     expect(wrapper.text()).toContain('항공권을 찾으려면')

@@ -57,6 +57,20 @@ describe('fromKakaoResponse', () => {
     ])
   })
 
+  it('목록 줄의 썸네일을 옮기고, 웹 주소가 아니면 버린다', () => {
+    const items = [
+      { title: '오죽헌', imageUrl: 'https://img.example/a.jpg' },
+      { title: '선교장', imageUrl: 'javascript:alert(1)' },
+    ]
+    expect(fromKakaoResponse(wrap({ listCard: { header: { title: '강릉' }, items } }))).toEqual([
+      {
+        kind: 'listCard',
+        header: '강릉',
+        items: [{ title: '오죽헌', imageUrl: 'https://img.example/a.jpg' }, { title: '선교장' }],
+      },
+    ])
+  })
+
   // 응답에 든 주소를 화면이 그대로 연다 — 웹 주소가 아니면 버린다.
   it('http(s) 가 아닌 주소는 버린다', () => {
     const card = {

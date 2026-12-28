@@ -1,5 +1,7 @@
 import type { KakaoBubble, KakaoButton } from '../types'
 
+export { textReply } from '../shared'
+
 /** 설계서·서버가 쓰는 예시 문장(`EXAMPLES.flight`). 되묻는 말 끝에 늘 붙는다. */
 export const FLIGHT_EXAMPLE = '예) 인천에서 오사카 1월 12일 출발 3박'
 
@@ -12,11 +14,6 @@ export const MERCHANT_BUTTONS: KakaoButton[] = [
   { label: '스카이스캐너에서 보기' },
   { label: '마이리얼트립에서 보기' },
 ]
-
-/** 되묻기·못 찾음은 글 말풍선 + 멘션 두 개다. */
-export function textReply(text: string): KakaoBubble[] {
-  return [{ kind: 'text', text }, { kind: 'mention' }]
-}
 
 interface CardInput {
   title: string

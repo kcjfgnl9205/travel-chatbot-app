@@ -1,3 +1,4 @@
+import { ATTRACTION_SCENARIOS } from './attraction'
 import { FLIGHT_SCENARIOS } from './flight'
 
 import type { ScenarioGroup } from './types'
@@ -21,5 +22,11 @@ export const SCENARIO_DOMAINS: ScenarioDomain[] = [
     groups: FLIGHT_SCENARIOS,
   },
   { value: 'hotel', label: '호텔', description: '', groups: [] },
-  { value: 'attraction', label: '관광지', description: '', groups: [] },
+  {
+    value: 'attraction',
+    label: '관광지',
+    description:
+      '사용자가 이렇게 말하면 봇이 이렇게 답한다. 설계서 18-2장과 서버 응답 문구를 옮긴 것이라 실제로 돌린 결과는 아니다. 장소와 순서는 예시다.',
+    groups: ATTRACTION_SCENARIOS,
+  },
 ]

@@ -26,10 +26,6 @@ export interface PlacePick {
   /** 카드에 적는 지역 ("강릉 죽헌동"). 설명 등 나머지는 DB 와 관리 화면에만 있다. */
   regionLabel: string;
   imageUrl: string | null;
-  /** 사진을 찾은 문서. 있으면 카드 아래에 출처를 밝힌다. */
-  imageSource: string | null;
-  /** 검수 전 자료. 카드에 표시한다. */
-  auto: boolean;
   score: number;
   /** 근처 검색일 때 기준 장소에서의 거리(m). */
   meters: number | null;
@@ -201,8 +197,6 @@ export class V2PlaceSearchService {
         lng: Number(r.lng),
         regionLabel: regionLabel(placeRegion, regionById, r.details?.area),
         imageUrl: r.image_url,
-        imageSource: r.image_source,
-        auto: r.verify_status === 'AUTO',
         score: s.score,
         meters: r.meters === undefined || r.meters === null ? null : Number(r.meters),
         unconfirmed: unconfirmedOf.get(s.id) ?? [],

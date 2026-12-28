@@ -39,7 +39,7 @@ export const TAG_SOURCE_LABELS: Record<string, string> = {
 /** 0=일 … 6=토. 서버 `dayOfWeek` 와 같은 차례다. */
 export const DAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'] as const
 
-/** 검수 전 자료는 추천 점수가 깎이고 카드에 "방문 전 확인" 이 붙는다 — 눈에 띄게 둔다. */
+/** 검수 전 자료는 추천 점수가 깎인다. 카드에는 표시되지 않으니 여기서 눈에 띄게 둔다. */
 export function verifyTone(status: string): 'neutral' | 'success' | 'warning' | 'danger' {
   if (status === 'VERIFIED') return 'success'
   if (status === 'AUTO') return 'warning'

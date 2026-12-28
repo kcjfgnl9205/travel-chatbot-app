@@ -1003,18 +1003,17 @@ describe('v2 카드', () => {
     });
   });
 
-  it('검수 전·시설 미확인·제휴 링크를 안내한다', () => {
+  it('시설 미확인·제휴 링크를 안내한다', () => {
     const notice = placesNotice(
       {
         center: null,
         radiusM: null,
         stay: null,
-        places: [{ auto: true, unconfirmed: ['수영장'] } as never],
+        places: [{ unconfirmed: ['수영장'] } as never],
       },
       [link('trip')],
     );
     expect(notice).toContain('확인 필요');
-    expect(notice).toContain('검수 전');
     expect(notice).toContain('제휴링크');
     expect(placesNotice({ center: null, radiusM: null, stay: null, places: [] }, [link(null)])).toBe('');
   });

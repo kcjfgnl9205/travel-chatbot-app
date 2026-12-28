@@ -19,6 +19,8 @@ export interface KakaoButton {
 export interface KakaoListItem {
   title: string
   description?: string
+  /** 줄 오른쪽 썸네일. 없으면 그 줄만 사진 없이 나간다. */
+  imageUrl?: string
   /** 누르면 사용자 발화로 다시 들어오는 문장. */
   messageText?: string
   /** 줄을 누르면 여는 주소 (`link.web`). */

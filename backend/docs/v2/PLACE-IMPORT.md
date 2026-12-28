@@ -315,7 +315,7 @@ DISTRICT 51곳 → CITY(KR) 159곳 → 해외 226곳   # 반드시 이 순서
 | 지역 관리 | `GET/POST/PATCH/DELETE regions` |
 | 채우기 기록 | `GET place-fill-logs?regionId=&category=&status=` |
 
-검수는 `verifyStatus` 로 한다 — `AUTO`(자동 등록, 카드에 `*` 와 "검수 전" 이 붙는다) → 보고 나서 `VERIFIED`, 잘못된 곳은 `REJECTED`(추천에서 빠지되 다시 등록되지 않는다).
+검수는 `verifyStatus` 로 한다 — `AUTO`(자동 등록, 추천 점수가 10% 깎인다. 카드에는 표시하지 않는다) → 보고 나서 `VERIFIED`, 잘못된 곳은 `REJECTED`(추천에서 빠지되 다시 등록되지 않는다).
 
 ### 9-2. "AI 로 뽑기" 버튼
 

@@ -84,19 +84,34 @@ const linkHover =
     </div>
   </div>
 
-  <!-- listCard — 도착지를 안 말했을 때 둘러보기 -->
+  <!-- listCard — 장소 추천, 항공권 둘러보기. 카톡처럼 글은 왼쪽에 두 줄, 사진은 오른쪽이다 -->
   <div v-else-if="bubble.kind === 'listCard'" :class="[panel, 'w-[19rem] overflow-hidden']">
     <p class="px-4 py-3 text-[15px] font-semibold text-slate-900">{{ bubble.header }}</p>
     <ul class="divide-y divide-slate-100 border-t border-slate-100">
-      <li v-for="item in bubble.items" :key="item.title">
+      <li v-for="(item, index) in bubble.items" :key="index">
         <component
           :is="rowTag(item)"
           v-bind="rowAttrs(item)"
-          :class="['flex w-full gap-3 px-4 py-2.5 text-left', rowTag(item) !== 'div' && linkHover]"
+          :class="[
+            'flex w-full items-center gap-3 px-4 py-2.5 text-left',
+            rowTag(item) !== 'div' && linkHover,
+          ]"
           @click="rowTag(item) === 'button' && $emit('say', item.messageText!)"
         >
-          <span class="flex-1 text-sm text-slate-800">{{ item.title }}</span>
-          <span v-if="item.description" class="text-sm text-slate-500">{{ item.description }}</span>
+          <span class="min-w-0 flex-1">
+            <span class="line-clamp-2 text-sm text-slate-800">{{ item.title }}</span>
+            <span v-if="item.description" class="mt-0.5 block truncate text-xs text-slate-500">
+              {{ item.description }}
+            </span>
+          </span>
+          <!-- 이름이 바로 옆에 있어 사진은 장식이다(alt=""). -->
+          <img
+            v-if="item.imageUrl"
+            :src="item.imageUrl"
+            alt=""
+            loading="lazy"
+            class="size-12 shrink-0 rounded-lg bg-slate-100 object-cover"
+          />
           <span v-if="item.url" class="sr-only">(새 탭)</span>
         </component>
       </li>
