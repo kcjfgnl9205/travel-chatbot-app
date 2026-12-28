@@ -1,7 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 
+import { AppConfig, CONFIG } from '../../../config/app.config';
 import * as t from '../../kakao/templates';
 import { ChatTurn, ParsedQuery, RecentPlace } from '../ai/query.types';
+import { V2PlaceFillService } from '../ai/place-fill.service';
 import { AnalyzeFailedError, V2QueryAnalyzerService } from '../ai/query-analyzer.service';
 import { V2PlacesRepository } from '../db/places.repository';
 import { IssuedLink } from '../links/outbound-link.service';
@@ -34,6 +36,8 @@ export interface AnswerTrace {
   center: { id: number; name: string } | null;
   radiusM: number | null;
   search: PlaceSearchTrace | null;
+  /** 결과가 모자라 백그라운드로 채우기 시작했나 (11장). 카드의 "더 찾아볼게요" 와 같은 값이다. */
+  filling: boolean;
   flight: {
     origin: string;
     originAirport: string | null;
@@ -75,6 +79,7 @@ const emptyTrace = (stage: AnswerStage): AnswerTrace => ({
   center: null,
   radiusM: null,
   search: null,
+  filling: false,
   flight: null,
 });
 
@@ -115,10 +120,12 @@ export class V2AnswerService {
   private readonly logger = new Logger(V2AnswerService.name);
 
   constructor(
+    @Inject(CONFIG) private readonly config: AppConfig,
     private readonly places: V2PlacesRepository,
     private readonly analyzer: V2QueryAnalyzerService,
     private readonly placeSearch: V2PlaceSearchService,
     private readonly flights: V2FlightService,
+    private readonly fills: V2PlaceFillService,
   ) {}
 
   /** 분석. 실패하면 parsed 가 null 이고 error 에 이유가 있다 (카카오에는 "이해하지 못했어요"). */
@@ -151,20 +158,28 @@ export class V2AnswerService {
         if (search.kind === 'unknown-region') {
           return plain(cards.unknownRegionText(search.name, botName), emptyTrace('unknown-region'));
         }
+        // 모자라면 뒤에서 채운다 (11장). 카카오 콜백은 한 번뿐이라 **이번 답에는 못 넣는다** —
+        // 그래서 "잠시 뒤 다시 물어보세요" 라고 적고, 다음 질문부터 결과에 들어간다.
+        const filling =
+          ctx.record &&
+          search.places.length < this.config.v2FillMinResults &&
+          search.region !== null &&
+          this.fills.startInBackground(search.region, search.categories);
         const trace: AnswerTrace = {
           ...emptyTrace(search.places.length ? 'places' : 'no-places'),
           region: search.region ? { id: search.region.id, name: search.region.name, level: search.region.level } : null,
           center: search.center,
           radiusM: search.radiusM,
           search: search.trace,
+          filling,
         };
-        if (!search.places.length) return plain(cards.noPlacesText(search, meta, botName), trace);
+        if (!search.places.length) return plain(cards.noPlacesText(search, meta, botName, filling), trace);
         return {
           // 다음 질문의 "거기" 를 풀 수 있게 이름을 남긴다.
           text: `추천: ${search.places.map((p) => p.name).join(', ')}`,
           placeIds: search.places.map((p) => p.id),
           links: search.places.map((p) => p.link),
-          render: (issued) => cards.placesCard(search, issued, meta, botName),
+          render: (issued) => cards.placesCard(search, issued, meta, botName, filling),
           trace,
         };
       }

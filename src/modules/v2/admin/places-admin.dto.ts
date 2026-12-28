@@ -145,3 +145,130 @@ export class V2RegionTagDto {
 export class V2RegionTagsDto {
   @ApiProperty({ type: [V2RegionTagDto] }) tags!: V2RegionTagDto[];
 }
+
+// ---------------------------------------------------------------- 장소 채우기 (11장)
+export class V2FillDroppedDto {
+  @ApiProperty({ description: '모델이 낸 이름' }) name!: string;
+  @ApiProperty({ description: '왜 안 들어갔나 (예: 카카오 로컬에서 못 찾았다)' }) reason!: string;
+}
+
+export class V2FillResultDto {
+  @ApiProperty() regionId!: number;
+  @ApiProperty() regionName!: string;
+  @ApiProperty({ description: '종류 코드 (ATTRACTION, BEACH)' }) category!: string;
+  @ApiProperty({ description: '모델이 낸 수' }) found!: number;
+  @ApiProperty({ description: '실제로 들어간 수' }) saved!: number;
+  @ApiProperty({ type: [V2FillDroppedDto], description: '빠진 후보와 이유' })
+  dropped!: V2FillDroppedDto[];
+  @ApiProperty({ description: '이번엔 아무것도 안 했다 (다른 서버가 돌고 있거나 최근에 끝냈다)' })
+  skipped!: boolean;
+}
+
+export class V2FillRunDto {
+  @ApiProperty({ type: [V2FillResultDto] }) results!: V2FillResultDto[];
+  @ApiProperty({ description: '아직 안 채운 지역 수 (이번 호출 뒤). 0 이 될 때까지 다시 부른다' })
+  remaining!: number;
+}
+
+export class V2FillStatusDto {
+  @ApiProperty({ description: '종류 코드' }) category!: string;
+  @ApiProperty({ description: '채울 수 있는 지역 수 (시·군과 여행 동네만)' }) regions!: number;
+  @ApiProperty({ description: '끝낸 지역 수' }) done!: number;
+  @ApiProperty({ description: '아직 안 끝낸 지역 수' }) remaining!: number;
+  @ApiProperty({ description: '그 종류로 등록된 장소 수' }) places!: number;
+}
+
+export class V2FillLogDeletedDto {
+  @ApiProperty({ description: '지운 기록 줄 수 (조건별로 여러 줄일 수 있다)' }) deleted!: number;
+}
+
+export class V2FillBody {
+  @ApiProperty({ description: '지역 id. 시·군(CITY)과 여행 동네(DISTRICT)만 된다', example: 1 })
+  regionId!: number;
+  @ApiProperty({ description: '종류 코드', enum: ['ATTRACTION', 'BEACH'], example: 'ATTRACTION' })
+  category!: string;
+}
+
+export class V2ImportCenterBody {
+  @ApiProperty({ description: '위도' }) lat!: number;
+  @ApiProperty({ description: '경도' }) lng!: number;
+}
+
+export class V2ImportTagBody {
+  @ApiProperty({ description: '`v2_tags` 에 있는 이름', example: '조용한' }) name!: string;
+  @ApiProperty({ description: '0~1. 0.3 이하는 저장하지 않는다', example: 0.8 }) score!: number;
+}
+
+export class V2ImportPlaceBody {
+  @ApiProperty({ description: '한국인이 지도에서 검색할 표준 표기', example: '오죽헌' }) name!: string;
+  @ApiProperty({ nullable: true, type: String, description: '현지어·영문 표기. 모르면 null' })
+  nameLocal!: string | null;
+  @ApiProperty({ nullable: true, type: String, description: '지역 안에서의 위치 (죽헌동, 난바)' })
+  area!: string | null;
+  @ApiProperty({ nullable: true, type: String, description: '어떤 곳인지 한 줄. 60자 이내' })
+  description!: string | null;
+  @ApiProperty({ enum: ['NATURE', 'HISTORY', 'MUSEUM', 'THEMEPARK', 'VIEWPOINT', 'ETC'] })
+  attractionType!: string;
+  @ApiProperty({ nullable: true, type: Number, description: '1인 입장료(원). 무료면 0, 모르면 null' })
+  admissionFee!: number | null;
+  @ApiProperty({ nullable: true, type: Boolean }) needBooking!: boolean | null;
+  @ApiProperty({ nullable: true, type: String, description: '가기 좋은 때 (일출, 노을)' })
+  bestTime!: string | null;
+  @ApiProperty({ nullable: true, type: Boolean, description: '실내면 true' }) indoor!: boolean | null;
+  @ApiProperty({ nullable: true, type: Number, description: '보통 머무는 시간(분)' }) stayMinutes!: number | null;
+  @ApiProperty({ description: '위도. ⚠️ 국내는 카카오 로컬이 확인한 값으로 덮어쓴다' }) lat!: number;
+  @ApiProperty({ description: '경도' }) lng!: number;
+  @ApiProperty({ type: [V2ImportTagBody], description: '느낌 태그. `v2_tags` 에 있는 이름만, 한 곳에 5~10개' })
+  tags!: V2ImportTagBody[];
+}
+
+export class V2ImportBody {
+  @ApiProperty({ required: false, description: '지역 id. 없으면 regionName 으로 찾는다', example: 3 })
+  regionId?: number;
+  @ApiProperty({ required: false, description: '지역 이름·별칭 (강릉). 오타 교정까지 같은 규칙', example: '강릉' })
+  regionName?: string;
+  @ApiProperty({ description: '종류 코드', enum: ['ATTRACTION', 'BEACH'], example: 'ATTRACTION' })
+  category!: string;
+  @ApiProperty({
+    required: false,
+    type: V2ImportCenterBody,
+    description: '지역 중심 좌표. **해외에서만 쓴다** — 여기서 멀면 버린다. 없으면 거리로 거르지 않는다',
+  })
+  center?: V2ImportCenterBody | null;
+  @ApiProperty({ type: [V2ImportPlaceBody], description: `한 지역 몫. 최대 ${100}곳` })
+  places!: V2ImportPlaceBody[];
+}
+
+export class V2SuggestResolvedDto {
+  @ApiProperty({ description: '카카오가 들고 있는 상호 (국내)' }) name!: string;
+  @ApiProperty({ nullable: true, type: String }) address!: string | null;
+  @ApiProperty() lat!: number;
+  @ApiProperty() lng!: number;
+  @ApiProperty({ description: 'kakao · ai' }) source!: string;
+  @ApiProperty({ nullable: true, type: String, description: '카카오 장소 id' }) sourceId!: string | null;
+}
+
+export class V2SuggestItemDto {
+  @ApiProperty({ type: V2ImportPlaceBody, description: 'places/import 의 한 줄 그대로. 고른 것만 그대로 돌려보낸다' })
+  place!: V2ImportPlaceBody;
+  @ApiProperty({ enum: ['OK', 'DUPLICATE', 'DROPPED'], description: 'OK 넣을 수 있다 · DUPLICATE 이미 있다 · DROPPED 확인 못 했다' })
+  status!: string;
+  @ApiProperty({ nullable: true, type: String, description: 'OK 가 아닌 이유' }) reason!: string | null;
+  @ApiProperty({ type: V2SuggestResolvedDto, nullable: true }) resolved!: V2SuggestResolvedDto | null;
+}
+
+export class V2SuggestDto {
+  @ApiProperty() regionId!: number;
+  @ApiProperty() regionName!: string;
+  @ApiProperty() category!: string;
+  @ApiProperty({ type: V2ImportCenterBody, nullable: true, description: '해외면 import 에 그대로 같이 보낸다' })
+  center!: V2ImportCenterBody | null;
+  @ApiProperty({ type: [V2SuggestItemDto], description: '뽑힌 후보 전부. 버려질 것도 이유를 달아 들어 있다' })
+  candidates!: V2SuggestItemDto[];
+}
+
+export class V2SuggestBody {
+  @ApiProperty({ required: false, description: '지역 id', example: 3 }) regionId?: number;
+  @ApiProperty({ required: false, description: '지역 이름 (강릉)', example: '강릉' }) regionName?: string;
+  @ApiProperty({ description: '종류 코드', enum: ['ATTRACTION', 'BEACH'], example: 'ATTRACTION' }) category!: string;
+}

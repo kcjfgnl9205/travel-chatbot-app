@@ -122,6 +122,32 @@ export interface AppConfig {
   v2EmbeddingTimeoutMs: number;
   /** 같은 사용자의 마지막 메시지에서 이만큼 지나면 새 대화(세션)로 본다. */
   v2SessionIdleMinutes: number;
+
+  /** v2 장소 채우기 (DESIGN.md 11장). 모델이 후보를 내고 카카오 로컬이 국내를 확인한다. */
+  v2FillModel: string;
+  v2FillEffort: string;
+  v2FillTimeoutMs: number;
+  /** 지역 하나에 받을 후보 수. 모델은 확실한 곳이 적으면 이보다 적게 낸다. */
+  v2FillCount: number;
+  /**
+   * 발화가 들어왔는데 결과가 모자라면 백그라운드로 채울지 (11장).
+   *
+   * ⚠️ 끄면 비어 있는 지역은 **관리 화면에서 일괄로 채울 때까지** 빈 채로 남는다.
+   */
+  v2FillOnDemand: boolean;
+  /** 이 수보다 적게 나오면 모자란 것으로 본다. */
+  v2FillMinResults: number;
+  /** 이미 채운 지역을 다시 채우기까지의 날 수. */
+  v2FillRedoDays: number;
+  /**
+   * 지역 중심에서 이보다 먼 후보는 버린다(km). **해외에서만 쓴다** — 국내는 카카오
+   * 로컬의 주소로 거르므로 거리까지 볼 필요가 없다.
+   */
+  v2FillMaxKm: number;
+
+  /** 카카오 로컬 REST 키. 국내 장소의 실존·주소·좌표를 여기서 확인한다. */
+  kakaoLocalRestKey: string;
+  kakaoLocalTimeoutMs: number;
 }
 
 function str(name: string, fallback = ''): string {
@@ -317,6 +343,19 @@ export function loadConfig(): AppConfig {
     v2EmbeddingModel: str('V2_EMBEDDING_MODEL', 'text-embedding-3-small'),
     v2EmbeddingTimeoutMs: Math.round(num('V2_EMBEDDING_TIMEOUT_SECONDS', 3) * 1000),
     v2SessionIdleMinutes: num('V2_SESSION_IDLE_MINUTES', 30),
+
+    // 장소 채우기. 사용자를 기다리게 하지 않으므로(관리 버튼·백그라운드) 품질 쪽 모델을 쓴다.
+    v2FillModel: str('V2_FILL_MODEL', 'gpt-5.6-terra'),
+    v2FillEffort: str('V2_FILL_EFFORT', 'low'),
+    v2FillTimeoutMs: Math.round(num('V2_FILL_TIMEOUT_SECONDS', 90) * 1000),
+    v2FillCount: num('V2_FILL_COUNT', 12),
+    v2FillOnDemand: bool('V2_FILL_ON_DEMAND', true),
+    v2FillMinResults: num('V2_FILL_MIN_RESULTS', 5),
+    v2FillRedoDays: num('V2_FILL_REDO_DAYS', 7),
+    v2FillMaxKm: num('V2_FILL_MAX_KM', 80),
+
+    kakaoLocalRestKey: str('KAKAO_LOCAL_REST_KEY'),
+    kakaoLocalTimeoutMs: Math.round(num('KAKAO_LOCAL_TIMEOUT_SECONDS', 4) * 1000),
   };
 }
 
@@ -329,6 +368,14 @@ export const adpickApiEnabled = (c: AppConfig): boolean =>
 /** 키가 없으면 AI provider 는 검색을 시도하지 않고 빈 결과를 준다. */
 export const openaiEnabled = (c: AppConfig): boolean =>
   Boolean(c.openaiApiKey && c.openaiApiBase && c.openaiModel);
+
+/**
+ * 카카오 로컬(국내 장소 검색)을 쓸 수 있는가.
+ *
+ * 없으면 **국내 지역은 채우지 않는다.** 모델이 준 좌표로 국내 장소를 넣으면 카카오맵
+ * 링크가 엉뚱한 곳에 핀을 꽂는데(좌표로 여는 링크다), 사용자는 현장에서야 그걸 안다.
+ */
+export const kakaoLocalEnabled = (c: AppConfig): boolean => Boolean(c.kakaoLocalRestKey);
 
 export const redirectUrl = (c: AppConfig, clickId: string): string =>
   `${c.publicBaseUrl.replace(/\/+$/, '')}/r/${clickId}`;

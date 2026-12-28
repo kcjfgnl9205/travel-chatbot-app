@@ -3,8 +3,11 @@ import { Module } from '@nestjs/common';
 import { OpenAiModule } from '../openai/openai.module';
 import { V2CrudRepository } from './admin/crud.repository';
 import { V2EmbeddingService } from './ai/embedding.service';
+import { V2KakaoLocalService } from './ai/kakao-local.service';
+import { V2PlaceFillService } from './ai/place-fill.service';
 import { V2QueryAnalyzerService } from './ai/query-analyzer.service';
 import { V2ChatRepository } from './db/chat.repository';
+import { V2FillRepository } from './db/fill.repository';
 import { V2FlightsRepository } from './db/flights.repository';
 import { V2OutboundLinksRepository } from './db/links.repository';
 import { V2PlacesRepository } from './db/places.repository';
@@ -18,11 +21,14 @@ const PROVIDERS = [
   V2Db,
   V2CrudRepository,
   V2PlacesRepository,
+  V2FillRepository,
   V2ChatRepository,
   V2FlightsRepository,
   V2OutboundLinksRepository,
   V2MetaService,
   V2EmbeddingService,
+  V2KakaoLocalService,
+  V2PlaceFillService,
   V2QueryAnalyzerService,
   V2PlaceSearchService,
   V2FlightService,

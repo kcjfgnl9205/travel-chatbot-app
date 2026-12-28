@@ -57,7 +57,11 @@ describe('v2 관리 API 명세', () => {
       expect({ where, typed: typed.length > 0 }).toEqual({ where, typed: true });
 
       const body = op.requestBody?.content?.['application/json']?.schema;
-      const writes = ['patch', 'put'].includes(method) || (method === 'post' && !/generate|embedding/.test(path));
+      // 버튼 하나로 도는 작업(`tags/generate`, `embeddings/fill`, `places/fill/next`)은
+      // 몸통이 없다 — 무엇을 할지는 경로와 쿼리로 다 적혀 있다.
+      const writes =
+        ['patch', 'put'].includes(method) ||
+        (method === 'post' && !/generate|embedding|fill\/next/.test(path));
       if (writes) expect({ where, body: Boolean(body) }).toEqual({ where, body: true });
 
       for (const res of typed) {
