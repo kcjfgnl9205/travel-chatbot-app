@@ -907,7 +907,7 @@ describe('v2 카드', () => {
       const flights = {
         plan: jest.fn().mockResolvedValue(browse([dest('오사카', '2027-01', 318400), dest('도쿄', '2027-01', 287000)])),
       };
-      const svc = new V2AnswerService({} as never, {} as never, {} as never, flights as never);
+      const svc = new V2AnswerService({} as never, {} as never, {} as never, {} as never, flights as never, {} as never);
       const reply = await svc.reply(
         { intent: 'FLIGHT_SEARCH', missing: [], flight: {} } as never,
         { meta: META, today: '2026-12-24', now: new Date(), userId: null, utterance: 'x', botName: '여행봇' } as never,
@@ -991,7 +991,7 @@ describe('v2 카드', () => {
 
     it('reply 는 고른 노선을 `항공권: ` 으로 기록한다 — 성공한 답으로 센다', async () => {
       const flights = { plan: jest.fn().mockResolvedValue(cheapest([pick('후쿠오카', '2027-01', 99000)])) };
-      const svc = new V2AnswerService({} as never, {} as never, {} as never, flights as never);
+      const svc = new V2AnswerService({} as never, {} as never, {} as never, {} as never, flights as never, {} as never);
       const reply = await svc.reply(
         { intent: 'FLIGHT_SEARCH', missing: [], flight: {} } as never,
         { meta: META, today: '2026-12-24', now: new Date(), userId: null, utterance: 'x', botName: null } as never,

@@ -145,3 +145,42 @@ export class V2RegionTagDto {
 export class V2RegionTagsDto {
   @ApiProperty({ type: [V2RegionTagDto] }) tags!: V2RegionTagDto[];
 }
+
+// ---------------------------------------------------------------- 장소 채우기 (11장)
+export class V2FillDroppedDto {
+  @ApiProperty({ description: '모델이 낸 이름' }) name!: string;
+  @ApiProperty({ description: '왜 안 들어갔나 (예: 카카오 로컬에서 못 찾았다)' }) reason!: string;
+}
+
+export class V2FillResultDto {
+  @ApiProperty() regionId!: number;
+  @ApiProperty() regionName!: string;
+  @ApiProperty({ description: '종류 코드 (ATTRACTION, BEACH)' }) category!: string;
+  @ApiProperty({ description: '모델이 낸 수' }) found!: number;
+  @ApiProperty({ description: '실제로 들어간 수' }) saved!: number;
+  @ApiProperty({ type: [V2FillDroppedDto], description: '빠진 후보와 이유' })
+  dropped!: V2FillDroppedDto[];
+  @ApiProperty({ description: '이번엔 아무것도 안 했다 (다른 서버가 돌고 있거나 최근에 끝냈다)' })
+  skipped!: boolean;
+}
+
+export class V2FillRunDto {
+  @ApiProperty({ type: [V2FillResultDto] }) results!: V2FillResultDto[];
+  @ApiProperty({ description: '아직 안 채운 지역 수 (이번 호출 뒤). 0 이 될 때까지 다시 부른다' })
+  remaining!: number;
+}
+
+export class V2FillStatusDto {
+  @ApiProperty({ description: '종류 코드' }) category!: string;
+  @ApiProperty({ description: '채울 수 있는 지역 수 (시·군과 여행 동네만)' }) regions!: number;
+  @ApiProperty({ description: '끝낸 지역 수' }) done!: number;
+  @ApiProperty({ description: '아직 안 끝낸 지역 수' }) remaining!: number;
+  @ApiProperty({ description: '그 종류로 등록된 장소 수' }) places!: number;
+}
+
+export class V2FillBody {
+  @ApiProperty({ description: '지역 id. 시·군(CITY)과 여행 동네(DISTRICT)만 된다', example: 1 })
+  regionId!: number;
+  @ApiProperty({ description: '종류 코드', enum: ['ATTRACTION', 'BEACH'], example: 'ATTRACTION' })
+  category!: string;
+}

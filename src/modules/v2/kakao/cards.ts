@@ -83,13 +83,29 @@ export function unknownRegionText(name: string, botName: string | null): t.Json 
   );
 }
 
-export function noPlacesText(search: Extract<PlaceSearch, { kind: 'ok' }>, meta: Meta, botName: string | null): t.Json {
+/**
+ * 아무것도 못 찾았을 때. `filling` 이면 **다른 데를 권하지 않는다** — 지금 채우는
+ * 중이라 잠시 뒤 같은 질문에 답이 나온다. 둘을 같이 말하면 어느 쪽을 하라는 건지
+ * 알 수 없다.
+ */
+export function noPlacesText(
+  search: Extract<PlaceSearch, { kind: 'ok' }>,
+  meta: Meta,
+  botName: string | null,
+  filling = false,
+): t.Json {
   const where = search.center ? `${search.center.name} 근처` : (search.region?.name ?? '그 지역');
+  const what = withObjectParticle(categoryLabel(search.categories, meta));
   return t.simpleTextWithMention(
-    `${where}에서 ${withObjectParticle(categoryLabel(search.categories, meta))} 아직 찾지 못했어요. 다른 지역이나 종류로 물어봐 주세요.`,
+    filling
+      ? `${where}에서 ${what} 아직 찾지 못했어요. ${FILLING_NOTICE}`
+      : `${where}에서 ${what} 아직 찾지 못했어요. 다른 지역이나 종류로 물어봐 주세요.`,
     botName,
   );
 }
+
+/** 백그라운드로 채우는 중일 때 붙는 말 (11장). 카카오 콜백은 한 번뿐이라 이번 답에는 못 넣는다. */
+export const FILLING_NOTICE = '지금 더 찾아보고 있어요. 잠시 뒤에 다시 물어봐 주세요.';
 
 export function categoryLabel(codes: string[], meta: Meta): string {
   const all = meta.categories.filter((c) => c.code !== 'STAY').map((c) => c.code);
@@ -104,6 +120,7 @@ export function placesCard(
   links: IssuedLink[],
   meta: Meta,
   botName: string | null,
+  filling = false,
 ): t.Json {
   const label = categoryLabel(search.categories, meta);
   const header = search.center
@@ -112,7 +129,7 @@ export function placesCard(
   const items = search.places.map((p, i) =>
     t.listItem({ title: p.auto ? `${p.name} *` : p.name, description: descriptionOf(p), linkUrl: links[i]?.url }),
   );
-  return t.listCardWithNotice({ headerTitle: header, items }, placesNotice(search, links), botName);
+  return t.listCardWithNotice({ headerTitle: header, items }, placesNotice(search, links, filling), botName);
 }
 
 function descriptionOf(p: PlacePick): string {
@@ -126,9 +143,11 @@ function descriptionOf(p: PlacePick): string {
 export function placesNotice(
   search: Pick<Extract<PlaceSearch, { kind: 'ok' }>, 'stay' | 'center' | 'radiusM' | 'places'>,
   links: IssuedLink[],
+  filling = false,
 ): string {
   const lines: string[] = [];
   if (search.stay) lines.push(stayLine(search.stay));
+  if (filling) lines.push(FILLING_NOTICE);
   if (search.center && search.radiusM && search.radiusM > 2000) {
     lines.push(`가까운 곳이 적어 ${formatDistance(search.radiusM)} 안에서 찾았어요.`);
   }
