@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { kakaoPlaceUrl, usePlaceQuery } from '@/entities/v2-place'
+import { mapLinkOf, usePlaceQuery } from '@/entities/v2-place'
 import {
   PlaceDetailModal,
   PlaceFacilitiesModal,
@@ -108,7 +108,7 @@ async function removePlace() {
   }
 }
 
-const kakaoUrl = computed(() => (detail.value ? kakaoPlaceUrl(detail.value.place) : null))
+const mapLink = computed(() => (detail.value ? mapLinkOf(detail.value.place) : null))
 
 const embeddingText = computed(() => {
   const embedding = detail.value?.embedding
@@ -124,13 +124,13 @@ const embeddingText = computed(() => {
       <Card :title="detail.place.name" :description="detail.place.address ?? '주소 없음'">
         <template #actions>
           <a
-            v-if="kakaoUrl"
-            :href="kakaoUrl"
+            v-if="mapLink"
+            :href="mapLink.url"
             target="_blank"
             rel="noopener noreferrer"
             class="self-center px-2 text-sm font-medium text-slate-700 underline"
           >
-            카카오맵에서 보기
+            {{ mapLink.label }}에서 보기
           </a>
           <Button
             size="sm"

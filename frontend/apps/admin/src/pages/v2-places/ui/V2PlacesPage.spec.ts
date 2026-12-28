@@ -120,7 +120,7 @@ describe('V2PlacesPage', () => {
     expect(body).not.toContain('STAY')
   })
 
-  it('카카오맵 링크는 새 창으로 열리고, 우리 상세로는 넘어가지 않는다', async () => {
+  it('지도 링크는 새 창으로 열리고, 우리 상세로는 넘어가지 않는다', async () => {
     const link = mount(V2PlacesPage).find('tbody a')
     expect(link.attributes()).toMatchObject({
       href: 'https://place.map.kakao.com/7913306',

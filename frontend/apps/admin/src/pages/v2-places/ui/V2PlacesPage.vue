@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 
 import {
   VERIFY_STATUS_LABELS,
-  kakaoPlaceUrl,
+  mapLinkOf,
   usePlacesQuery,
   verifyTone,
   type Place,
@@ -43,7 +43,7 @@ const columns: DataTableColumn[] = [
   { key: 'popularity', label: '인기도', align: 'right' },
   { key: 'verifyStatus', label: '검수', class: 'whitespace-nowrap' },
   { key: 'isActive', label: '추천', class: 'whitespace-nowrap' },
-  { key: 'kakaoMap', label: '카카오맵', class: 'whitespace-nowrap' },
+  { key: 'map', label: '지도', class: 'whitespace-nowrap' },
 ]
 
 const filters = ref<PlaceFilterValue>({})
@@ -175,21 +175,19 @@ const description = computed(
             {{ row.categoryName ?? row.category }}
           </template>
           <template #regionName="{ row }">{{ row.regionName ?? `#${row.regionId}` }}</template>
-          <template #kakaoMap="{ row }">
+          <template #map="{ row }">
             <!-- 줄을 누르면 우리 상세로 가므로, 링크를 누른 것은 줄까지 번지지 않게 막는다. -->
             <a
-              v-if="kakaoPlaceUrl(row)"
-              :href="kakaoPlaceUrl(row) ?? undefined"
+              :href="mapLinkOf(row).url"
               target="_blank"
               rel="noopener noreferrer"
-              :aria-label="`${row.name} 카카오맵에서 보기`"
+              :aria-label="`${row.name} ${mapLinkOf(row).label}에서 보기`"
               class="text-sm text-slate-700 underline"
               @click.stop
               @keydown.stop
             >
-              보기
+              {{ mapLinkOf(row).label }}
             </a>
-            <span v-else class="text-slate-400">—</span>
           </template>
           <template #popularity="{ row }">{{ row.popularity.toFixed(2) }}</template>
           <template #verifyStatus="{ row }">
