@@ -49,6 +49,14 @@ describe('toResourceBody', () => {
     expect('sortOrder' in body).toBe(false)
   })
 
+  it('비울 수 있는 숫자 칸은 고칠 때만 null 로 보내 지운다', () => {
+    const level: ResourceField[] = [
+      { key: 'priceLevel', label: '가격대', type: 'number', clearable: true },
+    ]
+    expect(toResourceBody(level, { priceLevel: '' }, 'edit')).toEqual({ priceLevel: null })
+    expect(toResourceBody(level, { priceLevel: '' }, 'create')).toEqual({})
+  })
+
   it('비운 글자 칸은 null 로 보내 지운다', () => {
     const body = toResourceBody(fields, { name: '강릉', aliases: '' }, 'create')
     expect(body.aliases).toBeNull()

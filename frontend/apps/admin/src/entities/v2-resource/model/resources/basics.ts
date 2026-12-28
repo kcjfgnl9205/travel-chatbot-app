@@ -40,7 +40,14 @@ export const REGIONS: V2ResourceConfig = {
   ],
   fields: [
     { key: 'name', label: '이름', type: 'text', required: true },
-    { key: 'level', label: '단계', type: 'enum', required: true, options: REGION_LEVELS },
+    {
+      key: 'level',
+      label: '단계',
+      type: 'enum',
+      required: true,
+      options: REGION_LEVELS,
+      optionLabels: REGION_LEVEL_LABELS,
+    },
     {
       key: 'countryCode',
       label: '나라 코드',
@@ -53,6 +60,7 @@ export const REGIONS: V2ResourceConfig = {
       label: '상위 지역',
       type: 'number',
       optionsFrom: REGION_OPTIONS,
+      clearable: true,
       hint: '나라면 비워 둔다',
     },
     { key: 'aliases', label: '별칭', type: 'tags', hint: '쉼표로 나눠 적는다' },
@@ -60,7 +68,13 @@ export const REGIONS: V2ResourceConfig = {
     { key: 'currency', label: '통화', type: 'text', hint: 'ISO 4217 세 글자 (KRW)' },
   ],
   filters: [
-    { key: 'level', label: '단계', type: 'enum', options: REGION_LEVELS },
+    {
+      key: 'level',
+      label: '단계',
+      type: 'enum',
+      options: REGION_LEVELS,
+      optionLabels: REGION_LEVEL_LABELS,
+    },
     { key: 'countryCode', label: '나라 코드', type: 'text' },
     { key: 'parentId', label: '상위 지역', type: 'number', optionsFrom: REGION_OPTIONS },
   ],
@@ -137,7 +151,7 @@ export const TAGS: V2ResourceConfig = {
   titleKey: 'name',
   columns: [
     { key: 'id', label: 'id', align: 'right' },
-    { key: 'type', label: '종류', format: 'code' },
+    { key: 'type', label: '종류', nameKey: 'typeName' },
     { key: 'name', label: '이름' },
   ],
   fields: [

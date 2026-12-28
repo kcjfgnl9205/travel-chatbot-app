@@ -68,6 +68,12 @@ export class V2PlaceImageService {
     });
   }
 
+  /** 장소 하나를 지금 찾는다 (관리 화면 버튼). 이미 사진이 있거나 못 찾으면 false. */
+  async findOne(placeId: number): Promise<boolean> {
+    const [row] = await this.places.blankImages({ ids: [placeId], categories: IMAGE_CATEGORIES, limit: 1 });
+    return row ? this.fillOne(row, (await this.meta.get()).regions) : false;
+  }
+
   /** 사진이 빈 장소를 id 순으로 `limit` 곳. 못 찾은 곳에서 맴돌지 않게 `afterId` 로 이어 간다. */
   async fill(input: { regionId?: number; afterId?: number; limit: number }): Promise<ImageFillResult> {
     const rows = await this.places.blankImages({ ...input, categories: IMAGE_CATEGORIES });

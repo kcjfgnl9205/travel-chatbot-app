@@ -303,9 +303,11 @@ DISTRICT 51곳 → CITY(KR) 159곳 → 해외 226곳   # 반드시 이 순서
 
 | 화면 | API |
 |---|---|
-| 장소 목록 (지역·종류·검수 상태로 거르기, 이름 검색) | `GET places?regionId=&category=&verifyStatus=&q=&sort=` |
+| 장소 목록 (나라·지역·종류·검수 상태로 거르기, 이름 검색) | `GET places?countryCode=&regionId=&category=&verifyStatus=&q=&sort=` |
 | 장소 하나 (딸린 것 전부) | `GET places/{id}` |
 | 등록·수정·삭제 | `POST places` · `PATCH places/{id}` · `DELETE places/{id}` |
+| 썸네일 올리기 / 위키미디어에서 찾기 / 빼기 | `POST places/{id}/image` · `POST places/{id}/image/find` · `DELETE places/{id}/image` |
+| 썸네일 없는 곳 모아 보기 / 한꺼번에 찾기 | `GET places?hasImage=false` · `POST places/images/fill?regionId=&afterId=` |
 | 관광지 상세 | `PUT places/{id}/attraction` · `DELETE …` |
 | 영업시간·태그·시설 (통째로 바꾸기) | `PUT places/{id}/hours` · `/tags` · `/facilities` |
 | 태그 다시 달기 (LLM, MANUAL 은 지킨다) | `POST places/{id}/tags/generate` |

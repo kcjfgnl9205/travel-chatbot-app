@@ -93,6 +93,10 @@ export interface ResourceField {
   /** 등록할 때만 받는 칸. 서버가 수정을 막는다(코드를 장소가 가리키므로). */
   immutable?: boolean
   options?: readonly string[]
+  /** 고정 선택지를 코드 대신 보여 줄 말. 없는 코드는 그대로 나온다. */
+  optionLabels?: Record<string, string>
+  /** 서버가 null 을 받는 숫자·참거짓 칸. 고칠 때 비우면 지운다는 뜻으로 null 을 보낸다. */
+  clearable?: boolean
   /** 다른 표에서 고른다. 그 표를 통째로 불러 선택지로 쓴다. */
   optionsFrom?: ResourceOptionsSource
   hint?: string

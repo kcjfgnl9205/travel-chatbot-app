@@ -19,18 +19,26 @@ interface Props {
   config: V2ResourceConfig
   /** 고칠 줄. 없으면 등록이다. */
   row?: ResourceRow | null
+  /** 정해 둔 값(장소 상세에서 여는 객실의 `placeId`). 칸을 보이지 않고 그대로 보낸다. */
+  preset?: Record<string, string>
 }
 
-const props = withDefaults(defineProps<Props>(), { open: false, row: null })
+const props = withDefaults(defineProps<Props>(), {
+  open: false,
+  row: null,
+  preset: () => ({}),
+})
 const emit = defineEmits<{ 'update:open': [value: boolean] }>()
 
 const mode = computed<'create' | 'edit'>(() => (props.row ? 'edit' : 'create'))
-const values = ref(toFormValues(props.config.fields, props.row))
+const values = ref({ ...toFormValues(props.config.fields, props.row), ...props.preset })
 const errors = ref<FormErrors>({})
 
 // 고칠 수 없는 칸은 수정할 때 아예 보여 주지 않는다 — 서버가 받지 않는다.
 const fields = computed(() =>
-  props.config.fields.filter((field) => mode.value === 'create' || !field.immutable),
+  props.config.fields.filter(
+    (field) => !(field.key in props.preset) && (mode.value === 'create' || !field.immutable),
+  ),
 )
 
 const toast = useToast()

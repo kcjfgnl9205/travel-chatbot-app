@@ -16,7 +16,9 @@ vi.mock('vue-router', async (importOriginal) => ({
 const place = {
   id: 101,
   regionId: 3,
+  regionName: '강릉',
   category: 'STAY',
+  categoryName: '숙소',
   name: '파도호텔',
   nameLocal: null,
   nameEn: null,
@@ -31,8 +33,8 @@ const place = {
   indoor: true,
   popularity: 0.5,
   details: null,
-  source: null,
-  sourceId: null,
+  source: 'kakao',
+  sourceId: '7913306',
   isActive: true,
   verifyStatus: 'AUTO',
   verifiedAt: null,
@@ -70,7 +72,15 @@ vi.mock('@/entities/v2-resource/api/useV2ResourceQueries', () => ({
 }))
 
 const fill = vi.fn()
+const runImages = vi.fn()
 vi.mock('@/features/v2-place-edit', () => ({
+  useFillPlaceImages: () => ({
+    running: ref(false),
+    filled: ref(2),
+    missing: ref(1),
+    run: runImages,
+    stop: vi.fn(),
+  }),
   FILL_LIMIT: '20',
   PlaceFormModal: { name: 'PlaceFormModal', render: () => null },
   useEmbeddingMutations: () => ({
@@ -101,6 +111,32 @@ describe('V2PlacesPage', () => {
   it('줄을 누르면 그 장소 상세로 간다', async () => {
     await mount(V2PlacesPage).find('tbody tr').trigger('click')
     expect(push).toHaveBeenCalledWith({ path: '/v2/places/101' })
+  })
+
+  it('지역·종류는 id·코드가 아니라 이름으로 보여 준다', () => {
+    const body = mount(V2PlacesPage).find('tbody').text()
+    expect(body).toContain('강릉')
+    expect(body).toContain('숙소')
+    expect(body).not.toContain('STAY')
+  })
+
+  it('카카오맵 링크는 새 창으로 열리고, 우리 상세로는 넘어가지 않는다', async () => {
+    const link = mount(V2PlacesPage).find('tbody a')
+    expect(link.attributes()).toMatchObject({
+      href: 'https://place.map.kakao.com/7913306',
+      target: '_blank',
+    })
+    await link.trigger('click')
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('"사진 채우기"는 빈 썸네일 찾기를 돌린다', async () => {
+    const wrapper = mount(V2PlacesPage)
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === '사진 채우기')!
+      .trigger('click')
+    expect(runImages).toHaveBeenCalledWith(undefined)
   })
 
   it('"등록"은 빈 폼을 연다', async () => {

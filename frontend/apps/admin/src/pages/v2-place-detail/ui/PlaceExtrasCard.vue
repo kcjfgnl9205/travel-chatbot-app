@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import {
-  ATTRACTION_TYPE_LABELS,
   DAY_LABELS,
   FACILITY_STATUS_LABELS,
-  STAY_TYPE_LABELS,
   TAG_SOURCE_LABELS,
   type PlaceDetail,
 } from '@/entities/v2-place'
@@ -15,8 +13,6 @@ interface Props {
 
 defineProps<Props>()
 const emit = defineEmits<{
-  editStay: []
-  editAttraction: []
   editHours: []
   editTags: []
   editFacilities: []
@@ -33,38 +29,6 @@ function hourText(detail: PlaceDetail, day: number): string {
 
 <template>
   <div class="grid gap-5 lg:grid-cols-2">
-    <Card title="종류별 상세" description="숙소면 숙소 상세를, 관광지면 관광지 상세를 채웁니다.">
-      <template #actions>
-        <Button size="sm" variant="ghost" @click="emit('editStay')">숙소</Button>
-        <Button size="sm" variant="ghost" @click="emit('editAttraction')">관광지</Button>
-      </template>
-      <div class="space-y-2 text-sm">
-        <p v-if="detail.stay" class="text-slate-700">
-          숙소 · {{ STAY_TYPE_LABELS[detail.stay.stayType] ?? detail.stay.stayType }}
-          <span v-if="detail.stay.starRating"> · {{ detail.stay.starRating }}성</span>
-          <span v-if="detail.stay.checkinTime">
-            · 체크인 {{ detail.stay.checkinTime }}/{{ detail.stay.checkoutTime ?? '?' }}
-          </span>
-          <span v-if="detail.stay.minPrice"> · 최저 {{ detail.stay.minPrice }}원</span>
-        </p>
-        <p v-if="detail.attraction" class="text-slate-700">
-          관광지 ·
-          {{
-            ATTRACTION_TYPE_LABELS[detail.attraction.attractionType] ??
-            detail.attraction.attractionType
-          }}
-          <span v-if="detail.attraction.admissionFee !== null">
-            · 입장료 {{ detail.attraction.admissionFee }}원
-          </span>
-          <span v-if="detail.attraction.bestTime"> · {{ detail.attraction.bestTime }}</span>
-        </p>
-        <p v-if="!detail.stay && !detail.attraction" class="text-slate-500">아직 없습니다.</p>
-        <p class="text-slate-500">
-          객실 종류 {{ detail.roomCount }}개 · 예약 링크 {{ detail.links.length }}개
-        </p>
-      </div>
-    </Card>
-
     <Card title="영업시간" description="보낸 요일만 남습니다. 비어 있으면 모름입니다.">
       <template #actions>
         <Button size="sm" variant="ghost" @click="emit('editHours')">고치기</Button>

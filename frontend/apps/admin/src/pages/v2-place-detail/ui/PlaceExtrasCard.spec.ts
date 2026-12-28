@@ -45,8 +45,8 @@ describe('PlaceExtrasCard', () => {
     const wrapper = mount(PlaceExtrasCard, { props: { detail } })
     await wrapper
       .findAll('button')
-      .find((b) => b.text() === '숙소')!
+      .find((b) => b.text() === '고치기')!
       .trigger('click')
-    expect(wrapper.emitted('editStay')).toHaveLength(1)
+    expect(wrapper.emitted('editHours')).toHaveLength(1)
   })
 })

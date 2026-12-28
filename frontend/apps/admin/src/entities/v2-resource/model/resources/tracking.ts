@@ -1,5 +1,18 @@
 import type { V2ResourceConfig } from '../types'
 
+const FILL_STATUS_LABELS: Record<string, string> = {
+  RUNNING: '도는 중',
+  DONE: '끝남',
+  FAILED: '실패',
+}
+
+const LINK_KIND_LABELS: Record<string, string> = {
+  BOOKING: '예약',
+  FLIGHT: '항공권',
+  MAP: '지도',
+  OFFICIAL: '공식',
+}
+
 /** 링크·검색·AI 보충 기록. 봇이 남기고 사람은 보기만 한다 (설계서 13장). */
 
 export const OUTBOUND_LINKS: V2ResourceConfig = {
@@ -18,7 +31,7 @@ export const OUTBOUND_LINKS: V2ResourceConfig = {
     {
       key: 'kind',
       label: '종류',
-      labels: { BOOKING: '예약', FLIGHT: '항공권', MAP: '지도', OFFICIAL: '공식' },
+      labels: LINK_KIND_LABELS,
       class: 'whitespace-nowrap',
     },
     { key: 'merchant', label: '판매처', format: 'code' },
@@ -36,6 +49,7 @@ export const OUTBOUND_LINKS: V2ResourceConfig = {
       label: '종류',
       type: 'enum',
       options: ['BOOKING', 'FLIGHT', 'MAP', 'OFFICIAL'],
+      optionLabels: LINK_KIND_LABELS,
     },
     { key: 'merchant', label: '판매처', type: 'text' },
     { key: 'placeId', label: '장소 id', type: 'number' },
@@ -127,12 +141,12 @@ export const PLACE_FILL_LOGS: V2ResourceConfig = {
       label: '지역',
       nameKey: 'regionName',
     },
-    { key: 'category', label: '종류', format: 'code' },
+    { key: 'category', label: '종류', nameKey: 'categoryName' },
     { key: 'conditionKey', label: '조건' },
     {
       key: 'status',
       label: '상태',
-      labels: { RUNNING: '도는 중', DONE: '끝남', FAILED: '실패' },
+      labels: FILL_STATUS_LABELS,
       class: 'whitespace-nowrap',
     },
     { key: 'foundCount', label: '찾은 수', align: 'right' },
@@ -153,7 +167,13 @@ export const PLACE_FILL_LOGS: V2ResourceConfig = {
       type: 'text',
       optionsFrom: { resource: 'categories', value: 'code', label: 'name' },
     },
-    { key: 'status', label: '상태', type: 'enum', options: ['RUNNING', 'DONE', 'FAILED'] },
+    {
+      key: 'status',
+      label: '상태',
+      type: 'enum',
+      options: ['RUNNING', 'DONE', 'FAILED'],
+      optionLabels: FILL_STATUS_LABELS,
+    },
   ],
   sorts: [{ value: 'recent', label: '최근순' }],
   searchable: false,

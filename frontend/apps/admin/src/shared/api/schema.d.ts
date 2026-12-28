@@ -1003,6 +1003,50 @@ export interface paths {
     patch: operations['V2PlacesAdminController_update']
     trace?: never
   }
+  '/api/v2/admin/places/{id}/image': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 썸네일을 파일로 올려 바꾸기 (Cloudflare R2)
+     * @description 올린 파일의 공개 주소를 `imageUrl` 로 바로 저장하고 출처는 비운다. R2 가 설정되지 않은 서버면 503, R2 가 거절하면 502. ⚠️ 예전 파일은 지우지 않는다 — 단톡방에 이미 나간 카드가 그 주소를 쓴다.
+     */
+    post: operations['V2PlacesAdminController_uploadImage']
+    /**
+     * 썸네일 빼기
+     * @description 카드에 사진 없이 나간다. 올린 파일은 지우지 않는다.
+     */
+    delete: operations['V2PlacesAdminController_clearImage']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/admin/places/{id}/image/find': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 이 장소의 썸네일을 위키미디어에서 찾기
+     * @description 비어 있을 때만 넣는다. 못 찾으면 `imageUrl` 이 null 인 채로 온다. 관광지·바다만 된다.
+     */
+    post: operations['V2PlacesAdminController_findImage']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v2/admin/places/{id}/stay': {
     parameters: {
       query?: never
@@ -3205,11 +3249,15 @@ export interface components {
        * @example 3
        */
       regionId: number
+      /** @description 지역 이름 */
+      regionName: string | null
       /**
        * @description 카테고리 코드
        * @example STAY
        */
       category: string
+      /** @description 카테고리 이름 (목록용 — 보내지 않는다) */
+      categoryName: string | null
       /**
        * @description 이름
        * @example 파도호텔
@@ -4291,6 +4339,8 @@ export interface components {
        * @example MOOD
        */
       type: string
+      /** @description 태그 종류 이름 (목록용 — 보내지 않는다) */
+      typeName: string | null
       /**
        * @description 이름
        * @example 로맨틱
@@ -5012,6 +5062,8 @@ export interface components {
       regionName: string | null
       /** @description 카테고리 */
       category: string
+      /** @description 카테고리 이름 (목록용 — 보내지 않는다) */
+      categoryName: string | null
       /** @description 필수 시설 (이름순) */
       conditionKey: string
       /**
@@ -7088,12 +7140,16 @@ export interface operations {
   V2PlacesAdminController_list: {
     parameters: {
       query?: {
+        /** @description 썸네일이 있는 곳만·없는 곳만 */
+        hasImage?: 'true' | 'false'
         verifyStatus?: 'VERIFIED' | 'AUTO' | 'REJECTED'
         isActive?: 'true' | 'false'
         /** @description 카테고리 코드 */
         category?: unknown
         /** @description 지역 id (그 지역에 바로 붙은 장소만) */
         regionId?: unknown
+        /** @description 나라 코드 (그 나라의 모든 지역) */
+        countryCode?: unknown
         /** @description 이름 앞부분 일치 */
         q?: unknown
         sort?: 'recent' | 'name' | 'popularity' | 'updated'
@@ -7328,6 +7384,187 @@ export interface operations {
         }
       }
       /** @description 값이 틀렸다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 장소 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_uploadImage: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 장소 id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'multipart/form-data': {
+          /**
+           * Format: binary
+           * @description JPEG·PNG·WebP, 5MB 까지
+           */
+          file: string
+        }
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2PlaceDetailDto']
+        }
+      }
+      /** @description 파일이 없거나 JPEG·PNG·WebP 가 아니다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 장소 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 5MB 를 넘는다 */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_clearImage: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 장소 id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2PlaceDetailDto']
+        }
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 없는 장소 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_findImage: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 장소 id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2PlaceDetailDto']
+        }
+      }
+      /** @description 관광지·바다가 아니거나 ATTRACTION_IMAGES 가 꺼져 있다 */
       400: {
         headers: {
           [name: string]: unknown

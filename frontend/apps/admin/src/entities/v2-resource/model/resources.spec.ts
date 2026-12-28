@@ -78,4 +78,16 @@ describe('v2 리소스 설정', () => {
       }
     }
   })
+
+  // 셀렉트에 CITY·RUNNING 같은 코드가 그대로 나오지 않게 한다.
+  it('고정 선택지는 모두 한글 이름이 있다', () => {
+    for (const config of Object.values(V2_RESOURCES)) {
+      const fields = [...config.filters, ...('fields' in config ? config.fields : [])]
+      for (const field of fields) {
+        for (const option of field.options ?? []) {
+          expect(field.optionLabels?.[option], `${config.key}.${field.key}.${option}`).toBeTruthy()
+        }
+      }
+    }
+  })
 })

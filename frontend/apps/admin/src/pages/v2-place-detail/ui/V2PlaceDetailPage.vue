@@ -2,22 +2,26 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { usePlaceQuery } from '@/entities/v2-place'
+import { kakaoPlaceUrl, usePlaceQuery } from '@/entities/v2-place'
 import {
   PlaceDetailModal,
   PlaceFacilitiesModal,
   PlaceFormModal,
   PlaceHoursModal,
+  PlaceImageEditor,
   PlaceTagsModal,
   useEmbeddingMutations,
+  usePlaceDetailMutations,
   usePlaceMutations,
 } from '@/features/v2-place-edit'
 import { AppRoute } from '@/shared/config/routes'
 import { formatDateTime } from '@/shared/lib'
 import { AsyncContent, Button, Card, useModal, useToast } from '@/shared/ui'
 
+import PlaceChildrenCard from './PlaceChildrenCard.vue'
 import PlaceExtrasCard from './PlaceExtrasCard.vue'
 import PlaceInfoCard from './PlaceInfoCard.vue'
+import PlaceKindCard, { type PlaceKind } from './PlaceKindCard.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -28,6 +32,7 @@ const { data: detail, isPending, error, refetch } = usePlaceQuery(id)
 const modal = useModal()
 const toast = useToast()
 const { remove } = usePlaceMutations()
+const { removeStay, removeAttraction } = usePlaceDetailMutations(() => id.value)
 const { generateTags, rebuildEmbedding } = useEmbeddingMutations()
 
 const open = (component: unknown, props: Record<string, unknown>) =>
@@ -41,6 +46,29 @@ function openExtras(kind: 'stay' | 'attraction' | 'hours' | 'tags' | 'facilities
   if (kind === 'facilities') return open(PlaceFacilitiesModal, { facilities: current.facilities })
   return open(PlaceDetailModal, { kind, current: current[kind] })
 }
+
+async function removeKind(kind: PlaceKind) {
+  const title = kind === 'stay' ? '숙소 상세' : '관광지 상세'
+  const ok = await modal.confirm({
+    title: `${title}를 지울까요?`,
+    description:
+      kind === 'stay'
+        ? '장소는 그대로 남습니다. 객실이 있으면 객실을 먼저 지워야 합니다.'
+        : '장소는 그대로 남습니다.',
+    confirmText: '지우기',
+    variant: 'danger',
+  })
+  if (!ok) return
+  try {
+    await (kind === 'stay' ? removeStay : removeAttraction).mutateAsync()
+    toast.success(`${title}를 지웠습니다.`)
+  } catch {
+    // 실패 알림은 중앙 에러 토스트가 띄운다.
+  }
+}
+
+/** 객실·예약 링크는 숙소에만 붙는다. 종류를 바꾸기 전 것이 남았으면 지울 수 있게 보인다. */
+const isStay = computed(() => detail.value?.place.category === 'STAY')
 
 async function runTags() {
   try {
@@ -80,6 +108,8 @@ async function removePlace() {
   }
 }
 
+const kakaoUrl = computed(() => (detail.value ? kakaoPlaceUrl(detail.value.place) : null))
+
 const embeddingText = computed(() => {
   const embedding = detail.value?.embedding
   if (!embedding) return '아직 없습니다. 다시 만들기를 누르세요.'
@@ -93,6 +123,15 @@ const embeddingText = computed(() => {
     <div v-if="detail" class="space-y-5">
       <Card :title="detail.place.name" :description="detail.place.address ?? '주소 없음'">
         <template #actions>
+          <a
+            v-if="kakaoUrl"
+            :href="kakaoUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="self-center px-2 text-sm font-medium text-slate-700 underline"
+          >
+            카카오맵에서 보기
+          </a>
           <Button
             size="sm"
             variant="ghost"
@@ -105,10 +144,26 @@ const embeddingText = computed(() => {
         <PlaceInfoCard :place="detail.place" />
       </Card>
 
+      <Card title="썸네일" description="사용자 카드에는 썸네일·이름·지역만 나갑니다.">
+        <PlaceImageEditor :place="detail.place" />
+      </Card>
+
+      <PlaceKindCard :detail="detail" @edit="openExtras" @remove="removeKind" />
+
+      <PlaceChildrenCard
+        v-if="isStay || detail.roomCount > 0"
+        :place-id="id"
+        resource-key="room-types"
+        :blocked="detail.stay ? '' : '숙소 상세를 먼저 채워야 객실을 등록할 수 있습니다.'"
+      />
+      <PlaceChildrenCard
+        v-if="isStay || detail.links.length > 0"
+        :place-id="id"
+        resource-key="place-links"
+      />
+
       <PlaceExtrasCard
         :detail="detail"
-        @edit-stay="openExtras('stay')"
-        @edit-attraction="openExtras('attraction')"
         @edit-hours="openExtras('hours')"
         @edit-tags="openExtras('tags')"
         @edit-facilities="openExtras('facilities')"

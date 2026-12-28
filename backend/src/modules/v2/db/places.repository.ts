@@ -208,6 +208,14 @@ export class V2PlacesRepository {
     return result.affectedRows === 1;
   }
 
+  /** 사람이 바꾼 사진 (null 이면 뺀다). `updated_at` 을 두는 까닭은 `setBlankImage` 와 같다. */
+  async setImage(placeId: number, url: string | null): Promise<void> {
+    await this.db.execute(
+      'UPDATE v2_places SET image_url = ?, image_source = NULL, updated_at = updated_at WHERE id = ?',
+      [url, placeId],
+    );
+  }
+
   // ---------------------------------------------------------------- 관리 화면
   async hoursOf(placeId: number): Promise<PlaceHourRow[]> {
     return this.db.select<PlaceHourRow>(

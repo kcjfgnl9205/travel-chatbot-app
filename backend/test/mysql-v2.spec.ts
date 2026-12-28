@@ -5,6 +5,7 @@ import { createConnection } from 'mysql2/promise';
 import request from 'supertest';
 
 import { runMigrations, splitStatements } from '../src/migrate';
+import { V2PlacesAdminController } from '../src/modules/v2/admin/places-admin.controller';
 import { V2FillRepository } from '../src/modules/v2/db/fill.repository';
 import { V2PlacesRepository } from '../src/modules/v2/db/places.repository';
 import { MYSQL_POOL_DEFAULTS } from '../src/modules/database/mysql.service';
@@ -150,7 +151,7 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
       description: '강릉 바다 앞 호텔. 오션뷰 객실', popularity: 0.6, verifyStatus: 'VERIFIED',
     });
     expect(hotel.status).toBe(201);
-    expect(hotel.body.place).toMatchObject({ name: '파도호텔', verifyStatus: 'VERIFIED', isActive: true });
+    expect(hotel.body.place).toMatchObject({ name: '파도호텔', regionName: '강릉', verifyStatus: 'VERIFIED', isActive: true });
     expect(hotel.body.place.verifiedAt).not.toBeNull();
     expect(hotel.body).toMatchObject({ stay: null, hours: [], tags: [], embedding: null, roomCount: 0 });
     ids.hotel = hotel.body.place.id;
@@ -204,8 +205,39 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
     ]);
 
     const list = await admin.get(`/places?category=CAFE&sort=name`);
+    expect(list.body.items[0]).toMatchObject({ regionName: '안목', categoryName: '카페' });
+    expect((await admin.get('/tags?type=MOOD')).body.items[0].typeName).toBe('분위기');
+    const korea = await admin.get('/places?category=CAFE&sort=name&countryCode=KR');
+    expect(korea.body.items).toEqual(list.body.items);
+    expect(korea.body.pagination.total).toBe(3);
+    expect((await admin.get('/places?category=CAFE&countryCode=JP')).body.pagination.total).toBe(0);
     expect(list.body.items.map((p: any) => p.name)).toEqual(['경포로스터리', '솔숲카페', '안목바다카페']);
     expect((await admin.get('/places?q=안목')).body.items.map((p: any) => p.name)).toEqual(['안목바다카페']);
+  });
+
+  it('②-1 관리 화면이 쓰는 고치기 — 빈 값으로 지우기, 딸린 것이 있으면 상세를 못 지운다', async () => {
+    const made = await admin.post('/places', {
+      regionId: ids.gangneung, category: 'STAY', name: '임시펜션', lat: 37.8, lng: 128.9,
+      priceLevel: 2, stayMinutes: 30, indoor: true, details: { area: '사천', parking: 'free' },
+    });
+    expect(made.status).toBe(201);
+    const id = made.body.place.id;
+    const cleared = await admin.patch(`/places/${id}`, { priceLevel: null, stayMinutes: null, indoor: null, details: null });
+    expect(cleared.body.place).toMatchObject({ priceLevel: null, stayMinutes: null, indoor: null, details: null });
+
+    await admin.put(`/places/${id}/stay`, { stayType: 'PENSION' });
+    const room = await admin.post('/room-types', { placeId: id, name: '온돌', maxGuests: 4, basePrice: 90000 });
+    expect(room.status).toBe(201);
+    const emptied = await admin.patch(`/room-types/${room.body.id}`, { maxGuests: null, basePrice: null });
+    expect(emptied.body).toMatchObject({ maxGuests: null, basePrice: null });
+    const rooms = await admin.get(`/room-types?placeId=${id}&sort=id&pageSize=100`);
+    expect(rooms.body.items.map((r: any) => r.name)).toEqual(['온돌']);
+
+    expect((await admin.del(`/places/${id}/stay`)).status).toBe(409);
+    expect((await admin.del(`/room-types/${room.body.id}`)).status).toBe(200);
+    expect((await admin.del(`/places/${id}/stay`)).status).toBe(200);
+    expect((await admin.get(`/places/${id}`)).body.stay).toBeNull();
+    expect((await admin.del(`/places/${id}`)).status).toBe(200);
   });
 
   it('③ 태그 생성은 MANUAL 을 지키고, 임베딩을 만든다 · 빠진 임베딩 채우기', async () => {
@@ -255,6 +287,40 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
     await repo.setBlankImage(other, 'https://img.test/c.jpg', 'https://ko.wikipedia.org/wiki/c');
     const patched = await admin.patch(`/places/${other}`, { imageUrl: 'https://img.test/mine.jpg' });
     expect(patched.body.place).toMatchObject({ imageUrl: 'https://img.test/mine.jpg', imageSource: null });
+
+    // 관리 화면 폼은 안 고친 출처까지 같이 보낸다. 예전 출처가 새 사진에 남으면 안 된다.
+    await admin.patch(`/places/${other}`, { imageUrl: 'https://img.test/c.jpg', imageSource: 'https://ko.wikipedia.org/wiki/c' });
+    const form = await admin.patch(`/places/${other}`, {
+      name: '솔숲카페', imageUrl: 'https://img.test/new.jpg', imageSource: 'https://ko.wikipedia.org/wiki/c',
+    });
+    expect(form.body.place).toMatchObject({ imageUrl: 'https://img.test/new.jpg', imageSource: null });
+
+    // 있는 곳·없는 곳만 모아 본다.
+    const names = async (has: string) =>
+      (await admin.get(`/places?category=CAFE&sort=name&hasImage=${has}`)).body.items.map((p: any) => p.name);
+    expect(await names('true')).toEqual(['솔숲카페', '안목바다카페']);
+    expect(await names('false')).toEqual(['경포로스터리']);
+    expect((await admin.get('/places?hasImage=x')).status).toBe(400);
+
+    // 파일 올리기·빼기. 임베딩을 낡게 만들지 않는다.
+    const storage = ctx.app.get(V2PlacesAdminController)['storage'];
+    const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+    const send = (target: number, body: Buffer) =>
+      http().post(`/api/v2/admin/places/${target}/image`).set(auth).attach('file', body, 'a.png');
+    expect((await send(id, png)).status).toBe(503); // R2 설정이 없다
+    jest.spyOn(storage, 'enabled', 'get').mockReturnValue(true);
+    const put = jest.spyOn(storage, 'put').mockImplementation(async (key) => `https://img.test/${key}`);
+    expect((await send(id, Buffer.from('not an image'))).status).toBe(400);
+    expect((await send(999999, png)).status).toBe(404);
+    expect(put).not.toHaveBeenCalled();
+    const uploaded = await send(id, png);
+    expect(uploaded.status).toBe(200);
+    expect(uploaded.body.place.imageUrl).toMatch(new RegExp(`^https://img.test/v2-place/${id}/.+\\.png$`));
+    expect(uploaded.body.place.imageSource).toBeNull();
+    expect(uploaded.body.embedding.stale).toBe(false);
+    expect((await admin.del(`/places/${id}/image`)).body.place.imageUrl).toBeNull();
+    await repo.setBlankImage(id, 'https://img.test/a.jpg', 'https://ko.wikipedia.org/wiki/a');
+    expect((await admin.post(`/places/${id}/image/find`)).status).toBe(400); // 카페는 위키미디어에서 안 찾는다
 
     expect((await admin.post('/places/images/fill?regionId=abc')).status).toBe(400);
     const empty = await admin.post('/places/images/fill?limit=5'); // 관광지·바다가 아직 없다

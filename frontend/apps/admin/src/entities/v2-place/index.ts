@@ -34,3 +34,5 @@ export {
   usePlaceQuery,
   usePlacesQuery,
 } from './api/usePlaceQueries'
+export { mergeDetails, splitDetails } from './lib/details'
+export { kakaoPlaceUrl } from './lib/kakaoMap'

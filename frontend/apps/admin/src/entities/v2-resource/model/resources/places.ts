@@ -70,10 +70,10 @@ export const ROOM_TYPES: V2ResourceConfig = {
   fields: [
     { key: 'placeId', label: '장소 id', type: 'number', required: true },
     { key: 'name', label: '이름', type: 'text', required: true },
-    { key: 'maxGuests', label: '최대 인원', type: 'number' },
+    { key: 'maxGuests', label: '최대 인원', type: 'number', clearable: true },
     { key: 'bedType', label: '침대', type: 'text' },
     { key: 'viewType', label: '전망', type: 'text' },
-    { key: 'basePrice', label: '1박 참고가', type: 'number', hint: '원' },
+    { key: 'basePrice', label: '1박 참고가', type: 'number', hint: '원', clearable: true },
   ],
   filters: [{ key: 'placeId', label: '장소 id', type: 'number' }],
   sorts: [{ value: 'id', label: 'id순' }],

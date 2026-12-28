@@ -4,12 +4,18 @@ import { useRouter } from 'vue-router'
 
 import {
   VERIFY_STATUS_LABELS,
+  kakaoPlaceUrl,
   usePlacesQuery,
   verifyTone,
   type Place,
   type PlacesQuery,
 } from '@/entities/v2-place'
-import { FILL_LIMIT, PlaceFormModal, useEmbeddingMutations } from '@/features/v2-place-edit'
+import {
+  FILL_LIMIT,
+  PlaceFormModal,
+  useEmbeddingMutations,
+  useFillPlaceImages,
+} from '@/features/v2-place-edit'
 import { AppRoute } from '@/shared/config/routes'
 import { formatNumber } from '@/shared/lib'
 import {
@@ -32,11 +38,12 @@ const columns: DataTableColumn[] = [
   { key: 'imageUrl', label: '썸네일', class: 'whitespace-nowrap' },
   { key: 'name', label: '이름' },
   { key: 'category', label: '종류', class: 'whitespace-nowrap' },
-  { key: 'regionId', label: '지역 id', align: 'right' },
+  { key: 'regionName', label: '지역', class: 'whitespace-nowrap' },
   { key: 'priceLevel', label: '가격대', align: 'right' },
   { key: 'popularity', label: '인기도', align: 'right' },
   { key: 'verifyStatus', label: '검수', class: 'whitespace-nowrap' },
   { key: 'isActive', label: '추천', class: 'whitespace-nowrap' },
+  { key: 'kakaoMap', label: '카카오맵', class: 'whitespace-nowrap' },
 ]
 
 const filters = ref<PlaceFilterValue>({})
@@ -72,6 +79,22 @@ const modal = useModal()
 const toast = useToast()
 const { fillEmbeddings } = useEmbeddingMutations()
 
+const images = useFillPlaceImages()
+
+/** 지역을 골라 뒀으면 그 지역만 찾는다. 다시 누르면 지금 묶음까지만 하고 멈춘다. */
+async function fillImages() {
+  if (images.running.value) return images.stop()
+  try {
+    await images.run(filters.value.regionId)
+    const missed = images.missing.value
+      ? ` 못 찾은 ${images.missing.value}곳은 "썸네일이 있나 → 아니오"로 모아 볼 수 있습니다.`
+      : ''
+    toast.success(`사진 ${images.filled.value}개를 찾았습니다.${missed}`)
+  } catch {
+    // 실패 알림은 중앙 에러 토스트가 띄운다.
+  }
+}
+
 const openForm = () => modal.open(PlaceFormModal, { place: null }, { once: false })
 
 const openDetail = (place: Place) =>
@@ -97,6 +120,15 @@ const description = computed(
 <template>
   <Card title="장소" :description="description">
     <template #actions>
+      <Button size="sm" variant="secondary" @click="fillImages">
+        {{
+          images.running.value
+            ? `멈추기 (찾음 ${images.filled.value} · 없음 ${images.missing.value})`
+            : filters.regionId
+              ? '이 지역 사진 채우기'
+              : '사진 채우기'
+        }}
+      </Button>
       <Button
         size="sm"
         variant="secondary"
@@ -140,7 +172,24 @@ const description = computed(
             <span v-else class="text-xs text-slate-400">없음</span>
           </template>
           <template #category="{ row }">
-            <span class="font-mono text-xs text-slate-600">{{ row.category }}</span>
+            {{ row.categoryName ?? row.category }}
+          </template>
+          <template #regionName="{ row }">{{ row.regionName ?? `#${row.regionId}` }}</template>
+          <template #kakaoMap="{ row }">
+            <!-- 줄을 누르면 우리 상세로 가므로, 링크를 누른 것은 줄까지 번지지 않게 막는다. -->
+            <a
+              v-if="kakaoPlaceUrl(row)"
+              :href="kakaoPlaceUrl(row) ?? undefined"
+              target="_blank"
+              rel="noopener noreferrer"
+              :aria-label="`${row.name} 카카오맵에서 보기`"
+              class="text-sm text-slate-700 underline"
+              @click.stop
+              @keydown.stop
+            >
+              보기
+            </a>
+            <span v-else class="text-slate-400">—</span>
           </template>
           <template #popularity="{ row }">{{ row.popularity.toFixed(2) }}</template>
           <template #verifyStatus="{ row }">

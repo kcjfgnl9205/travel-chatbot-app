@@ -6,6 +6,15 @@ import { ResourceDef } from './resource';
 /** `?key=값` 하나. 값은 이미 DB 값으로 바뀌어 있다. */
 export type Filters = Record<string, unknown>;
 
+/** 가리키는 표의 값으로 거르기 — `column` 이 가리키는 행의 `where` 가 `value` 인 것만. */
+export interface RefFilter {
+  column: string;
+  table: string;
+  match: string;
+  where: string;
+  value: unknown;
+}
+
 /**
  * 표 정의(`ResourceDef`) 하나로 도는 SQL. 식별자는 정의에서만 오고(사람 입력이 아니다),
  * 값은 전부 자리표시자(`?`)로 넘긴다.
@@ -16,7 +25,15 @@ export class V2CrudRepository {
 
   async list(
     def: ResourceDef,
-    opts: { filters: Filters; q?: string; sort: string; limit: number; offset: number },
+    opts: {
+      filters: Filters;
+      notNull?: string[];
+      refs?: RefFilter[];
+      q?: string;
+      sort: string;
+      limit: number;
+      offset: number;
+    },
   ): Promise<{ total: number; rows: Record<string, unknown>[] }> {
     const where: string[] = [];
     const params: unknown[] = [];
@@ -26,6 +43,11 @@ export class V2CrudRepository {
         where.push(`${q(column)} = ?`);
         params.push(value);
       }
+    }
+    for (const column of opts.notNull ?? []) where.push(`${q(column)} IS NOT NULL`);
+    for (const ref of opts.refs ?? []) {
+      where.push(`${q(ref.column)} IN (SELECT ${q(ref.match)} FROM ${q(ref.table)} WHERE ${q(ref.where)} = ?)`);
+      params.push(ref.value);
     }
     if (opts.q && def.search?.length) {
       where.push(`(${def.search.map((c) => `${q(c)} LIKE ?`).join(' OR ')})`);

@@ -1,5 +1,7 @@
 import type { ResourceField } from '@/entities/v2-resource'
 
+import { ATTRACTION_TYPE_LABELS, STAY_TYPE_LABELS, VERIFY_STATUS_LABELS } from '../lib/labels'
+
 import { ATTRACTION_TYPES, STAY_TYPES, VERIFY_STATUSES } from './types'
 
 /**
@@ -25,7 +27,7 @@ export const PLACE_FIELDS: ResourceField[] = [
   { key: 'nameLocal', label: '현지어 이름', type: 'text' },
   { key: 'nameEn', label: '영문 이름', type: 'text', hint: '사진을 찾을 때 쓴다' },
   { key: 'imageUrl', label: '썸네일', type: 'text', hint: 'https 주소. 비우면 사진 없이 나간다' },
-  { key: 'imageSource', label: '사진 출처', type: 'text', hint: '사진을 바꾸면 함께 고친다' },
+  { key: 'imageSource', label: '사진 출처', type: 'text', hint: '사진만 바꾸면 비워진다' },
   { key: 'description', label: '설명', type: 'multiline', hint: '임베딩 문장에 들어간다' },
   { key: 'address', label: '주소', type: 'text' },
   { key: 'lat', label: '위도', type: 'number', required: true },
@@ -34,13 +36,26 @@ export const PLACE_FIELDS: ResourceField[] = [
     key: 'priceLevel',
     label: '가격대',
     type: 'number',
+    clearable: true,
     hint: '1(저렴)~4(고가), 그 지역 물가 기준',
   },
-  { key: 'stayMinutes', label: '머무는 시간', type: 'number', hint: '분' },
-  { key: 'indoor', label: '실내인가', type: 'boolean', hint: '비 오는 날 고를 때 쓴다' },
+  { key: 'stayMinutes', label: '머무는 시간', type: 'number', hint: '분', clearable: true },
+  {
+    key: 'indoor',
+    label: '실내인가',
+    type: 'boolean',
+    hint: '비 오는 날 고를 때 쓴다',
+    clearable: true,
+  },
   { key: 'popularity', label: '인기도', type: 'number', hint: '0~1' },
   { key: 'isActive', label: '추천에 쓰나', type: 'boolean', hint: '폐업하면 끈다 — 지우지 않는다' },
-  { key: 'verifyStatus', label: '검수', type: 'enum', options: VERIFY_STATUSES },
+  {
+    key: 'verifyStatus',
+    label: '검수',
+    type: 'enum',
+    options: VERIFY_STATUSES,
+    optionLabels: VERIFY_STATUS_LABELS,
+  },
   { key: 'source', label: '출처', type: 'text', hint: 'manual, tourapi …' },
   { key: 'sourceId', label: '출처 id', type: 'text' },
   { key: 'details', label: '표시용 정보', type: 'json', hint: '대표메뉴, area, breakTime 등' },
@@ -48,7 +63,14 @@ export const PLACE_FIELDS: ResourceField[] = [
 
 /** 숙소 상세 (`PUT places/{id}/stay`). */
 export const STAY_FIELDS: ResourceField[] = [
-  { key: 'stayType', label: '숙소 종류', type: 'enum', required: true, options: STAY_TYPES },
+  {
+    key: 'stayType',
+    label: '숙소 종류',
+    type: 'enum',
+    required: true,
+    options: STAY_TYPES,
+    optionLabels: STAY_TYPE_LABELS,
+  },
   { key: 'starRating', label: '성급', type: 'number', hint: '1~5' },
   { key: 'checkinTime', label: '체크인', type: 'text', hint: 'HH:MM' },
   { key: 'checkoutTime', label: '체크아웃', type: 'text', hint: 'HH:MM' },
@@ -63,6 +85,7 @@ export const ATTRACTION_FIELDS: ResourceField[] = [
     type: 'enum',
     required: true,
     options: ATTRACTION_TYPES,
+    optionLabels: ATTRACTION_TYPE_LABELS,
   },
   { key: 'admissionFee', label: '입장료', type: 'number', hint: '원 — 무료면 0' },
   { key: 'needBooking', label: '예약이 필요한가', type: 'boolean' },
@@ -70,22 +93,52 @@ export const ATTRACTION_FIELDS: ResourceField[] = [
   { key: 'officialUrl', label: '공식 홈페이지', type: 'text' },
 ]
 
-/** 목록 위 조건. 공용 필터 줄(`ResourceFormField`)이 그대로 그린다. */
+/**
+ * 목록 위 조건. 첫 줄은 이름 찾기와 나라 → 지역, 둘째 줄은 나머지(`row`).
+ * 나라를 고르면 지역 선택지가 그 나라로 좁혀지고, 나라만 골라도 서버가 그 나라로 거른다.
+ */
 export const PLACE_FILTERS: ResourceField[] = [
+  {
+    key: 'countryCode',
+    label: '나라',
+    type: 'text',
+    optionsFrom: {
+      resource: 'regions',
+      value: 'countryCode',
+      label: 'name',
+      query: { level: 'COUNTRY' },
+    },
+    row: 0,
+  },
   {
     key: 'regionId',
     label: '지역',
     type: 'number',
-    optionsFrom: { resource: 'regions', value: 'id', label: 'name' },
+    optionsFrom: {
+      resource: 'regions',
+      value: 'id',
+      label: 'name',
+      queryFrom: { countryCode: 'countryCode' },
+    },
+    row: 0,
   },
   {
     key: 'category',
     label: '종류',
     type: 'text',
     optionsFrom: { resource: 'categories', value: 'code', label: 'name' },
+    row: 1,
   },
-  { key: 'verifyStatus', label: '검수', type: 'enum', options: VERIFY_STATUSES },
-  { key: 'isActive', label: '추천에 쓰나', type: 'boolean' },
+  {
+    key: 'verifyStatus',
+    label: '검수',
+    type: 'enum',
+    options: VERIFY_STATUSES,
+    optionLabels: VERIFY_STATUS_LABELS,
+    row: 1,
+  },
+  { key: 'isActive', label: '추천에 쓰나', type: 'boolean', row: 1 },
+  { key: 'hasImage', label: '썸네일이 있나', type: 'boolean', row: 1 },
 ]
 
 /** 목록 정렬. 서버가 받는 값과 같다. */

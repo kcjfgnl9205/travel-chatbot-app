@@ -99,6 +99,15 @@ describe('V2ResourcePage', () => {
     expect(open.mock.calls[0]![1]).toMatchObject({ row: { name: '강릉' } })
   })
 
+  it('지역에서만 "태그"로 그 지역의 태그 창을 연다', async () => {
+    await mountPage()
+      .findAll('tbody button')
+      .find((b) => b.text() === '태그')!
+      .trigger('click')
+    expect(open.mock.calls[0]![1]).toEqual({ regionId: 7, regionName: '강릉' })
+    expect(mountPage('outbound-links').text()).not.toContain('태그')
+  })
+
   // 봇이 남긴 기록은 보기만 된다 — 단추를 그리면 서버가 405 로 막는다.
   it('보기만 되는 표에는 "관리" 칸도 "등록" 단추도 없다', () => {
     const wrapper = mountPage('outbound-links')

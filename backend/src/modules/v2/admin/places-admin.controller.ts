@@ -1,4 +1,7 @@
+import { randomUUID } from 'crypto';
+
 import {
+  BadGatewayException,
   BadRequestException,
   Body,
   ConflictException,
@@ -6,6 +9,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  Logger,
   NotFoundException,
   Param,
   ParseIntPipe,
@@ -14,20 +18,28 @@ import {
   Put,
   Query,
   ServiceUnavailableException,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBadRequestResponse,
   ApiBody,
   ApiConflictResponse,
+  ApiConsumes,
   ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiPayloadTooLargeResponse,
   ApiQuery,
 } from '@nestjs/swagger';
 
 import { pageOf, paginationOf } from '../../../common/pagination';
+import { sniffImage } from '../../../common/storage/image-type';
+import { R2Storage } from '../../../common/storage/r2-storage';
+import { MAX_IMAGE_BYTES } from '../../attraction/attraction-admin.controller';
 import { EnrichUnavailableError, V2PlaceEnrichService } from '../ai/place-enrich.service';
 import { V2EmbeddingService } from '../ai/embedding.service';
 import {
@@ -41,7 +53,7 @@ import {
   MAX_IMPORT,
   V2PlaceFillService,
 } from '../ai/place-fill.service';
-import { V2PlaceImageService } from '../ai/place-image.service';
+import { IMAGE_CATEGORIES, V2PlaceImageService } from '../ai/place-image.service';
 import { V2FillRepository } from '../db/fill.repository';
 import { PlaceTagRow, V2PlacesRepository } from '../db/places.repository';
 import { V2MetaService } from '../recommend/meta.service';
@@ -102,6 +114,8 @@ const MAX_IMAGE_FILL = 30;
 @Controller(`${V2_ADMIN_PREFIX}/places`)
 @V2Admin('v2 관리 · 장소')
 export class V2PlacesAdminController {
+  private readonly logger = new Logger(V2PlacesAdminController.name);
+
   constructor(
     private readonly crud: V2CrudRepository,
     private readonly places: V2PlacesRepository,
@@ -111,6 +125,7 @@ export class V2PlacesAdminController {
     private readonly fills: V2PlaceFillService,
     private readonly fillRepo: V2FillRepository,
     private readonly images: V2PlaceImageService,
+    private readonly storage: R2Storage,
   ) {}
 
   // ---------------------------------------------------------------- 장소 본문
@@ -121,16 +136,27 @@ export class V2PlacesAdminController {
   @ApiQuery({ name: 'pageSize', required: false, example: 20 })
   @ApiQuery({ name: 'sort', required: false, enum: Object.keys(PLACES.sorts) })
   @ApiQuery({ name: 'q', required: false, description: '이름 앞부분 일치' })
+  @ApiQuery({ name: 'countryCode', required: false, description: '나라 코드 (그 나라의 모든 지역)', example: 'KR' })
   @ApiQuery({ name: 'regionId', required: false, description: '지역 id (그 지역에 바로 붙은 장소만)' })
   @ApiQuery({ name: 'category', required: false, description: '카테고리 코드' })
   @ApiQuery({ name: 'isActive', required: false, enum: ['true', 'false'] })
   @ApiQuery({ name: 'verifyStatus', required: false, enum: ['VERIFIED', 'AUTO', 'REJECTED'] })
+  @ApiQuery({ name: 'hasImage', required: false, enum: ['true', 'false'], description: '썸네일이 있는 곳만·없는 곳만' })
   async list(@Query() query: Record<string, string>) {
     const page = pageOf(query.page, query.pageSize);
     const sort = PLACES.sorts[query.sort || 'recent'];
     if (!sort) throw new BadRequestException(`sort 는 ${Object.keys(PLACES.sorts).join(' · ')} 중 하나다`);
+    const hasImage = query.hasImage || undefined;
+    if (hasImage && hasImage !== 'true' && hasImage !== 'false') throw new BadRequestException('hasImage 는 true·false 다');
     const { total, rows } = await this.crud.list(PLACES, {
-      filters: filtersOf(PLACE_COLUMNS.filter((c) => c.filter), query),
+      filters: {
+        ...filtersOf(PLACE_COLUMNS.filter((c) => c.filter), query),
+        ...(hasImage === 'false' ? { image_url: null } : {}),
+      },
+      notNull: hasImage === 'true' ? ['image_url'] : [],
+      refs: query.countryCode
+        ? [{ column: 'region_id', table: 'v2_regions', match: 'id', where: 'country_code', value: query.countryCode }]
+        : [],
       q: query.q?.trim() || undefined,
       sort,
       limit: page.limit,
@@ -183,9 +209,11 @@ export class V2PlacesAdminController {
     if ('verify_status' in values && values.verify_status !== before.verify_status) {
       values.verified_at = values.verify_status === 'VERIFIED' ? new Date() : null;
     }
-    // 출처는 그 사진의 것이다. 사진만 바꾸면 남의 출처가 남으므로 비운다.
-    if ('image_url' in values && !('image_source' in values) && values.image_url !== before.image_url) {
-      values.image_source = null;
+    // 출처는 그 사진의 것이다. 사진만 바꾸면 남의 출처가 남으므로 비운다. 관리 화면 폼은
+    // 안 고친 칸까지 다 보내므로, 출처가 예전 값 그대로 온 것도 "안 고쳤다" 로 본다.
+    if ('image_url' in values && values.image_url !== before.image_url) {
+      const source = values.image_source;
+      if (source === undefined || source === before.image_source) values.image_source = null;
     }
     await this.crud.update(PLACES, id, values);
     return this.detail(id);
@@ -212,6 +240,80 @@ export class V2PlacesAdminController {
     }
     await this.places.deleteCascade(id);
     return toApi(PLACE_COLUMNS, row);
+  }
+
+  // ---------------------------------------------------------------- 썸네일
+  @Post(':id/image')
+  @ID
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_IMAGE_BYTES, files: 1 } }))
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary', description: 'JPEG·PNG·WebP, 5MB 까지' } },
+    },
+  })
+  @ApiOperation({
+    summary: '썸네일을 파일로 올려 바꾸기 (Cloudflare R2)',
+    description:
+      '올린 파일의 공개 주소를 `imageUrl` 로 바로 저장하고 출처는 비운다. R2 가 설정되지 않은 서버면 503, ' +
+      'R2 가 거절하면 502. ⚠️ 예전 파일은 지우지 않는다 — 단톡방에 이미 나간 카드가 그 주소를 쓴다.',
+  })
+  @ApiOkResponse({ type: V2PlaceDetailDto })
+  @ApiNotFoundResponse({ description: '없는 장소' })
+  @ApiBadRequestResponse({ description: '파일이 없거나 JPEG·PNG·WebP 가 아니다' })
+  @ApiPayloadTooLargeResponse({ description: '5MB 를 넘는다' })
+  async uploadImage(@Param('id', ParseIntPipe) id: number, @UploadedFile() file?: { buffer: Buffer }) {
+    if (!this.storage.enabled) throw new ServiceUnavailableException('사진 업로드 저장소(R2)가 설정되지 않았다');
+    if (!file?.buffer?.length) throw new BadRequestException('file 이 필요하다 (multipart/form-data)');
+    const type = sniffImage(file.buffer);
+    if (!type) throw new BadRequestException('JPEG·PNG·WebP 만 올릴 수 있다');
+    // 없는 장소면 올리기 전에 막는다 — 올린 뒤에 알면 주인 없는 파일이 남는다.
+    await this.found(id);
+    // 사진마다 새 키다. 같은 키에 덮어쓰면 카카오·Cloudflare 캐시에 옛 사진이 남는다.
+    const key = `v2-place/${id}/${randomUUID()}.${type.ext}`;
+    let url: string;
+    try {
+      url = await this.storage.put(key, file.buffer, type.contentType);
+    } catch (err) {
+      this.logger.warn(`r2 upload failed place=${id} key=${key} err=${err}`);
+      throw new BadGatewayException('사진 저장소(R2)에 올리지 못했다');
+    }
+    await this.places.setImage(id, url);
+    return this.detail(id);
+  }
+
+  @Post(':id/image/find')
+  @ID
+  @HttpCode(200)
+  @ApiOperation({
+    summary: '이 장소의 썸네일을 위키미디어에서 찾기',
+    description: '비어 있을 때만 넣는다. 못 찾으면 `imageUrl` 이 null 인 채로 온다. 관광지·바다만 된다.',
+  })
+  @ApiOkResponse({ type: V2PlaceDetailDto })
+  @ApiNotFoundResponse({ description: '없는 장소' })
+  @ApiBadRequestResponse({ description: '관광지·바다가 아니거나 ATTRACTION_IMAGES 가 꺼져 있다' })
+  async findImage(@Param('id', ParseIntPipe) id: number) {
+    const place = await this.found(id);
+    if (!this.images.enabled) throw new BadRequestException('ATTRACTION_IMAGES 가 꺼져 있다');
+    if (!IMAGE_CATEGORIES.includes(String(place.category))) {
+      throw new BadRequestException('관광지·바다만 위키미디어에서 찾는다. 다른 종류는 직접 올린다');
+    }
+    await this.images.findOne(id);
+    return this.detail(id);
+  }
+
+  @Delete(':id/image')
+  @ID
+  @ApiOperation({ summary: '썸네일 빼기', description: '카드에 사진 없이 나간다. 올린 파일은 지우지 않는다.' })
+  @ApiOkResponse({ type: V2PlaceDetailDto })
+  @ApiNotFoundResponse({ description: '없는 장소' })
+  async clearImage(@Param('id', ParseIntPipe) id: number) {
+    await this.found(id);
+    await this.places.setImage(id, null);
+    return this.detail(id);
   }
 
   // ---------------------------------------------------------------- 상세

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { R2Storage } from '../../../common/storage/r2-storage';
 import { OpenAiModule } from '../../openai/openai.module';
 import { V2PlaceEnrichService } from '../ai/place-enrich.service';
 import { V2CoreModule } from '../v2-core.module';
@@ -26,6 +27,6 @@ import { V2TestRunsRepository } from '../db/test-runs.repository';
     V2FlightCountriesAdminController,
     ...[...RESOURCES, TEST_SESSIONS, TEST_RUNS].map(crudController),
   ],
-  providers: [V2PlaceEnrichService, V2TestRunsService, V2TestRunsRepository],
+  providers: [V2PlaceEnrichService, V2TestRunsService, V2TestRunsRepository, R2Storage],
 })
 export class V2AdminModule {}

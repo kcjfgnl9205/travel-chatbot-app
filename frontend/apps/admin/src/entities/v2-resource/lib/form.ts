@@ -59,7 +59,9 @@ export function toResourceBody(
     if (!raw) {
       // 숫자·참거짓·고른 값은 서버에 기본값이 있거나 꼭 있어야 하는 칸이다 —
       // `null` 로 보내면 거절당한다. 비워 둔다는 뜻으로 아예 빼고 보낸다.
-      if (!KEEPS_EMPTY.has(field.type)) body[field.key] = null
+      // 다만 서버가 null 을 받는 칸(`clearable`)을 고치다 비웠으면 지운다는 뜻이다.
+      const cleared = mode === 'edit' && field.clearable
+      if (cleared || !KEEPS_EMPTY.has(field.type)) body[field.key] = null
       continue
     }
     body[field.key] = toBodyValue(field, raw)

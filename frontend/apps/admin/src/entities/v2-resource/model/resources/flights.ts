@@ -40,6 +40,7 @@ export const FLIGHT_CITIES: V2ResourceConfig = {
       label: '연결할 지역',
       type: 'number',
       optionsFrom: REGION_OPTIONS,
+      clearable: true,
     },
     {
       key: 'providerCodes',

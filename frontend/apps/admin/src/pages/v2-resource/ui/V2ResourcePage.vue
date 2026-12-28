@@ -9,6 +9,7 @@ import {
   type ResourceRow,
   type V2ResourceKey,
 } from '@/entities/v2-resource'
+import { RegionTagsModal } from '@/features/v2-place-edit'
 import { ResourceFormModal, useV2ResourceMutations } from '@/features/v2-resource-edit'
 import { formatNumber } from '@/shared/lib'
 import {
@@ -87,6 +88,14 @@ const { remove } = useV2ResourceMutations(config)
 const openForm = (row: ResourceRow | null) =>
   modal.open(ResourceFormModal, { config: config.value, row }, { once: false })
 
+/** 지역에만 있는 것. 태그는 딴 표(`v2_region_tags`)라 폼이 아니라 창을 따로 연다. */
+const openRegionTags = (row: ResourceRow) =>
+  modal.open(
+    RegionTagsModal,
+    { regionId: Number(row.id), regionName: String(row.name) },
+    { once: false },
+  )
+
 async function removeRow(row: ResourceRow) {
   const idKey = config.value.idKey
   if (!idKey) return
@@ -142,6 +151,14 @@ const actionClass =
           </template>
 
           <template #actions="{ row }">
+            <button
+              v-if="resourceKey === 'regions'"
+              type="button"
+              :class="actionClass"
+              @click="openRegionTags(row)"
+            >
+              태그
+            </button>
             <button v-if="canEdit" type="button" :class="actionClass" @click="openForm(row)">
               고치기
             </button>

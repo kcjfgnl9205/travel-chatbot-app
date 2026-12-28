@@ -38,7 +38,10 @@ const BOOLEAN_CHOICES = [
 const choices = computed(() => {
   if (props.field.type === 'boolean') return BOOLEAN_CHOICES
   if (props.field.optionsFrom) return loaded.value ?? []
-  return (props.field.options ?? []).map((value) => ({ value, label: value }))
+  return (props.field.options ?? []).map((value) => ({
+    value,
+    label: props.field.optionLabels?.[value] ?? value,
+  }))
 })
 
 // 숫자·월은 브라우저 입력기를 쓴다 — 월은 달력에서 고르면 YYYY-MM 이 들어온다

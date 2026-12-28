@@ -1,14 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
-import { PLACE_FIELDS, type Place } from '@/entities/v2-place'
-import {
-  ResourceFormField,
-  toFormValues,
-  toResourceBody,
-  validateResourceForm,
-  type FormErrors,
-} from '@/entities/v2-resource'
+import type { Place } from '@/entities/v2-place'
+import { ResourceFormField, type FormErrors } from '@/entities/v2-resource'
 import { Button, Modal, useToast } from '@/shared/ui'
 
 import {
@@ -16,6 +10,12 @@ import {
   type PlaceCreateBody,
   type PlaceUpdateBody,
 } from '../api/usePlaceMutations'
+import {
+  PLACE_FORM_FIELDS,
+  toPlaceBody,
+  toPlaceFormValues,
+  validatePlaceForm,
+} from '../lib/placeForm'
 
 interface Props {
   open?: boolean
@@ -27,7 +27,7 @@ const props = withDefaults(defineProps<Props>(), { open: false, place: null })
 const emit = defineEmits<{ 'update:open': [value: boolean] }>()
 
 const mode = computed<'create' | 'edit'>(() => (props.place ? 'edit' : 'create'))
-const values = ref(toFormValues(PLACE_FIELDS, props.place ?? null))
+const values = ref(toPlaceFormValues(props.place ?? null))
 const errors = ref<FormErrors>({})
 
 const toast = useToast()
@@ -35,10 +35,10 @@ const { create, update } = usePlaceMutations()
 const isPending = computed(() => create.isPending.value || update.isPending.value)
 
 async function submit() {
-  errors.value = validateResourceForm(PLACE_FIELDS, values.value, mode.value)
+  errors.value = validatePlaceForm(values.value, mode.value)
   if (Object.keys(errors.value).length) return
 
-  const body = toResourceBody(PLACE_FIELDS, values.value, mode.value)
+  const body = toPlaceBody(values.value, mode.value)
   const place = props.place
   try {
     if (place) {
@@ -66,7 +66,7 @@ async function submit() {
     <form class="space-y-4" novalidate @submit.prevent="submit">
       <div class="grid gap-4 sm:grid-cols-2">
         <ResourceFormField
-          v-for="field in PLACE_FIELDS"
+          v-for="field in PLACE_FORM_FIELDS"
           :key="field.key"
           :field="field"
           :class="field.type === 'multiline' || field.type === 'json' ? 'sm:col-span-2' : ''"

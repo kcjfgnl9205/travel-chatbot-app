@@ -37,6 +37,13 @@ const regionName: ColumnDef = lookupName(
   'regionId 가 가리키는 지역 이름. 없거나 비어 있으면 null (목록용 — 보내지 않는다)',
 );
 
+/** `category` 코드의 한글 이름. */
+const categoryName: ColumnDef = lookupName(
+  'category_name',
+  { from: 'category', table: 'v2_categories', match: 'code', pick: 'name' },
+  '카테고리 이름 (목록용 — 보내지 않는다)',
+);
+
 /** 도시 코드(`origin_city`·`dest_city`)의 항공 도시 이름. */
 const cityName = (column: string, from: string, what: string): ColumnDef =>
   lookupName(
@@ -182,6 +189,11 @@ export const TAGS: ResourceDef = {
   columns: [
     autoId(),
     { column: 'type', type: 'string', description: '태그 종류 코드', required: true, maxLength: 30, filter: true, example: 'MOOD' },
+    lookupName(
+      'type_name',
+      { from: 'type', table: 'v2_tag_types', match: 'code', pick: 'name' },
+      '태그 종류 이름 (목록용 — 보내지 않는다)',
+    ),
     { column: 'name', type: 'string', description: '이름', required: true, maxLength: 30, example: '로맨틱' },
   ],
   search: ['name'],
@@ -531,6 +543,7 @@ export const FILL_LOGS: ResourceDef = {
     { column: 'region_id', type: 'int', description: '지역', readOnly: true, filter: true },
     regionName,
     { column: 'category', type: 'string', description: '카테고리', readOnly: true, filter: true },
+    categoryName,
     { column: 'condition_key', type: 'string', description: '필수 시설 (이름순)', readOnly: true },
     { column: 'status', type: 'enum', values: ['RUNNING', 'DONE', 'FAILED'], description: '상태', readOnly: true, filter: true },
     { column: 'found_count', type: 'int', description: '찾은 수', readOnly: true },
@@ -659,7 +672,9 @@ export const VERIFY_STATUSES = ['VERIFIED', 'AUTO', 'REJECTED'] as const;
 export const PLACE_COLUMNS: ColumnDef[] = [
   autoId('장소 id'),
   { column: 'region_id', type: 'int', description: '지역 id', required: true, filter: true, example: 3 },
+  lookupName('region_name', { from: 'region_id', table: 'v2_regions', match: 'id', pick: 'name' }, '지역 이름'),
   { column: 'category', type: 'string', description: '카테고리 코드', required: true, maxLength: 30, filter: true, example: 'STAY' },
+  categoryName,
   { column: 'name', type: 'string', description: '이름', required: true, maxLength: 100, example: '파도호텔' },
   { column: 'name_local', type: 'string', description: '현지어 이름', nullable: true, maxLength: 200 },
   { column: 'name_en', type: 'string', description: '영문 이름. 위키미디어 사진 찾기에 쓴다', nullable: true, maxLength: 200, example: 'Ojukheon' },

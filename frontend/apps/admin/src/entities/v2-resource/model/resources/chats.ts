@@ -1,5 +1,7 @@
 import type { V2ResourceConfig } from '../types'
 
+const ROLE_LABELS: Record<string, string> = { USER: '사용자', ASSISTANT: '봇' }
+
 /** 봇이 남긴 대화·코스 기록. 사람이 만들지 않는다. */
 
 export const CHAT_SESSIONS: V2ResourceConfig = {
@@ -40,7 +42,7 @@ export const CHAT_MESSAGES: V2ResourceConfig = {
   columns: [
     { key: 'id', label: 'id', align: 'right' },
     { key: 'sessionId', label: '대화', align: 'right' },
-    { key: 'role', label: '누가', labels: { USER: '사용자', ASSISTANT: '봇' } },
+    { key: 'role', label: '누가', labels: ROLE_LABELS },
     { key: 'content', label: '내용', class: 'max-w-[24rem] truncate' },
     { key: 'rewrittenQuery', label: '다시 쓴 질의', class: 'max-w-[16rem] truncate' },
     { key: 'placeIds', label: '추천', format: 'list' },
@@ -54,6 +56,7 @@ export const CHAT_MESSAGES: V2ResourceConfig = {
       label: '누가',
       type: 'enum',
       options: ['USER', 'ASSISTANT'],
+      optionLabels: ROLE_LABELS,
     },
   ],
   sorts: [
