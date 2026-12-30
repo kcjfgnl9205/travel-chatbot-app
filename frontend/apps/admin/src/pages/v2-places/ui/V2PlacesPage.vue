@@ -15,6 +15,7 @@ import {
   PlaceFormModal,
   useEmbeddingMutations,
   useFillPlaceImages,
+  useRerankPopularity,
 } from '@/features/v2-place-edit'
 import { AppRoute } from '@/shared/config/routes'
 import { formatNumber } from '@/shared/lib'
@@ -112,6 +113,42 @@ async function fill() {
   }
 }
 
+const rerank = useRerankPopularity()
+
+/**
+ * 고른 지역의 인기 순위를 다시 매긴다. 인기도를 덮어쓰고 모델을 한 번 부르므로 먼저 묻는다.
+ *
+ * 인기도는 장소를 받을 때 그 요청 안에서만 매겨져서, 같은 강릉이라도 경포·안목에 1위가
+ * 따로 생긴다. 조건을 말하지 않은 질문은 인기도로 줄을 세우므로 그만큼 순서가 흐려진다.
+ */
+async function rerankPopularity() {
+  const regionId = Number(filters.value.regionId)
+  if (!regionId) return
+  const ok = await modal.confirm({
+    title: '인기 순위를 다시 매길까요?',
+    description:
+      '고른 지역 아래(동네 포함)의 관광지·바다를 한 줄로 다시 세우고 인기도를 덮어씁니다. 되돌릴 수 없습니다.',
+    confirmText: '다시 매기기',
+  })
+  if (!ok) return
+  try {
+    const result = await rerank.mutateAsync(regionId)
+    if (result.total < 2) {
+      toast.info(`${result.regionName}에 줄 세울 관광지·바다가 없습니다.`)
+      return
+    }
+    const missed =
+      result.ordered < result.total
+        ? ` (모델이 ${result.total - result.ordered}곳을 빠뜨려 뒤에 붙였습니다)`
+        : ''
+    toast.success(
+      `${result.regionName} ${result.total}곳을 다시 세웠습니다. 1위 ${result.places[0]?.name}.${missed}`,
+    )
+  } catch {
+    // 실패 알림은 중앙 에러 토스트가 띄운다.
+  }
+}
+
 const description = computed(
   () => `추천 대상 장소 (총 ${formatNumber(total.value)}개). 줄을 누르면 상세로 갑니다.`,
 )
@@ -128,6 +165,16 @@ const description = computed(
               ? '이 지역 사진 채우기'
               : '사진 채우기'
         }}
+      </Button>
+      <!-- 지역을 골라야 누를 수 있다 — 인기 축은 시·군 하나다 -->
+      <Button
+        size="sm"
+        variant="secondary"
+        :disabled="!filters.regionId || rerank.isPending.value"
+        :title="filters.regionId ? '' : '먼저 지역을 고르세요'"
+        @click="rerankPopularity"
+      >
+        {{ rerank.isPending.value ? '세우는 중…' : '인기순 다시 매기기' }}
       </Button>
       <Button
         size="sm"

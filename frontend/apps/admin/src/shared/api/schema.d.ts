@@ -1309,6 +1309,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v2/admin/places/popularity/rerank': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 시·군 하나의 인기 순위를 다시 매기기
+     * @description 인기도는 받기·채우기 한 번 안에서만 매겨져서, 같은 시·군이라도 동네마다 1.0 짜리 1등이 따로 생긴다. 조건 없는 질문("강릉 관광지")은 인기도가 점수의 90% 라 그 동점자들이 순서를 흐린다. 이 버튼은 **시·군 아래 전부**(동네 포함)를 모델에게 주고 순서만 받아 인기도를 1.0 → 0 쪽으로 다시 쓴다. 모델은 이미 등록된 번호 중에서만 고르므로 새 장소가 들어오지 않는다. 한 번에 200곳까지. `?dryRun=true` 면 저장하지 않고 순서만 돌려준다.
+     */
+    post: operations['V2PlacesAdminController_rerank']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v2/admin/places/fill/logs': {
     parameters: {
       query?: never
@@ -3995,6 +4015,53 @@ export interface components {
       center?: components['schemas']['V2ImportCenterBody']
       /** @description 한 지역 몫. 최대 100곳 */
       places: components['schemas']['V2ImportPlaceBody'][]
+    }
+    V2RerankBody: {
+      /**
+       * @description 시·군 id. 동네를 주면 그 위 시·군으로 올려 잡는다
+       * @example 3
+       */
+      regionId?: number
+      /**
+       * @description 지역 이름 (regionId 대신)
+       * @example 강릉
+       */
+      regionName?: string
+      /**
+       * @description 함께 줄 세울 종류. 비우면 관광지·바다 (같이 나가는 것은 같이 센다)
+       * @example [
+       *       "ATTRACTION",
+       *       "BEACH"
+       *     ]
+       */
+      categories?: ('ATTRACTION' | 'BEACH' | 'RESTAURANT' | 'CAFE')[]
+    }
+    V2RerankPlaceDto: {
+      /** @description 장소 id */
+      id: number
+      /** @description 장소 이름 */
+      name: string
+      /** @description 종류 코드 */
+      category: string
+      /** @description 그 장소가 들어 있는 지역 */
+      regionName: string
+      /** @description 다시 매긴 인기도 (1등 1.0) */
+      popularity: number
+    }
+    V2RerankDto: {
+      /** @description 실제로 줄 세운 시·군 id */
+      regionId: number
+      regionName: string
+      /** @description 함께 센 종류 */
+      categories: string[]
+      /** @description 줄 세운 장소 수 */
+      total: number
+      /** @description 모델이 자리를 정해 준 수. total 보다 적으면 나머지는 원래 순서로 뒤에 붙었다 */
+      ordered: number
+      /** @description 저장하지 않고 순서만 봤다 */
+      dryRun: boolean
+      /** @description 새 순서. 1등이 맨 앞 */
+      places: components['schemas']['V2RerankPlaceDto'][]
     }
     V2FillLogDeletedDto: {
       /** @description 지운 기록 줄 수 (조건별로 여러 줄일 수 있다) */
@@ -8403,6 +8470,60 @@ export interface operations {
         }
       }
       /** @description 모르는 지역·종류이거나 장소 목록이 비었다 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인 토큰·X-Debug-Token 이 없거나 틀렸다 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 로그인은 됐지만 관리자(admin)가 아니다 */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description DB 를 쓸 수 없다 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  V2PlacesAdminController_rerank: {
+    parameters: {
+      query?: {
+        /** @description 저장하지 않고 순서만 */
+        dryRun?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2RerankBody']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['V2RerankDto']
+        }
+      }
+      /** @description 모르는 지역·종류이거나 시·군이 아니거나 키가 없다 */
       400: {
         headers: {
           [name: string]: unknown

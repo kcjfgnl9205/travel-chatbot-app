@@ -1,7 +1,8 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive, ref } from 'vue'
 
+import PlaceFilters from './PlaceFilters.vue'
 import V2PlacesPage from './V2PlacesPage.vue'
 
 const route = reactive({ query: {} as Record<string, string> })
@@ -73,6 +74,7 @@ vi.mock('@/entities/v2-resource/api/useV2ResourceQueries', () => ({
 
 const fill = vi.fn()
 const runImages = vi.fn()
+const rerank = vi.fn()
 vi.mock('@/features/v2-place-edit', () => ({
   useFillPlaceImages: () => ({
     running: ref(false),
@@ -86,12 +88,14 @@ vi.mock('@/features/v2-place-edit', () => ({
   useEmbeddingMutations: () => ({
     fillEmbeddings: { isPending: ref(false), mutateAsync: fill },
   }),
+  useRerankPopularity: () => ({ isPending: ref(false), mutateAsync: rerank }),
 }))
 
 const open = vi.fn()
+const confirm = vi.fn()
 vi.mock('@/shared/ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/shared/ui')>()),
-  useModal: () => ({ open, confirm: vi.fn() }),
+  useModal: () => ({ open, confirm }),
 }))
 
 describe('V2PlacesPage', () => {
@@ -100,7 +104,12 @@ describe('V2PlacesPage', () => {
     push.mockReset()
     open.mockReset()
     fill.mockReset()
+    rerank.mockReset()
+    confirm.mockReset()
   })
+
+  const button = (wrapper: ReturnType<typeof mount>, label: string) =>
+    wrapper.findAll('button').find((b) => b.text() === label)!
 
   it('검수·추천 여부를 코드가 아니라 말로 보여 준다', () => {
     const body = mount(V2PlacesPage).find('tbody').text()
@@ -137,6 +146,31 @@ describe('V2PlacesPage', () => {
       .find((b) => b.text() === '사진 채우기')!
       .trigger('click')
     expect(runImages).toHaveBeenCalledWith(undefined)
+  })
+
+  it('지역을 안 골랐으면 "인기순 다시 매기기" 를 못 누른다 — 인기 축은 시·군 하나다', () => {
+    expect(button(mount(V2PlacesPage), '인기순 다시 매기기').attributes('disabled')).toBeDefined()
+  })
+
+  it('"인기순 다시 매기기" 는 물어본 뒤에만 돈다 — 인기도를 덮어쓴다', async () => {
+    confirm.mockResolvedValue(false)
+    const wrapper = mount(V2PlacesPage)
+    wrapper.findComponent(PlaceFilters).vm.$emit('update:modelValue', { regionId: '3' })
+    await flushPromises()
+    await button(wrapper, '인기순 다시 매기기').trigger('click')
+    await flushPromises()
+    expect(rerank).not.toHaveBeenCalled()
+
+    confirm.mockResolvedValue(true)
+    rerank.mockResolvedValue({
+      regionName: '강릉',
+      total: 3,
+      ordered: 3,
+      places: [{ name: '경포해변' }],
+    })
+    await button(wrapper, '인기순 다시 매기기').trigger('click')
+    await flushPromises()
+    expect(rerank).toHaveBeenCalledWith(3)
   })
 
   it('"등록"은 빈 폼을 연다', async () => {
