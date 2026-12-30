@@ -1063,7 +1063,7 @@ describe('v2 카드', () => {
       [link('trip')],
     );
     expect(notice).toContain('확인 필요');
-    expect(notice).toContain('제휴링크');
+    expect(notice.split('\n')[0]).toContain('제휴링크');
     expect(placesNotice({ center: null, radiusM: null, stay: null, places: [] }, [link(null)])).toBe('');
   });
 

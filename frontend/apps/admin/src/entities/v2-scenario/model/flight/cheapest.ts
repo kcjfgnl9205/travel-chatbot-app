@@ -161,9 +161,9 @@ export const CHEAPEST: ScenarioGroup = {
       reply: cardReply({
         title: '서울 → 후쿠오카',
         lines: [
+          AFFILIATE_NOTICE,
           '2027년 1월 중 왕복 · 성인 1명',
           '2027년 1월 왕복 기준 1인 예상 최저가 192,500원',
-          AFFILIATE_NOTICE,
         ],
       }),
     },
@@ -175,9 +175,9 @@ export const CHEAPEST: ScenarioGroup = {
       reply: cardReply({
         title: '서울 → 싱가포르',
         lines: [
+          AFFILIATE_NOTICE,
           '날짜 미정 왕복 · 성인 1명',
           '2027년 2월 왕복 기준 1인 예상 최저가 512,000원',
-          AFFILIATE_NOTICE,
         ],
       }),
     },

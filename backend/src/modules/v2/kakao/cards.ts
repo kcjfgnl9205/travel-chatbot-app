@@ -147,12 +147,16 @@ function descriptionOf(p: PlacePick): string {
   return parts.join(' · ');
 }
 
+/** 제휴 고지. 애드픽을 거치는 링크가 하나라도 있으면 **맨 첫 줄**에 적는다. */
+const affiliateLines = (links: IssuedLink[]): string[] =>
+  links.some((l) => l.merchant && AFFILIATE_MERCHANTS.has(l.merchant)) ? [AFFILIATE_NOTICE] : [];
+
 export function placesNotice(
   search: Pick<Extract<PlaceSearch, { kind: 'ok' }>, 'stay' | 'center' | 'radiusM' | 'places'>,
   links: IssuedLink[],
   filling = false,
 ): string {
-  const lines: string[] = [];
+  const lines = affiliateLines(links);
   if (search.stay) lines.push(stayLine(search.stay));
   if (filling) lines.push(FILLING_NOTICE);
   if (search.center && search.radiusM && search.radiusM > 2000) {
@@ -161,7 +165,6 @@ export function placesNotice(
   if (search.places.some((p) => p.unconfirmed.length)) {
     lines.push('"확인 필요" 표시는 시설 정보가 확인되지 않은 곳이에요.');
   }
-  if (links.some((l) => l.merchant && AFFILIATE_MERCHANTS.has(l.merchant))) lines.push(AFFILIATE_NOTICE);
   return lines.join('\n');
 }
 
@@ -197,7 +200,7 @@ export function flightCard(plan: Extract<FlightPlan, { kind: 'ok' }>, links: Iss
     : plan.returnDate
       ? `${shortDate(plan.departDate)} ~ ${shortDate(plan.returnDate)} ${trip}`
       : `${shortDate(plan.departDate)} ${trip}`;
-  const lines = [`${when} · ${pax}`];
+  const lines = [...affiliateLines(links), `${when} · ${pax}`];
   if (plan.price) {
     // 기준을 같이 찍는다. 날짜별이면 바로 위 줄의 그 일정 가격이고, 월별이면 어느 날의
     // 가격이 아니라 "그 달 왕복 최저가" 다 (DESIGN.md 12장 "가격 조회").
@@ -213,7 +216,6 @@ export function flightCard(plan: Extract<FlightPlan, { kind: 'ok' }>, links: Iss
   } else {
     lines.push('가격은 판매처에서 확인해 주세요.');
   }
-  if (links.some((l) => l.merchant && AFFILIATE_MERCHANTS.has(l.merchant))) lines.push(AFFILIATE_NOTICE);
 
   const buttons = links.slice(0, t.MAX_TEXT_CARD_BUTTONS).map((l) => ({
     label: t.cut(l.label ?? '보기', t.MAX_BUTTON_LABEL),

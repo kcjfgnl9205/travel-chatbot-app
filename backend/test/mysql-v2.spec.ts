@@ -468,7 +468,7 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
     const [card, notice] = res.body.template.outputs;
     expect(card.listCard.items.map((i: any) => i.title)).toEqual(['파도호텔']);
     expect(notice.simpleText.text).toContain('체크인 2박, 성인 2명 기준');
-    expect(notice.simpleText.text).toContain('제휴링크');
+    expect(notice.simpleText.text.split('\n')[0]).toContain('제휴링크');
 
     const clickId = clickIdOf(card.listCard.items[0].link.web);
     const [rows]: any = await sql.query('SELECT kind, merchant, source_url, identity_url FROM v2_outbound_links WHERE click_id = ?', [clickId]);

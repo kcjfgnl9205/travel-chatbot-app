@@ -52,9 +52,9 @@ export const HIDDEN: ScenarioGroup = {
       reply: cardReply({
         title: '인천 → 방콕',
         lines: [
+          AFFILIATE_NOTICE,
           '2/10(수) ~ 2/13(토) 왕복 · 성인 1명',
           '직항만 조건은 판매처에서 직접 골라 주세요. 예상가는 표시하지 않았어요.',
-          AFFILIATE_NOTICE,
         ],
       }),
     },
@@ -66,9 +66,9 @@ export const HIDDEN: ScenarioGroup = {
       reply: cardReply({
         title: '인천 → 파리',
         lines: [
+          AFFILIATE_NOTICE,
           '날짜 미정 왕복 · 성인 1명',
           '비즈니스석 조건은 판매처에서 직접 골라 주세요. 예상가는 표시하지 않았어요.',
-          AFFILIATE_NOTICE,
         ],
       }),
     },
@@ -89,9 +89,9 @@ export const EMPTY_DB: ScenarioGroup = {
       reply: cardReply({
         title: '인천 → 오사카',
         lines: [
+          AFFILIATE_NOTICE,
           '1/12(화) ~ 1/15(금) 왕복 · 성인 1명',
           '가격은 판매처에서 확인해 주세요.',
-          AFFILIATE_NOTICE,
         ],
       }),
     },
@@ -103,9 +103,9 @@ export const EMPTY_DB: ScenarioGroup = {
       reply: cardReply({
         title: '인천 → 다낭',
         lines: [
+          AFFILIATE_NOTICE,
           '1/12(화) ~ 1/15(금) 왕복 · 성인 1명',
           '2027년 1월 왕복 기준 1인 예상 최저가 425,000원',
-          AFFILIATE_NOTICE,
         ],
       }),
     },
@@ -137,9 +137,9 @@ export const EMPTY_DB: ScenarioGroup = {
       reply: cardReply({
         title: '서울 → 제주',
         lines: [
+          AFFILIATE_NOTICE,
           '1/5(화) ~ 1/7(목) 왕복 · 성인 1명',
           '2027년 1월 왕복 기준 1인 예상 최저가 68,000원',
-          AFFILIATE_NOTICE,
         ],
         buttons: MERCHANT_BUTTONS,
       }),
@@ -163,9 +163,9 @@ export const EMPTY_DB: ScenarioGroup = {
       reply: cardReply({
         title: '서울 → 칠레',
         lines: [
+          AFFILIATE_NOTICE,
           '날짜 미정 왕복 · 성인 1명',
           '칠레 가는 노선 가격은 아직 찾지 못했어요. 판매처에서 확인해 주세요.',
-          AFFILIATE_NOTICE,
         ],
       }),
     },

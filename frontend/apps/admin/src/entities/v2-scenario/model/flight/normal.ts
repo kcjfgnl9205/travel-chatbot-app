@@ -16,9 +16,9 @@ export const NORMAL: ScenarioGroup = {
       reply: cardReply({
         title: '인천 → 오사카',
         lines: [
+          AFFILIATE_NOTICE,
           '1/12(화) ~ 1/15(금) 왕복 · 성인 1명',
           '2027년 1월 왕복 기준 1인 예상 최저가 318,400원',
-          AFFILIATE_NOTICE,
         ],
       }),
     },
@@ -30,9 +30,9 @@ export const NORMAL: ScenarioGroup = {
       reply: cardReply({
         title: '인천 → 오사카',
         lines: [
+          AFFILIATE_NOTICE,
           '1/12(화) ~ 1/15(금) 왕복 · 성인 3명',
           '2027년 1월 왕복 기준 1인 예상 최저가 318,400원',
-          AFFILIATE_NOTICE,
         ],
       }),
     },
@@ -44,9 +44,9 @@ export const NORMAL: ScenarioGroup = {
       reply: cardReply({
         title: '서울 → 오사카',
         lines: [
+          AFFILIATE_NOTICE,
           '1/12(화) ~ 1/15(금) 왕복 · 성인 1명',
           '2027년 1월 왕복 기준 1인 예상 최저가 318,400원',
-          AFFILIATE_NOTICE,
         ],
       }),
     },
@@ -58,9 +58,9 @@ export const NORMAL: ScenarioGroup = {
       reply: cardReply({
         title: '서울 → 오사카',
         lines: [
+          AFFILIATE_NOTICE,
           '날짜 미정 왕복 · 성인 1명',
           '2027년 1월 왕복 기준 1인 예상 최저가 318,400원',
-          AFFILIATE_NOTICE,
         ],
       }),
     },
@@ -72,9 +72,9 @@ export const NORMAL: ScenarioGroup = {
       reply: cardReply({
         title: '서울 → 오사카',
         lines: [
+          AFFILIATE_NOTICE,
           '2027년 1월 중 왕복 · 성인 1명',
           '2027년 1월 왕복 기준 1인 예상 최저가 318,400원',
-          AFFILIATE_NOTICE,
         ],
       }),
     },
@@ -85,7 +85,7 @@ export const NORMAL: ScenarioGroup = {
       why: '모으는 값이 그 달 왕복 최저가뿐이라 편도에 쓰면 두 배 가까이 틀린다. 조회 자체를 하지 않는다.',
       reply: cardReply({
         title: '인천 → 오사카',
-        lines: ['1/12(화) 편도 · 성인 1명', '가격은 판매처에서 확인해 주세요.', AFFILIATE_NOTICE],
+        lines: [AFFILIATE_NOTICE, '1/12(화) 편도 · 성인 1명', '가격은 판매처에서 확인해 주세요.'],
       }),
     },
     {
@@ -96,9 +96,9 @@ export const NORMAL: ScenarioGroup = {
       reply: cardReply({
         title: '서울 → 제주',
         lines: [
+          AFFILIATE_NOTICE,
           '1/5(화) ~ 1/7(목) 왕복 · 성인 1명',
           '2027년 1월 왕복 기준 1인 예상 최저가 68,000원',
-          AFFILIATE_NOTICE,
         ],
       }),
     },

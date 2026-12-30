@@ -408,7 +408,7 @@ describe('POST /api/v1/kakao/router', () => {
 
   /**
    * ⚠️ **어디로 가는 링크인지 먼저 말한다.** 「예약 사이트」라고만 하면 어느 사이트인지
-   *    모른다. 제휴 고지는 말풍선 전체에 걸리는 말이라 **맨 마지막 줄**이다.
+   *    모른다. 제휴 고지는 말풍선 전체에 걸리는 말이라 **맨 첫 줄**이다.
    */
   it('호텔 카드는 어디로 가는 링크인지부터 말한다', async () => {
     const notice = noticeOf(
@@ -416,9 +416,9 @@ describe('POST /api/v1/kakao/router', () => {
     );
     const lines = notice.split('\n');
 
-    expect(lines[0]).toBe('호텔을 누르면 트립닷컴 상세 페이지로 이동해요.');
-    expect(lines[1]).toBe('예약 가능 여부와 최종 요금은 트립닷컴에서 확인해 주세요.');
-    expect(lines.at(-1)).toBe('제휴링크가 포함되어 있으며, 수수료가 제공됩니다.');
+    expect(lines[0]).toBe('제휴링크가 포함되어 있으며, 수수료가 제공됩니다.');
+    expect(lines[1]).toBe('호텔을 누르면 트립닷컴 상세 페이지로 이동해요.');
+    expect(lines[2]).toBe('예약 가능 여부와 최종 요금은 트립닷컴에서 확인해 주세요.');
     expect(notice).toContain('추천 목록 자체는 날짜와 인원에 따라 달라지지 않아요.');
   });
 
@@ -654,17 +654,16 @@ describe('POST /api/v1/kakao/router', () => {
   });
 
   /**
-   * ⚠️ **제휴 고지는 출발지 추정 안내보다도 아래다.** 출발지 안내는 두 줄이고 끝이
-   *    「이렇게 말씀해 주세요」라서, 그 사이에 광고 고지가 끼면 고지가 그 안내에만
-   *    걸리는 말처럼 읽힌다. 말풍선 전체에 걸리는 말이므로 마지막 줄이다.
+   * ⚠️ **제휴 고지는 다른 안내보다 위다.** 안내 사이에 끼면 그 안내에만 걸리는 말처럼
+   *    읽힌다. 말풍선 전체에 걸리는 말이므로 첫 줄이다.
    */
-  it('항공권 카드는 제휴 고지를 맨 마지막 줄에 붙인다', async () => {
+  it('항공권 카드는 제휴 고지를 맨 첫 줄에 붙인다', async () => {
     const notice = noticeOf(await askUntilCard(ctx.app, '오사카 항공권 찾아줘'));
     const lines = notice.split('\n');
 
-    expect(lines.at(-1)).toBe('제휴링크가 포함되어 있으며, 수수료가 제공됩니다.');
-    // 출발지 추정 안내가 그 위에 멀쩡히 남아 있다 — 고지가 밀어낸 게 아니다.
-    expect(lines.at(-2)).toContain('출발지와 도착지를 함께 말씀해 주세요.');
+    expect(lines[0]).toBe('제휴링크가 포함되어 있으며, 수수료가 제공됩니다.');
+    // 출발지 추정 안내는 맨 끝에 그대로 남아 있다.
+    expect(lines.at(-1)).toContain('출발지와 도착지를 함께 말씀해 주세요.');
   });
 
   /**
@@ -1330,7 +1329,7 @@ describe('POST /api/v1/kakao/router', () => {
         expect(notice).toContain('아래 링크에서 오사카 호텔을 직접 확인해 주세요');
         // ⚠️ 이 카드의 링크는 제휴 경유에서 날짜·인원이 날아간다. 그 침묵은 거짓말이 된다.
         expect(notice).toContain('날짜와 인원은 예약 사이트에서 다시 확인해 주세요');
-        expect(notice).toContain('제휴링크가 포함되어 있으며, 수수료가 제공됩니다.');
+        expect(notice.split('\n')[0]).toBe('제휴링크가 포함되어 있으며, 수수료가 제공됩니다.');
 
         // 줄 링크는 우리 리다이렉트를 거쳐야 클릭이 집계되고 수수료가 붙는다.
         for (const item of card.items as { link?: { web: string } }[]) {
