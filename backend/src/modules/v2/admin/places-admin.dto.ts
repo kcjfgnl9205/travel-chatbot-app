@@ -196,6 +196,42 @@ export class V2ImageFillDto {
   nextAfterId!: number | null;
 }
 
+// ---------------------------------------------------------------- 인기 순위
+export class V2RerankBody {
+  @ApiProperty({ description: '시·군 id. 동네를 주면 그 위 시·군으로 올려 잡는다', required: false, example: 3 })
+  regionId?: number;
+  @ApiProperty({ description: '지역 이름 (regionId 대신)', required: false, example: '강릉' })
+  regionName?: string;
+  @ApiProperty({
+    description: '함께 줄 세울 종류. 비우면 관광지·바다 (같이 나가는 것은 같이 센다)',
+    required: false,
+    isArray: true,
+    enum: IMPORT_CATEGORIES,
+    example: ['ATTRACTION', 'BEACH'],
+  })
+  categories?: string[];
+}
+
+export class V2RerankPlaceDto {
+  @ApiProperty({ description: '장소 id' }) id!: number;
+  @ApiProperty({ description: '장소 이름' }) name!: string;
+  @ApiProperty({ description: '종류 코드' }) category!: string;
+  @ApiProperty({ description: '그 장소가 들어 있는 지역' }) regionName!: string;
+  @ApiProperty({ description: '다시 매긴 인기도 (1등 1.0)' }) popularity!: number;
+}
+
+export class V2RerankDto {
+  @ApiProperty({ description: '실제로 줄 세운 시·군 id' }) regionId!: number;
+  @ApiProperty() regionName!: string;
+  @ApiProperty({ type: [String], description: '함께 센 종류' }) categories!: string[];
+  @ApiProperty({ description: '줄 세운 장소 수' }) total!: number;
+  @ApiProperty({ description: '모델이 자리를 정해 준 수. total 보다 적으면 나머지는 원래 순서로 뒤에 붙었다' })
+  ordered!: number;
+  @ApiProperty({ description: '저장하지 않고 순서만 봤다' }) dryRun!: boolean;
+  @ApiProperty({ type: [V2RerankPlaceDto], description: '새 순서. 1등이 맨 앞' })
+  places!: V2RerankPlaceDto[];
+}
+
 export class V2FillBody {
   @ApiProperty({ description: '지역 id. 시·군(CITY)과 여행 동네(DISTRICT)만 된다', example: 1 })
   regionId!: number;

@@ -35,8 +35,9 @@
 ④ 조사 — 에이전트가 한다 (우리 서버는 조사 API 를 주지 않는다)
 ⑤ 검증만 해보기          POST /api/v2/admin/places/import?dryRun=true
 ⑥ 등록                  POST /api/v2/admin/places/import
-⑦ 확인                  GET  /api/v2/admin/places · POST /api/v2/admin/test-runs
-⑧ 되돌리기 (필요하면)      DELETE /api/v2/admin/places/{id} · DELETE …/places/fill/logs
+⑦ 인기 순위 다시 매기기    POST /api/v2/admin/places/popularity/rerank   ← 시·군을 다 넣은 뒤 한 번
+⑧ 확인                  GET  /api/v2/admin/places · POST /api/v2/admin/test-runs
+⑨ 되돌리기 (필요하면)      DELETE /api/v2/admin/places/{id} · DELETE …/places/fill/logs
 ```
 
 ---
@@ -97,23 +98,50 @@ curl -s -H "x-debug-token: $TOKEN" "$BASE/api/v2/admin/tags?pageSize=1000"
 
 `places` 한 줄의 모양이다. **모든 칸을 보낸다** — 모르면 `null` 이다.
 
+**먼저 알아야 할 두 가지.**
+
+1. **순서가 곧 인기도다.** 추천 순으로 담으면 1등이 `popularity` 1.0, 꼴찌가 1/n 이 된다
+   (12곳이면 0.08). 점수를 따로 보내는 칸은 없다. 조건을 말하지 않은 질문
+   ("강릉 관광지 추천해줘")은 **인기도가 점수의 90%** 라 이 순서가 곧 카드 순서다 (8장).
+2. **지금 순위에 먹히는 칸은 몇 개뿐이다.** 나머지는 저장만 되고 관리 화면에서 본다 —
+   채우느라 시간을 쓰지 말고, 대신 **확실하지 않으면 `null`** 로 둔다.
+
+| 쓰임 | 칸 |
+|---|---|
+| 순위를 가른다 | 보낸 **순서**, `tags`, `description`, `menu`(맛집·카페) |
+| 카드에 나간다 | `name`, 지역 이름, 썸네일(= `nameEn` 으로 찾는다) |
+| 저장만 한다 (아직 추천에 안 쓴다) | `admissionFee` · `needBooking` · `bestTime` · `indoor` · `stayMinutes` · `priceLevel` |
+
 | 칸 | 타입 | 규칙 |
 |---|---|---|
 | `name` | string | **한국인이 지도에서 검색할 표준 표기.** 지역 이름을 앞에 붙이지 않는다 (`오죽헌` ○ / `강릉 오죽헌` △). 국내는 이 이름으로 카카오를 찾는다 — **여기가 틀리면 그 줄은 통째로 버려진다** |
 | `nameLocal` | string·null | 현지어 표기 (`大阪城`). 해외는 되도록 채운다 |
 | `nameEn` | string·null | 영문 표기 (`Osaka Castle`). **국내도 채운다** — 썸네일을 이 이름으로 찾는다. v1 에서는 있으면 96%, 없으면 27%만 사진이 붙었다 |
 | `area` | string·null | 지역 안에서의 위치 (`죽헌동`, `난바`) |
-| `description` | string·null | 어떤 곳인지 **한 줄, 60자 이내.** 카드에는 안 나가고 추천 순위(임베딩)에 쓴다. 광고 문구·감탄사 금지 |
+| `description` | string·null | 어떤 곳인지 **한 줄, 60자 이내**(서버는 120자에서 자른다). 카드에는 안 나가고 추천 순위(임베딩)에 쓴다. 임베딩 문장 앞에 지역이 이미 붙으므로 설명에 지역 이름을 또 쓰지 않는다. 광고 문구·감탄사 금지 |
 | `attractionType` | enum | `NATURE · HISTORY · MUSEUM · THEMEPARK · VIEWPOINT · ETC`. `BEACH` 종류는 뭘 보내든 `NATURE` 로 고정된다 |
-| `admissionFee` | int·null | 1인 입장료(원). **무료는 `0`, 모르면 `null`** — 둘은 다르다 |
+| `admissionFee` | int·null | 1인 입장료(원). **무료는 `0`, 모르면 `null`** — 둘은 다르다. 저장만 한다 |
 | `needBooking` | bool·null | |
 | `bestTime` | string·null | 가기 좋은 때 (`일출`, `노을`). 30자 |
-| `indoor` | bool·null | 실내면 true. 비 오는 날 추천에 쓴다 |
-| `stayMinutes` | int·null | 보통 머무는 시간(분). 비우면 관광지 90 · 바다 60 |
-| `priceLevel` | int·null | **맛집·카페만.** 1(저렴)~4(고가), 그 지역 물가 기준 |
+| `indoor` | bool·null | 실내면 true. **아직 추천에 안 쓴다** — 비 오는 날은 `비 오는 날` 태그로만 먹는다 |
+| `stayMinutes` | int·null | 보통 머무는 시간(분). 비우면 관광지 90 · 바다 60. 저장만 한다 |
+| `priceLevel` | int·null | **맛집·카페만.** 1(저렴)~4(고가), 그 지역 물가 기준. 저장만 한다 |
 | `menu` | string[] | **맛집·카페만.** 대표메뉴 최대 5개. 순위(임베딩)에 쓴다 |
 | `lat`, `lng` | number | ⚠️ **국내는 쓰이지 않는다** (카카오 값으로 덮는다). 해외는 이 값이 그대로 들어간다 |
 | `tags` | array | `[{ "name": "조용한", "score": 0.8 }]` — 3-3 의 목록에서만 |
+
+### 종류 고르기 — 해변은 꼭 `BEACH`
+
+검색은 **한쪽으로만** 넓힌다 (8장).
+
+| 사용자가 물은 것 | 찾는 종류 |
+|---|---|
+| 관광지 | 관광지 **+ 바다** |
+| 바다·해변 | 바다만 |
+
+그래서 해수욕장·해변을 `ATTRACTION` 으로 넣으면 **"강릉 바다" 에서 영영 안 나온다.** `BEACH` 로 넣으면 양쪽에 다 나온다. 바다를 보러 가는 곳은 전부 `BEACH` 로 보낸다.
+
+반대로 바다를 너무 많이 넣으면 "강릉 관광지" 다섯 줄이 해변으로 덮인다 — 그 지역의 **대표 해변만** 넣는다.
 
 ### 맛집·카페
 
@@ -125,7 +153,13 @@ curl -s -H "x-debug-token: $TOKEN" "$BASE/api/v2/admin/tags?pageSize=1000"
 - 사진은 자동으로 안 붙는다. 관리 화면에서 넣는다
 - 관리 화면의 "AI 로 뽑기"·`places/fill` 은 안 된다. 받기(`import`)만 된다
 
-**순서가 곧 인기도다.** 추천 순으로 담으면 1등이 `popularity` 1.0, 꼴찌가 0.1 쯤이 된다. 점수를 따로 보내는 칸은 없다.
+### ⚠️ 한 지역·한 종류는 한 번에 보낸다
+
+인기도는 **그 요청 안에서만** 매겨진다. 12곳을 넣고 나중에 3곳을 따로 보내면 그 3곳이 1.0·0.67·0.33 을 받아 **1차의 2등 이하를 전부 제친다.** 인기도가 점수의 90% 인 질문에서는 그대로 카드가 뒤집힌다.
+
+- 같은 목록을 **다시** 보내는 것은 안전하다. 중복이 제자리를 차지하므로 살아남은 곳의 순위가 그대로다
+- 이미 넣은 지역에 몇 곳을 더했으면 **인기 순위를 다시 매긴다** (8장 4단계). 관리 화면의 `인기순 다시 매기기` 버튼이나 `scripts/v2-rerank-places.mjs`
+- 한두 곳만 손보려면 관리 화면에서 `popularity` (0~1)를 직접 고쳐도 된다
 
 ⚠️ **공식 홈페이지 주소는 받지 않는다.** 모델이 그럴듯한 주소를 지어내고 그게 404 로 사용자에게 나가기 때문이다. 사람이 관리 화면에서 넣는다.
 
@@ -202,6 +236,31 @@ curl -s -X POST -H "x-debug-token: $TOKEN" -H 'content-type: application/json' \
 
 같은 지역을 다시 보내도 된다. 선점을 거치지 않으므로 거절당하지 않고, 중복은 3번이 막는다.
 
+### 6-1. 끝나면 인기 순위를 한 번 다시 매긴다
+
+```bash
+curl -s -X POST -H "x-debug-token: $TOKEN" -H 'content-type: application/json' \
+  "$BASE/api/v2/admin/places/popularity/rerank" -d '{ "regionId": 3, "categories": ["ATTRACTION", "BEACH"] }'
+```
+
+인기도는 요청 하나 안에서만 매겨지므로, 강릉·경포·안목·주문진을 따로 넣으면 **1.0 짜리 1등이 넷**이 된다. "강릉 관광지" 는 그 넷을 한 바구니에 담아 답하는데, 인기도가 점수의 90% 라 동점자들 사이 순서를 0.1 짜리 유사도가 정하게 된다.
+
+이 API 가 **시·군 아래 전부**(동네 포함)를 모델에게 주고 **순서만** 받아 인기도를 다시 쓴다. 이미 등록된 번호 중에서만 고르므로 새 장소가 들어오지 않고, 모델이 빠뜨린 곳은 버리지 않고 뒤에 붙는다.
+
+| | |
+|---|---|
+| 지역 | **시·군(CITY)** 단위다. 동네를 주면 그 위 시·군으로 올려 잡는다 |
+| 종류 | 비우면 `ATTRACTION`·`BEACH`. **같이 나가는 것은 같이 센다** — 맛집·카페는 따로 부른다 |
+| 비용 | 지역당 모델 1회, 입력이 이름 목록뿐이라 몇 원이다. 장소가 한 곳뿐이면 아예 안 부른다 |
+| 되돌리기 | 없다. `?dryRun=true` 로 순서를 먼저 보고, 한두 곳은 관리 화면에서 `popularity` 를 고친다 |
+| 일괄 | `DEBUG_TOKEN=... node scripts/v2-rerank-places.mjs --base $BASE` |
+
+### 6-2. 사진 출처
+
+위키미디어에서 찾은 사진은 **공개 페이지 `/v2/photo-credits` 에 저작자·라이선스 링크로 자동 등재된다.** 카드에는 출처를 적지 않으므로 그 페이지가 유일한 표기다.
+
+⚠️ 관리 화면에서 **직접 올린 사진은 출처가 빈다** — 그 목록에 안 뜬다. 남의 사진을 올렸다면 `imageSource` 에 출처 주소를 꼭 같이 넣는다.
+
 ---
 
 ## 7. 확인
@@ -229,11 +288,16 @@ curl -s -X POST -H "x-debug-token: $TOKEN" -H 'content-type: application/json' \
 | 칸 | 무엇을 본다 |
 |---|---|
 | `trace.stage` | `places` 여야 한다. `no-places` 면 아직 비었고, `unknown-region` 이면 지역 이름이 안 풀린 것이다 |
+| `trace.search.categories` | 실제로 찾은 종류. 관광지를 물었으면 `BEACH` 가 같이 들어 있어야 한다 |
+| `trace.search.plain` | 지역·종류만 물어 **인기도 위주로** 줄 세웠나. `true` 면 순서는 보낸 차례다 |
 | `trace.search.embedding` | `used` 여야 한다. `skipped`·`failed` 면 유사도가 0 이다 |
+| `trace.search.ranked[].popularity` | `plain` 일 때 이 값이 곧 순서다. **1.0 이 여럿이면** 지역·종류별로 1등이 따로 생긴 것이다 → 6-1 |
 | `trace.search.ranked[].matchedTags` | **발화에 맞는 태그가 실제로 붙어 있나.** 비어 있으면 태그가 겉돈다 |
 | `response` | 카카오 사용자가 받는 JSON 그대로 |
 
 같은 지역에 발화를 바꿔 가며(`데이트` / `가족이랑` / `비 오는 날`) 돌려 보고 **순서가 바뀌는지** 본다. 안 바뀌면 태그가 다 비슷하게 달린 것이다.
+
+⚠️ 조건을 말하지 않은 발화(`강릉 관광지 추천해줘`)는 **순서가 안 바뀌는 게 정상이다** — 유명한 곳을 묻는 말이라 인기도로 답한다. 태그가 먹는지는 조건을 말한 발화로 본다.
 
 ### 7-3. 되돌리기
 
@@ -265,6 +329,7 @@ dryRun → 고치기 → dryRun → 등록 → test-runs
 | 국내 `saved/found` ≥ 0.7 | 낮으면 이름 표기 문제다. `dropped` 의 이름을 지도에서 직접 검색해 본다 |
 | `test-runs` 의 `trace.stage` = `places` | |
 | `trace.search.embedding` = `used` | |
+| 해변을 넣었으면 `BEACH` 로 들어갔나 | `places?category=BEACH` 로 보고, "강릉 바다" 로도 `test-runs` 한 번 |
 | 카드 다섯 줄에 썸네일이 붙었나 | 많이 비면 `nameEn` 을 확인한다 |
 
 ### 2단계 — 10곳 (품질 보기)
@@ -274,7 +339,8 @@ dryRun → 고치기 → dryRun → 등록 → test-runs
 | 합격 기준 | |
 |---|---|
 | 지역당 평균 8곳 이상 | 적으면 `V2_FILL_COUNT` 보다 모델이 보수적인 것이다 |
-| 발화를 바꾸면 순서가 바뀐다 | `데이트` / `가족` / `부모님` 으로 `test-runs` 세 번 |
+| 발화를 바꾸면 순서가 바뀐다 | `데이트` / `가족` / `부모님` 으로 `test-runs` 세 번. **조건 없는 발화는 안 바뀌는 게 정상이다** |
+| 조건 없는 발화의 1~5위가 그 지역의 유명한 곳인가 | `강릉 관광지 추천해줘`. 엉뚱하면 4단계로 |
 | 같은 장소가 두 지역에 없다 | `places?q=` 로 몇 개 찍어 본다 |
 | 해외 카드의 지도 링크가 열린다 | 이름으로 여는 구글맵 검색이라 **이름이 틀리면 여기서 드러난다** |
 
@@ -292,6 +358,21 @@ DISTRICT 51곳 → CITY(KR) 159곳 → 해외 226곳   # 반드시 이 순서
 | 카카오 로컬 | 무료. 국내 장소 하나당 한두 번 부른다 |
 | 걸리는 시간 | 지역 하나에 2~5초(국내는 카카오 호출 수만큼). 436곳이면 30분 안쪽 |
 | 당신의 모델 비용 | 에이전트 쪽에서 난다. 지역당 출력 1,500토큰쯤 |
+
+### 4단계 — 인기 순위 다시 매기기 (넣기를 끝낸 뒤)
+
+```bash
+DEBUG_TOKEN=... node scripts/v2-rerank-places.mjs --base $BASE            # 관광지·바다
+DEBUG_TOKEN=... node scripts/v2-rerank-places.mjs --categories CAFE       # 카페만 따로
+```
+
+지역·종류마다 따로 매겨진 인기도를 **시·군 하나의 축**으로 모은다 (6-1). 넣기가 다 끝난 뒤 한 번, 그리고 뒤에 장소를 더할 때마다 그 시·군만 다시 돌린다.
+
+| 합격 기준 | |
+|---|---|
+| `test-runs` 의 `ranked[].popularity` 에 1.0 이 하나뿐 | 여럿이면 그 시·군을 아직 안 돌린 것이다 |
+| 조건 없는 발화의 1위가 그 지역 대표 장소 | 아니면 `?dryRun=true` 로 모델이 낸 순서부터 본다 |
+| 비용 | 시·군당 몇 원. 436곳을 다 돌려도 몇 백 원이다 |
 
 ---
 
@@ -312,6 +393,7 @@ DISTRICT 51곳 → CITY(KR) 159곳 → 해외 226곳   # 반드시 이 순서
 | 영업시간·태그·시설 (통째로 바꾸기) | `PUT places/{id}/hours` · `/tags` · `/facilities` |
 | 태그 다시 달기 (LLM, MANUAL 은 지킨다) | `POST places/{id}/tags/generate` |
 | 임베딩 다시 만들기 / 빠진 것 채우기 | `POST places/{id}/embedding` · `POST places/embeddings/fill` |
+| 인기 순위 다시 매기기 (시·군 하나) | `POST places/popularity/rerank` `{ regionId, categories }` |
 | 지역 관리 | `GET/POST/PATCH/DELETE regions` |
 | 채우기 기록 | `GET place-fill-logs?regionId=&category=&status=` |
 
@@ -346,8 +428,9 @@ DISTRICT 51곳 → CITY(KR) 159곳 → 해외 226곳   # 반드시 이 순서
 | 안 채운 지역 이어서 (2~3곳씩) | `POST places/fill/next?category=&limit=&countryCode=` |
 | 진행 막대 | `GET places/fill/status?category=` → `{ regions, done, remaining, places }` |
 | 다시 돌릴 수 있게 기록 지우기 | `DELETE places/fill/logs?regionId=&category=` |
+| 인기순 다시 매기기 (지역을 고르면 켜진다) | `POST places/popularity/rerank` `{ regionId, categories }` |
 
-436곳을 화면에서 누르고 있을 수는 없으니 일괄은 `scripts/v2-fill-places.mjs` 가 반복해서 부른다.
+436곳을 화면에서 누르고 있을 수는 없으니 일괄은 `scripts/v2-fill-places.mjs` 와 `scripts/v2-rerank-places.mjs` 가 반복해서 부른다.
 
 ---
 
@@ -357,6 +440,8 @@ DISTRICT 51곳 → CITY(KR) 159곳 → 해외 226곳   # 반드시 이 순서
 너는 한국인 여행자를 위한 장소 목록을 만든다. 지역 하나와 종류 하나를 받아 JSON 으로만 답한다.
 
 - 그 지역에서 여행자가 실제로 찾아가는 곳만, 가장 유명한 곳을 앞에 둔다. 최대 12곳.
+- ⚠️ **낸 순서가 그대로 인기 순위가 된다.** 조건을 말하지 않은 질문에는 이 순서대로 나가므로,
+  개수보다 순서를 먼저 맞춘다.
 - ⚠️ 확실하지 않으면 넣지 마라. 폐업·폐관했거나 있는지 불확실한 곳은 뺀다.
 - ⚠️ 개수를 억지로 채우지 마라. 확실한 곳이 적으면 적게 내는 편이 낫다.
 - name 은 **지도 앱에서 검색되는 표준 표기**로 쓴다 (성산일출봉, 오사카성). 지역 이름을 앞에 붙이지 않는다.
@@ -370,6 +455,9 @@ DISTRICT 51곳 → CITY(KR) 159곳 → 해외 226곳   # 반드시 이 순서
 - admissionFee 는 무료면 0, 모르면 null 이다. 확실하지 않은 값은 전부 null 로 둔다.
 - lat·lng 는 그 장소의 실제 좌표다. 해외는 이 값이 그대로 쓰이므로 중요하다.
 - 공식 홈페이지와 사진 주소는 내지 않는다.
+- ⚠️ 종류가 관광지면 해수욕장·해변을 넣지 마라. 바다는 종류를 바다(BEACH)로 따로 받는다.
+  바다로 낼 때는 그 지역의 대표 해변만 낸다 — 관광지를 물어도 바다가 함께 나가기 때문이다.
+- 입장료·실내 여부·머무는 시간은 지금 추천 순위에 쓰이지 않는다. 확실할 때만 적고 아니면 null.
 - 결과 JSON 만 낸다. 인사말·설명을 쓰지 않는다.
 
 입력으로 주는 것: 지역 경로(대한민국 > 강원 > 강릉), 종류, 이미 등록된 곳, 태그 목록.
@@ -386,5 +474,7 @@ DISTRICT 51곳 → CITY(KR) 159곳 → 해외 226곳   # 반드시 이 순서
 | `saved` 가 `found` 의 절반도 안 된다 | 이름 표기가 지도와 다르다. `dropped` 의 이름을 카카오맵에서 직접 검색해 본다 |
 | 400 `… 은 STATE 이다` | 시·도에 넣으려 했다. 하위 시·군으로 나눠 보낸다 |
 | 등록은 됐는데 추천에 안 나온다 | `test-runs` 의 `trace.search.regionIds` 를 본다. 더 좁은 지역에 들어갔는데 더 좁은 이름으로 안 물은 경우다 |
-| 카드 순서가 발화마다 똑같다 | 태그가 다 비슷하게 달렸거나 임베딩이 없다. `places/{id}` 의 `embedding` 과 `tags` 를 본다 |
+| 카드 순서가 발화마다 똑같다 | 조건을 말한 발화에서만 바뀌는 게 맞다. 그래도 안 바뀌면 태그가 다 비슷하거나 임베딩이 없다 — `places/{id}` 의 `embedding` 과 `tags` 를 본다 |
+| 조건 없이 물으면 엉뚱한 곳이 1위다 | 동네마다 1.0 짜리 1등이 따로 생긴 것이다. 그 시·군을 `places/popularity/rerank` 로 다시 센다 (6-1) |
+| "강릉 바다" 에 해변이 안 나온다 | `ATTRACTION` 으로 들어갔다. 관광지를 물을 때만 바다가 따라 나온다 — 종류를 `BEACH` 로 고친다 |
 | 같은 곳이 두 번 보인다 | 이름이 다르고 카카오 장소 id 도 다른 경우다. 하나를 `REJECTED` 로 바꾼다 |

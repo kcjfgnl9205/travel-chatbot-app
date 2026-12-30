@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 
 import { resolveStay } from '../src/modules/hotel/search-url';
 import { cleanTags, sourceTextOf } from '../src/modules/v2/ai/place-enrich.service';
+import { applyRerank, cityOf, rankInput } from '../src/modules/v2/ai/place-rank.service';
 import { dot, normalize, toBuffer, toVector } from '../src/modules/v2/ai/embedding.service';
 import { missingOf, normalizeQuery } from '../src/modules/v2/ai/query-analyzer.service';
 import { ParsedQuery } from '../src/modules/v2/ai/query.types';
@@ -1307,6 +1308,38 @@ describe('v2 태그 생성 다듬기', () => {
       ['수영장'],
     );
     expect(text).toBe('강원 강릉 숙소 파도호텔. 바다 앞 호텔 오션뷰, 연인. 시설: 수영장.');
+  });
+
+  it('인기 순위는 시·군 단위다 — 동네를 주면 위로 올려 잡는다', () => {
+    const 경포 = META.regions.find((r) => r.name === '경포')!;
+    const 강릉 = META.regions.find((r) => r.name === '강릉')!;
+    expect(cityOf(경포, META.regions)).toEqual(강릉);
+    expect(cityOf(강릉, META.regions)).toEqual(강릉);
+    expect(() => cityOf(META.regions.find((r) => r.name === '강원')!, META.regions)).toThrow(/시·군/);
+  });
+
+  it('모델이 준 순서로 줄을 세우고, 빠뜨린 곳은 버리지 않고 뒤에 붙인다', () => {
+    const rows = [1, 2, 3].map((id) => ({ id, name: `장소${id}`, category: 'ATTRACTION', popularity: 1 - id / 10, region_name: '강릉' }));
+    expect(applyRerank(rows, ['3', '1', '2']).map((r) => r.id)).toEqual([3, 1, 2]);
+    // 두 번 적힌 번호와 없는 번호는 무시하고, 안 적힌 2 는 원래 순서로 꼴찌에 붙는다.
+    expect(applyRerank(rows, ['3', '3', '99', '1']).map((r) => r.id)).toEqual([3, 1, 2]);
+    expect(applyRerank(rows, []).map((r) => r.id)).toEqual([1, 2, 3]);
+  });
+
+  it('순위를 물을 때 번호·이름·동네만 준다 — 설명을 주면 긴 쪽이 유명해 보인다', () => {
+    const meta = { ...META, categories: [...META.categories, { code: 'ATTRACTION', name: '관광지', sort_order: 9 }] };
+    const text = rankInput(
+      META.regions.find((r) => r.name === '강릉')!,
+      ['ATTRACTION', 'BEACH'],
+      [
+        { id: 7, name: '오죽헌', category: 'ATTRACTION', popularity: 1, region_name: '강릉' },
+        { id: 9, name: '경포해변', category: 'BEACH', popularity: 1, region_name: '경포' },
+      ],
+      meta,
+    );
+    expect(text).toBe(
+      '지역: 대한민국 > 강원 > 강릉\n종류: 관광지, 바다\n장소:\n7. 오죽헌 (강릉, 관광지)\n9. 경포해변 (경포, 바다)',
+    );
   });
 
   it('임베딩 문장에 위 지역까지 적는다 — "강릉 바다" 에서 경포가 안 밀리게', () => {

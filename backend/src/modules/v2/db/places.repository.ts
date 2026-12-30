@@ -30,6 +30,15 @@ export interface BlankImageRow {
   region_id: number;
 }
 
+/** 인기 순위를 다시 매길 때 쓰는 칸. 이름과 동네만 있으면 줄을 세울 수 있다. */
+export interface RankableRow {
+  id: number;
+  name: string;
+  category: string;
+  popularity: number;
+  region_name: string;
+}
+
 export interface PlaceTagRow {
   place_id: number;
   tag_id: number;
@@ -79,6 +88,9 @@ const RECOMMENDABLE = `p.is_active = 1 AND p.verify_status <> 'REJECTED'`;
 
 /** 한 번에 비교할 후보 상한. 지역 하나에 이보다 많아지면 벡터 DB 를 검토한다 (8장). */
 export const MAX_CANDIDATES = 2000;
+
+/** 인기도를 한 문장에 몇 개까지 적을까. 길면 쿼리 하나가 커져 느려진다. */
+const POPULARITY_CHUNK = 100;
 
 @Injectable()
 export class V2PlacesRepository {
@@ -227,6 +239,43 @@ export class V2PlacesRepository {
                OR p.image_url LIKE 'https://thumb.wikimedia.org/%')
         ORDER BY r.name, p.name, p.id LIMIT ${Math.trunc(limit)} OFFSET ${Math.trunc(offset)}`,
     );
+  }
+
+  // ---------------------------------------------------------------- 인기 순위
+  /**
+   * 인기 순위를 다시 매길 장소. 추천에 나가는 곳만 본다 — 뺀 곳(`is_active=0`)과
+   * 잘못 등록된 곳(`REJECTED`)이 자리를 차지하면 그만큼 뒤가 밀린다.
+   */
+  async rankable(regionIds: number[], categories: string[], limit: number): Promise<RankableRow[]> {
+    if (!regionIds.length || !categories.length) return [];
+    return this.db.select<RankableRow>(
+      `SELECT p.id, p.name, p.category, p.popularity, r.name AS region_name
+         FROM v2_places p JOIN v2_regions r ON r.id = p.region_id
+        WHERE p.region_id IN (?) AND p.category IN (?) AND ${RECOMMENDABLE}
+        ORDER BY p.popularity DESC, p.id
+        LIMIT ${Math.max(1, Math.trunc(limit))}`,
+      [regionIds, categories],
+    );
+  }
+
+  /**
+   * 인기도만 바꾼다. `updated_at` 을 두는 까닭은 `setBlankImage` 와 같다 — 인기도는
+   * 임베딩 문장에 안 들어가는데 시각이 바뀌면 임베딩이 전부 "낡음" 으로 보인다.
+   */
+  async setPopularities(values: { id: number; popularity: number }[]): Promise<number> {
+    let changed = 0;
+    for (let i = 0; i < values.length; i += POPULARITY_CHUNK) {
+      const chunk = values.slice(i, i + POPULARITY_CHUNK);
+      const result = await this.db.execute(
+        `UPDATE v2_places
+            SET popularity = CASE id ${chunk.map(() => 'WHEN ? THEN ?').join(' ')} END,
+                updated_at = updated_at
+          WHERE id IN (?)`,
+        [...chunk.flatMap((v) => [v.id, v.popularity]), chunk.map((v) => v.id)],
+      );
+      changed += result.affectedRows;
+    }
+    return changed;
   }
 
   // ---------------------------------------------------------------- 관리 화면

@@ -54,6 +54,7 @@ import {
   V2PlaceFillService,
 } from '../ai/place-fill.service';
 import { IMAGE_CATEGORIES, V2PlaceImageService } from '../ai/place-image.service';
+import { MAX_RERANK, V2PlaceRankService } from '../ai/place-rank.service';
 import { V2FillRepository } from '../db/fill.repository';
 import { PlaceTagRow, V2PlacesRepository } from '../db/places.repository';
 import { V2MetaService } from '../recommend/meta.service';
@@ -83,6 +84,8 @@ import {
   V2PlaceHoursBody,
   V2PlaceTagsBody,
   V2RegionTagsDto,
+  V2RerankBody,
+  V2RerankDto,
   V2SuggestBody,
   V2SuggestDto,
 } from './places-admin.dto';
@@ -125,6 +128,7 @@ export class V2PlacesAdminController {
     private readonly fills: V2PlaceFillService,
     private readonly fillRepo: V2FillRepository,
     private readonly images: V2PlaceImageService,
+    private readonly rank: V2PlaceRankService,
     private readonly storage: R2Storage,
   ) {}
 
@@ -594,6 +598,26 @@ export class V2PlacesAdminController {
     return this.fill(() => this.fills.importPlaces({ ...input, dryRun: dryRun === 'true' }));
   }
 
+  @Post('popularity/rerank')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: '시·군 하나의 인기 순위를 다시 매기기',
+    description:
+      '인기도는 받기·채우기 한 번 안에서만 매겨져서, 같은 시·군이라도 동네마다 1.0 짜리 1등이 따로 생긴다. ' +
+      '조건 없는 질문("강릉 관광지")은 인기도가 점수의 90% 라 그 동점자들이 순서를 흐린다. ' +
+      '이 버튼은 **시·군 아래 전부**(동네 포함)를 모델에게 주고 순서만 받아 인기도를 1.0 → 0 쪽으로 다시 쓴다. ' +
+      '모델은 이미 등록된 번호 중에서만 고르므로 새 장소가 들어오지 않는다. ' +
+      `한 번에 ${MAX_RERANK}곳까지. \`?dryRun=true\` 면 저장하지 않고 순서만 돌려준다.`,
+  })
+  @ApiQuery({ name: 'dryRun', required: false, description: '저장하지 않고 순서만' })
+  @ApiBody({ type: V2RerankBody })
+  @ApiOkResponse({ type: V2RerankDto })
+  @ApiBadRequestResponse({ description: '모르는 지역·종류이거나 시·군이 아니거나 키가 없다' })
+  async rerank(@Body() body: unknown, @Query('dryRun') dryRun?: string) {
+    const input = rerankArgs(body);
+    return this.fill(() => this.rank.rerank({ ...input, dryRun: dryRun === 'true' }));
+  }
+
   /**
    * ⚠️ 경로가 `fill/logs` 인 것은 두 토막이어야 하기 때문이다. `DELETE fill` 로 두면
    *    위의 `DELETE :id` 가 먼저 잡아 `id=fill` 로 400 을 낸다 (Nest 는 등록 순서다).
@@ -926,6 +950,28 @@ export function importArgs(body: unknown): {
     category: importCategory(raw.category),
     center: centerOf(raw.center),
     places,
+  };
+}
+
+/** `POST places/popularity/rerank` 의 몸통. 종류를 비우면 서비스가 관광지·바다로 센다. */
+export function rerankArgs(body: unknown): {
+  regionId?: number;
+  regionName?: string;
+  categories?: string[];
+} {
+  const raw = (body ?? {}) as Record<string, unknown>;
+  const regionId = Number(raw.regionId);
+  const regionName = typeof raw.regionName === 'string' ? raw.regionName.trim() : '';
+  if (!Number.isInteger(regionId) && !regionName) {
+    throw new BadRequestException('regionId 나 regionName 중 하나는 있어야 한다');
+  }
+  if (raw.categories !== undefined && !Array.isArray(raw.categories)) {
+    throw new BadRequestException('categories: 배열이어야 한다');
+  }
+  return {
+    regionId: Number.isInteger(regionId) && regionId > 0 ? regionId : undefined,
+    regionName: regionName || undefined,
+    categories: Array.isArray(raw.categories) ? raw.categories.map(importCategory) : undefined,
   };
 }
 

@@ -347,6 +347,35 @@ suite('v2 추천 (MySQL·HTTP 통합)', () => {
     expect((await admin.del(`/places/${id}`)).status).toBe(200);
   });
 
+  it('③-4 인기 순위 다시 매기기 — 동네 것까지 한 줄로 세우고 그 값이 DB 에 남는다', async () => {
+    const order = [ids['경포로스터리'], ids['솔숲카페'], ids['안목바다카페']];
+    ctx.openai.handlers.v2_place_rank = () => ({ order: order.map(String) });
+
+    // 동네(안목)에 있는 카페를 시·군(강릉)으로 물어도 다 잡힌다 — 인기도 축은 시·군 하나다.
+    const dry = await admin.post('/places/popularity/rerank?dryRun=true', {
+      regionId: ids.gangneung,
+      categories: ['CAFE'],
+    });
+    expect(dry.status).toBe(200);
+    expect(dry.body).toMatchObject({ regionId: ids.gangneung, total: 3, ordered: 3, dryRun: true });
+    expect(dry.body.places.map((p: any) => [p.name, p.popularity])).toEqual([
+      ['경포로스터리', 1],
+      ['솔숲카페', 0.67],
+      ['안목바다카페', 0.33],
+    ]);
+    expect((await admin.get(`/places/${ids['경포로스터리']}`)).body.place.popularity).toBe(0.5);
+
+    const saved = await admin.post('/places/popularity/rerank', { regionId: ids.anmok, categories: ['CAFE'] });
+    expect(saved.body).toMatchObject({ regionId: ids.gangneung, dryRun: false }); // 동네를 줘도 시·군으로 올라간다
+    const seen = await admin.get(`/places/${ids['경포로스터리']}`);
+    expect(seen.body.place.popularity).toBe(1);
+    expect(seen.body.embedding?.stale ?? false).toBe(false); // 인기도는 임베딩 문장에 없다
+
+    // 뒤 테스트가 보는 순서를 건드리지 않게 되돌린다.
+    await ctx.app.get(V2PlacesRepository).setPopularities(order.map((id) => ({ id, popularity: 0.5 })));
+    expect((await admin.get(`/places/${ids['솔숲카페']}`)).body.place.popularity).toBe(0.5);
+  });
+
   let firstClick = '';
 
   it('④ 카카오 v2 — 분석 → 후보 → 점수 → listCard, 링크는 /v2/r', async () => {

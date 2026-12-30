@@ -12,6 +12,7 @@ import {
   toProposals,
   V2PlaceFillService,
 } from '../src/modules/v2/ai/place-fill.service';
+import { V2PlaceRankService } from '../src/modules/v2/ai/place-rank.service';
 import { Meta, RegionRow } from '../src/modules/v2/recommend/meta.service';
 import { FakeOpenAiService } from './fake-openai';
 import { FakeV2EmbeddingService } from './fake-v2-embedding';
@@ -707,5 +708,84 @@ describe('AI 로 후보만 뽑기 (suggest — 관리 화면 버튼)', () => {
     const { service } = build();
     await expect(service.suggest({ regionName: '강릉', category: 'ATTRACTION' })).resolves.toMatchObject({ regionId: 3 });
     await expect(service.suggest({ regionName: '강원', category: 'ATTRACTION' })).rejects.toThrow(FillUnavailableError);
+  });
+});
+
+describe('인기 순위 다시 매기기 (rerank — 관리 화면 버튼)', () => {
+  const openai = new FakeOpenAiService();
+  const ANMOK = region(4, '안목', 'DISTRICT', 3);
+  const meta: Meta = { ...META, regions: [...META.regions, ANMOK] };
+
+  /** 강릉(시)에 둘, 안목(동네)에 하나. 셋 다 "강릉 관광지" 후보다. */
+  const rows = [
+    { id: 1, name: '오죽헌', category: 'ATTRACTION', popularity: 1, region_name: '강릉' },
+    { id: 2, name: '선교장', category: 'ATTRACTION', popularity: 0.5, region_name: '강릉' },
+    { id: 3, name: '안목해변', category: 'BEACH', popularity: 1, region_name: '안목' },
+  ];
+
+  const build = () => {
+    const places = { rankable: jest.fn().mockResolvedValue(rows), setPopularities: jest.fn() };
+    const service = new V2PlaceRankService(
+      { v2FillModel: 'm', v2FillEffort: 'low', v2FillTimeoutMs: 1000 } as never,
+      places as never,
+      { get: async () => meta } as never,
+      openai as never,
+    );
+    return { service, places };
+  };
+
+  beforeEach(() => {
+    openai.reset();
+    openai.handlers.v2_place_rank = () => ({ order: ['3', '1', '2'] });
+  });
+
+  it('동네 것까지 한 줄로 세운다 — 1.0 짜리 1등이 하나만 남는다', async () => {
+    const { service, places } = build();
+    const result = await service.rerank({ regionId: 3 });
+
+    expect(places.rankable).toHaveBeenCalledWith([3, 4], ['ATTRACTION', 'BEACH'], expect.any(Number));
+    expect(result.places.map((p) => [p.name, p.popularity])).toEqual([
+      ['안목해변', 1],
+      ['오죽헌', 0.67],
+      ['선교장', 0.33],
+    ]);
+    expect(places.setPopularities).toHaveBeenCalledWith([
+      { id: 3, popularity: 1 },
+      { id: 1, popularity: 0.67 },
+      { id: 2, popularity: 0.33 },
+    ]);
+  });
+
+  it('동네를 줘도 그 위 시·군을 센다 — 경포만 세워 봐야 강릉과 못 견준다', async () => {
+    const { service } = build();
+    await expect(service.rerank({ regionId: 4 })).resolves.toMatchObject({ regionId: 3, regionName: '강릉' });
+    await expect(service.rerank({ regionName: '강원' })).rejects.toThrow(FillUnavailableError);
+  });
+
+  it('dryRun 은 순서만 돌려주고 저장하지 않는다', async () => {
+    const { service, places } = build();
+    const result = await service.rerank({ regionId: 3, dryRun: true });
+
+    expect(result.dryRun).toBe(true);
+    expect(result.places[0].name).toBe('안목해변');
+    expect(places.setPopularities).not.toHaveBeenCalled();
+  });
+
+  it('장소가 한 곳뿐이면 모델을 부르지 않는다 — 빈 지역에도 돈이 든다', async () => {
+    const { service, places } = build();
+    places.rankable.mockResolvedValue([rows[0]]);
+    const result = await service.rerank({ regionId: 3 });
+
+    expect(openai.calls).toHaveLength(0);
+    expect(result).toMatchObject({ total: 1, ordered: 0 });
+  });
+
+  it('모델이 빠뜨린 곳은 인기도를 뺏기지 않고 뒤에 붙는다', async () => {
+    const { service } = build();
+    openai.handlers.v2_place_rank = () => ({ order: ['2'] });
+    const result = await service.rerank({ regionId: 3 });
+
+    expect(result).toMatchObject({ total: 3, ordered: 1 });
+    expect(result.places.map((p) => p.name)).toEqual(['선교장', '오죽헌', '안목해변']);
   });
 });

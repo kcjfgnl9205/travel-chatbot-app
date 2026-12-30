@@ -84,7 +84,7 @@ export const isFillCategory = (code: string): code is FillCategory => code in FI
 
 export const ATTRACTION_TYPES = ['NATURE', 'HISTORY', 'MUSEUM', 'THEMEPARK', 'VIEWPOINT', 'ETC'] as const;
 
-/** 설명은 카드 한 줄에 들어가야 한다. 넘치면 잘린 채로 보이므로 짧게 받는다. */
+/** 설명은 카드에 안 나가고 임베딩 문장에만 들어간다. 길면 다른 칸이 묻히므로 짧게 받는다. */
 const MAX_DESCRIPTION = 120;
 const MAX_NAME = 100;
 const MAX_NAME_LOCAL = 200;
